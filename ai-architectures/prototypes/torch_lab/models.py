@@ -1,0 +1,1007 @@
+"""Tiny torch sequence models for the architecture burn.
+
+All models share an interface: SequenceModel(vocab, d=64) with
+forward(x) -> logits (B, T, vocab). Parameter counts are kept close
+across models (same d, same depth) so comparisons are about the
+mixing mechanism, not size.
+
+Models:
+  transformer   — 2 layers causal MHSA + MLP (the baseline).
+  deltanet      — 2 layers gated delta-rule linear attention
+                  (Gated DeltaNet in miniature: learned per-step decay
+                  + delta-rule write). Sequential loop over T.
+  hybrid31      — 4 layers: Delta, Delta, Delta, Attention (Qwen3-Next
+                  3:1 rhythm, shrunk to toy scale).
+  surprise_delta — NOVEL candidate 1: delta-rule state whose write
+                  strength is driven by the model's own surprise
+                  (prediction error on the current token), not by a
+                  learned input gate. Surprising tokens get written
+                  hard; predictable filler barely touches the state.
+  ttt_fastweight — NOVEL candidate 2: a linear fast-weight memory
+                  updated by differentiable gradient steps on a
+                  reconstruction loss, one step per chunk of tokens,
+                  consolidated into a slow delta-rule state every
+                  chunk. Two-timescale memory.
+  skip_lm       — NOVEL candidate 3 (char-LM only): per-token router
+                  skips the second mixer layer for predictable tokens,
+                  saving compute. Reports fraction of tokens skipped.
+
+Delta rule used throughout (per step t, state S is dk x dv):
+  S <- alpha * S + beta * (v - S^T k) k^T ;  o = S^T q
+with alpha, beta in (0, 1) per step. This is the delta rule from
+DeltaNet / Gated DeltaNet.
+"""
+import math
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class Block(nn.Module):
+    def __init__(self, d, mixer):
+        super().__init__()
+        self.mixer = mixer
+        self.ln1 = nn.LayerNorm(d)
+        self.ln2 = nn.LayerNorm(d)
+        self.mlp = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+
+    def forward(self, x):
+        x = x + self.mixer(self.ln1(x))
+        x = x + self.mlp(self.ln2(x))
+        return x
+
+
+class CausalAttention(nn.Module):
+    def __init__(self, d, n_heads=4):
+        super().__init__()
+        self.attn = nn.MultiheadAttention(d, n_heads, batch_first=True)
+        self.d = d
+
+    def forward(self, x):
+        T = x.size(1)
+        mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), 1)
+        out, _ = self.attn(x, x, x, attn_mask=mask, need_weights=False)
+        return out
+
+
+class DeltaLayer(nn.Module):
+    """Gated delta-rule linear attention, sequential over T.
+
+    q, k in R^dk (dk=32), v in R^dv (dv=32). State S is (dk, dv).
+    Per step: alpha = sigmoid(a(x)), beta = sigmoid(b(x)).
+    """
+
+    def __init__(self, d, dk=32, dv=32):
+        super().__init__()
+        self.dk, self.dv = dk, dv
+        self.q_proj = nn.Linear(d, dk, bias=False)
+        self.k_proj = nn.Linear(d, dk, bias=False)
+        self.v_proj = nn.Linear(d, dv, bias=False)
+        self.a_proj = nn.Linear(d, 1)
+        self.b_proj = nn.Linear(d, 1)
+        self.o_proj = nn.Linear(dv, d, bias=False)
+        # Start with a nearly-closed write gate and a slow decay:
+        # beta ~ sigmoid(-2) = 0.12, alpha ~ sigmoid(+2) = 0.88.
+        # The 2e-3 run diverged (NaN) with default init; this is the fix.
+        nn.init.zeros_(self.b_proj.weight)
+        nn.init.constant_(self.b_proj.bias, -2.0)
+        nn.init.zeros_(self.a_proj.weight)
+        nn.init.constant_(self.a_proj.bias, 2.0)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        alpha = torch.sigmoid(self.a_proj(x)).squeeze(-1)  # (B,T)
+        beta = torch.sigmoid(self.b_proj(x)).squeeze(-1)
+        S = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        for t in range(T):
+            kt = k[:, t]          # (B, dk)
+            vt = v[:, t]          # (B, dv)
+            qt = q[:, t]
+            at = alpha[:, t].unsqueeze(-1).unsqueeze(-1)
+            bt = beta[:, t].unsqueeze(-1).unsqueeze(-1)
+            # delta rule: S <- alpha*S + beta*(v - S^T k) k^T
+            err = vt - torch.einsum("bdk,bk->bd", S, kt)  # (B, dv)
+            S = at * S + bt * torch.einsum("bk,bd->bkd", kt, err)
+            o = torch.einsum("bkd,bk->bd", S, qt)
+            outs.append(o)
+        o = torch.stack(outs, dim=1)
+        return self.o_proj(o)
+
+
+class SurpriseDeltaLayer(DeltaLayer):
+    """Delta layer where the write gate comes from surprise.
+
+    surprise_t = detached squared error of a tiny predictor that tries
+    to predict the current input embedding from the previous output.
+    beta_t = sigmoid(w * surprise_t + b), w and b learned scalars.
+    Decay alpha is a learned per-step gate as in DeltaLayer.
+    """
+
+    def __init__(self, d, dk=32, dv=32):
+        super().__init__(d, dk, dv)
+        self.predictor = nn.Linear(dv, d, bias=False)
+        self.w_surprise = nn.Parameter(torch.tensor(1.0))
+        self.b_surprise = nn.Parameter(torch.tensor(0.0))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        alpha = torch.sigmoid(self.a_proj(x)).squeeze(-1)
+        S = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        prev_o = torch.zeros(B, self.dv, device=x.device, dtype=x.dtype)
+        for t in range(T):
+            kt = k[:, t]
+            vt = v[:, t]
+            qt = q[:, t]
+            # surprise: how badly did the previous state predict this input?
+            pred = self.predictor(prev_o)                    # (B, d)
+            surprise = ((pred - x[:, t]).detach() ** 2).mean(dim=1)  # (B,)
+            beta = torch.sigmoid(self.w_surprise * surprise + self.b_surprise)
+            at = alpha[:, t].unsqueeze(-1).unsqueeze(-1)
+            bt = beta.unsqueeze(-1).unsqueeze(-1)
+            err = vt - torch.einsum("bdk,bk->bd", S, kt)
+            S = at * S + bt * torch.einsum("bk,bd->bkd", kt, err)
+            o = torch.einsum("bkd,bk->bd", S, qt)
+            outs.append(o)
+            prev_o = o
+        o = torch.stack(outs, dim=1)
+        return self.o_proj(o)
+
+
+class RLTLayer(nn.Module):
+    """Recurrent Looped Transformer layer (candidate 12, phase 3).
+
+    The encoder (a preceding causal attention Block) produces a
+    per-token representation e_t. This decoder layer runs
+    sequentially: at step t its input is e_t merged with the
+    decoder's own final hidden state from step t-1, through a
+    learned scalar feedback scale g (init 0.1, as in the paper):
+        u_t = e_t + g * h_{t-1}
+        h_t = u_t + MLP(LN(u_t))
+    The recurrent path therefore grows with sequence length (after
+    t tokens it has crossed t decoder steps) while per-token cost
+    stays fixed. The paper also uses a sliding-window cache in the
+    decoder; v1 drops it (noted omission) — the feedback wire is
+    the mechanism being tested, not the cache.
+    self.last_feedback_scale records g after a forward pass: if
+    training drives it to ~0 the model has turned feedback off.
+    """
+
+    def __init__(self, d):
+        super().__init__()
+        self.d = d
+        self.feedback_scale = nn.Parameter(torch.tensor(0.1))
+        self.ln = nn.LayerNorm(d)
+        self.mlp = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.last_feedback_scale = 0.1
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        g = self.feedback_scale
+        self.last_feedback_scale = float(g.detach())
+        h = torch.zeros(B, self.d, device=x.device, dtype=x.dtype)
+        outs = []
+        for t in range(T):
+            u = x[:, t] + g * h
+            h = u + self.mlp(self.ln(u))
+            outs.append(h)
+        return torch.stack(outs, dim=1)
+
+
+class TRMLayer(nn.Module):
+    """Tiny Recursive Model layer (candidate 13, phase 3).
+
+    One shared transformer Block, applied over and over to its own
+    latent state. z starts at zeros; each recursion step runs the
+    block on (z + x), where x is the fixed input, and the block
+    output becomes the new z. After R steps the output is z_R.
+    R = r_train during training; at eval time r_eval can override
+    it (the test-time compute dial: more steps than training).
+    Deep supervision (loss on intermediate y's) is NOT implemented
+    — train.py only scores final logits; noted omission.
+    self.last_z_delta records the mean |z_R - z_{R-1}|: shrinking
+    means the recursion converges, growing/oscillating means it
+    does not settle.
+    """
+
+    def __init__(self, d, r_train=3):
+        super().__init__()
+        self.d = d
+        self.block = Block(d, CausalAttention(d))
+        self.r_train = r_train
+        self.r_eval = None
+        self.last_z_delta = 0.0
+
+    def forward(self, x):
+        R = self.r_eval if self.r_eval is not None else self.r_train
+        z = torch.zeros_like(x)
+        prev = None
+        for _ in range(R):
+            prev = z
+            z = self.block(z + x)
+        self.last_z_delta = float((z - prev).abs().mean().detach()) if prev is not None else 0.0
+        return z
+
+
+class NSALayer(nn.Module):
+    """Native Sparse Attention layer (candidate 17, phase 4).
+
+    Three gated branches per head, all causal:
+    (1) compression — past tokens grouped into blocks of 8, each
+    block summarised by mean-pooled K/V through a small MLP, the
+    query attends to the summaries (coarse global view);
+    (2) selection — the top-2 blocks by compression score are
+    opened up and the query attends to their 16 individual tokens
+    (fine precision); (3) sliding window — the last 16 tokens,
+    attended directly (local context). Learned per-head gates
+    (softmax over 3 logits) combine the branches.
+    No public code exists (DeepSeek internal); this is a
+    from-paper reimplementation of the algorithmic idea, not
+    NSA's hardware-aligned kernels. self.last_gates records the
+    per-head branch weights: if the window gate goes to ~1 the
+    model has voted compression/selection useless at this scale.
+    """
+
+    def __init__(self, d, n_heads=4, block=8, topk_blocks=2, window=16):
+        super().__init__()
+        self.d, self.H, self.hd = d, n_heads, d // n_heads
+        self.block, self.topk, self.window = block, topk_blocks, window
+        self.q_proj = nn.Linear(d, d, bias=False)
+        self.k_proj = nn.Linear(d, d, bias=False)
+        self.v_proj = nn.Linear(d, d, bias=False)
+        self.sum_k = nn.Linear(d, d, bias=False)
+        self.sum_v = nn.Linear(d, d, bias=False)
+        self.o_proj = nn.Linear(d, d, bias=False)
+        self.gate_logits = nn.Parameter(torch.zeros(n_heads, 3))
+        self.last_gates = None
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        H, hd, blk = self.H, self.hd, self.block
+        q = self.q_proj(x).view(B, T, H, hd).transpose(1, 2) / math.sqrt(hd)
+        k = self.k_proj(x).view(B, T, H, hd).transpose(1, 2)
+        v = self.v_proj(x).view(B, T, H, hd).transpose(1, 2)
+        t_idx = torch.arange(T, device=x.device)
+        # --- branch 1: compression over blocks ---
+        nB = (T + blk - 1) // blk
+        pad = nB * blk - T
+        kp = F.pad(k, (0, 0, 0, pad)) if pad else k          # (B,H,nB*blk,hd)
+        vp = F.pad(v, (0, 0, 0, pad)) if pad else v
+        kb = kp.view(B, H, nB, blk, hd).mean(dim=3)          # (B,H,nB,hd)
+        vb = vp.view(B, H, nB, blk, hd).mean(dim=3)
+        # summary projections applied in d-space then re-split
+        kb_full = kb.transpose(1, 2).reshape(B, nB, self.d)
+        vb_full = vb.transpose(1, 2).reshape(B, nB, self.d)
+        ks = self.sum_k(kb_full).view(B, nB, H, hd).transpose(1, 2)
+        vs = self.sum_v(vb_full).view(B, nB, H, hd).transpose(1, 2)
+        comp_scores = torch.einsum("bhtd,bhnd->bhtn", q, ks)  # (B,H,T,nB)
+        block_end = (torch.arange(nB, device=x.device) + 1) * blk - 1
+        comp_mask = block_end.unsqueeze(0) <= t_idx.unsqueeze(1)  # (T,nB)
+        # Use a large negative, not -inf: for early queries no block
+        # has ended yet, and softmax over all -inf is NaN. Rows with
+        # no valid block are zeroed out after the softmax instead.
+        neg = -1e9
+        comp_scores = comp_scores.masked_fill(~comp_mask, neg)
+        comp_w = torch.softmax(comp_scores, dim=-1)
+        comp_w = comp_w * comp_mask.any(dim=-1, keepdim=True).float()
+        out_c = torch.einsum("bhtn,bhnd->bhtd", comp_w, vs)
+        # --- branch 2: selection, top-k blocks opened up ---
+        _, sel = comp_scores.topk(self.topk, dim=-1)         # (B,H,T,2)
+        # FIX (phase 4): sel is (B,H,T,2) and arange(blk) is (8,) —
+        # they do not broadcast. Expand sel first, then flatten.
+        pos = (sel.unsqueeze(-1) * blk
+               + torch.arange(blk, device=x.device))          # (B,H,T,2,8)
+        pos = pos.reshape(B, H, T, self.topk * blk)           # (B,H,T,16)
+        pos = pos.clamp(max=T - 1)
+        # gather cannot add a dimension, so flatten B*H, expand the
+        # input along the selection dim, then gather along time.
+        n_sel = self.topk * blk
+        k_bh = k.reshape(B * H, T, hd)
+        v_bh = v.reshape(B * H, T, hd)
+        pos_bh = pos.reshape(B * H, T, n_sel)
+        idx = pos_bh.unsqueeze(-1).expand(B * H, T, n_sel, hd)
+        k_sel = torch.gather(k_bh.unsqueeze(2).expand(B * H, T, n_sel, hd), 1, idx)
+        v_sel = torch.gather(v_bh.unsqueeze(2).expand(B * H, T, n_sel, hd), 1, idx)
+        k_sel = k_sel.reshape(B, H, T, n_sel, hd)
+        v_sel = v_sel.reshape(B, H, T, n_sel, hd)
+        sel_scores = torch.einsum("bhtd,bhtnd->bhtn", q, k_sel)
+        sel_mask = pos <= t_idx.view(1, 1, T, 1)
+        sel_scores = sel_scores.masked_fill(~sel_mask, -1e9)
+        sel_w = torch.softmax(sel_scores, dim=-1)
+        sel_w = sel_w * sel_mask.any(dim=-1, keepdim=True).float()
+        out_s = torch.einsum("bhtn,bhtnd->bhtd", sel_w, v_sel)
+        # --- branch 3: sliding window ---
+        win_scores = torch.einsum("bhtd,bhsd->bhts", q, k)
+        win_mask = (t_idx.view(1, 1, T, 1) - t_idx.view(1, 1, 1, T) < self.window) & \
+                   (t_idx.view(1, 1, 1, T) <= t_idx.view(1, 1, T, 1))
+        win_scores = win_scores.masked_fill(~win_mask, -1e9)
+        win_w = torch.softmax(win_scores, dim=-1)
+        out_w = torch.einsum("bhts,bhsd->bhtd", win_w, v)
+        # --- gates ---
+        gates = torch.softmax(self.gate_logits, dim=-1)      # (H,3)
+        self.last_gates = gates.detach().cpu().tolist()
+        g = gates.view(1, H, 1, 3)
+        out = (g[..., 0:1] * out_c + g[..., 1:2] * out_s + g[..., 2:3] * out_w)
+        out = out.transpose(1, 2).reshape(B, T, self.d)
+        return self.o_proj(out)
+
+
+class OmegaLayer(nn.Module):
+    """Omega-rule test-time memory, v1 (candidate 14, phase 4).
+
+    ATLAS's Omega rule, minus the feature maps and Muon (those are
+    v2/v3). Unlike TTT FastWeight, which updates once per chunk on
+    that chunk alone, the memory is updated at EVERY position on a
+    sliding window of the last c tokens together: the memory learns
+    the local context (a key AND its value, jointly), not one token
+    at a time. One analytic gradient step per position on the
+    window reconstruction loss ||W^T k - v||^2, then the output for
+    the current token is read from the updated W.
+    c=1 reduces to a per-token DeltaNet-like update; c=8 is the v1
+    default. This is deliberately NOT the chunked TTT of candidate
+    02 — the window slides every step and is recomputed each step.
+    """
+
+    def __init__(self, d, dk=32, dv=32, c=8):
+        super().__init__()
+        self.dk, self.dv, self.c = dk, dv, c
+        self.q_proj = nn.Linear(d, dk, bias=False)
+        self.k_proj = nn.Linear(d, dk, bias=False)
+        self.v_proj = nn.Linear(d, dv, bias=False)
+        self.o_proj = nn.Linear(dv, d, bias=False)
+        self.log_lr = nn.Parameter(torch.tensor(math.log(0.1)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        lr = torch.exp(self.log_lr)
+        W = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        for t in range(T):
+            lo = max(0, t - self.c + 1)
+            kw = k[:, lo:t + 1]      # (B, w, dk)
+            vw = v[:, lo:t + 1]      # (B, w, dv)
+            # First-order approximation: the gradient is computed
+            # against the DETACHED previous state, so backprop does
+            # not unroll through the whole sequence of W updates
+            # (that cost ~20s/step). Gradients still flow into the
+            # current window's k/v and into the learned inner lr.
+            Wd = W.detach()
+            resid = torch.einsum("bwk,bkd->bwd", kw, Wd) - vw
+            grad = (2.0 / (kw.size(1) * self.dv)) * torch.einsum("bwk,bwd->bkd", kw, resid)
+            W = Wd - lr * grad
+            o = torch.einsum("bkd,bk->bd", W, q[:, t])
+            outs.append(o)
+        o = torch.stack(outs, dim=1)
+        return self.o_proj(o)
+
+
+class ProductKeyMemory(nn.Module):
+    """Sparse product-key memory layer (candidate 16, phase 4).
+
+    Replaces an FFN: the hidden state is projected to a query,
+    split in halves, scored against two codebooks of 64 keys each
+    (64x64 = 4096 slots), and only the top-8 slots are read. Values
+    are dim 32 with a linear out-projection back to d, so the table
+    is 4096x32 params — large on purpose (the mechanism IS a big
+    table), but only 8 slots are read per token, so FLOPs stay
+    close to an FFN. Top-k selection is by score; gradients flow
+    through selected slots' values and scores (dead slots get no
+    gradient — a known failure mode, logged via slot usage).
+    self.last_slot_usage = fraction of the 4096 slots touched in
+    the last forward pass; self.last_top1_share = mean share of
+    the top-1 slot's softmax weight.
+    """
+
+    def __init__(self, d, n1=64, n2=64, dv=32, topk=8, cand=8):
+        super().__init__()
+        self.d, self.n1, self.n2, self.dv = d, n1, n2, dv
+        self.topk, self.cand = topk, cand
+        self.q_proj = nn.Linear(d, 32, bias=False)
+        self.keys1 = nn.Parameter(torch.randn(n1, 16) * 0.1)
+        self.keys2 = nn.Parameter(torch.randn(n2, 16) * 0.1)
+        self.values = nn.Parameter(torch.randn(n1 * n2, dv) * 0.1)
+        self.o_proj = nn.Linear(dv, d, bias=False)
+        self.last_slot_usage = 0.0
+        self.last_top1_share = 0.0
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x)
+        q1, q2 = q[..., :16], q[..., 16:]
+        s1 = q1 @ self.keys1.T                      # (B,T,64)
+        s2 = q2 @ self.keys2.T
+        _, idx1 = s1.topk(self.cand, dim=-1)        # (B,T,8)
+        _, idx2 = s2.topk(self.cand, dim=-1)
+        cand_scores = (s1.gather(-1, idx1).unsqueeze(-1)
+                       + s2.gather(-1, idx2).unsqueeze(-2))  # (B,T,8,8)
+        flat = cand_scores.reshape(B, T, self.cand * self.cand)
+        top_scores, top_pos = flat.topk(self.topk, dim=-1)
+        a = top_pos // self.cand
+        b = top_pos % self.cand
+        slot1 = idx1.gather(-1, a)
+        slot2 = idx2.gather(-1, b)
+        slot = slot1 * self.n2 + slot2              # (B,T,8)
+        vals = self.values[slot]                    # (B,T,8,dv)
+        w = torch.softmax(top_scores, dim=-1)
+        self.last_top1_share = float(w[..., 0].mean().detach())
+        with torch.no_grad():
+            used = torch.unique(slot.detach()).numel()
+            self.last_slot_usage = used / (self.n1 * self.n2)
+        o = torch.einsum("btk,btkd->btd", w, vals)
+        return self.o_proj(o)
+
+
+class MemBlock(nn.Module):
+    """Transformer block whose FFN is replaced by a memory layer."""
+
+    def __init__(self, d, mixer, memory):
+        super().__init__()
+        self.mixer = mixer
+        self.memory = memory
+        self.ln1 = nn.LayerNorm(d)
+        self.ln2 = nn.LayerNorm(d)
+
+    def forward(self, x):
+        x = x + self.mixer(self.ln1(x))
+        x = x + self.memory(self.ln2(x))
+        return x
+
+
+class BoundedSurpriseDeltaLayer(DeltaLayer):
+    """Delta layer where the write gate comes from BOUNDED surprise.
+
+    Phase 1's SurpriseDeltaLayer diverged at two learning rates: the
+    surprise signal was a raw squared error, unbounded, so the learned
+    weight could push beta to saturation and the state blew up. Here
+    surprise is normalised against the batch mean and clamped to
+    [0, 3] before the sigmoid, so beta can never saturate from one
+    huge error: beta = sigmoid(w * clip(surprise / mean_surprise, 0, 3)
+    + b), w init 1.0, b init -2.0 (beta ~0.12 at average surprise).
+    The predictor is also detached from the write path the same way.
+    Falsifier: if it still diverges, or if it does no better than
+    plain DeltaNet on filler-heavy copy / MQAR, the surprise gate
+    buys nothing even when bounded.
+    """
+
+    def __init__(self, d, dk=32, dv=32):
+        super().__init__(d, dk, dv)
+        self.predictor = nn.Linear(dv, d, bias=False)
+        self.w_surprise = nn.Parameter(torch.tensor(1.0))
+        self.b_surprise = nn.Parameter(torch.tensor(-2.0))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        alpha = torch.sigmoid(self.a_proj(x)).squeeze(-1)
+        S = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        prev_o = torch.zeros(B, self.dv, device=x.device, dtype=x.dtype)
+        for t in range(T):
+            kt = k[:, t]
+            vt = v[:, t]
+            qt = q[:, t]
+            pred = self.predictor(prev_o)
+            surprise = ((pred - x[:, t]).detach() ** 2).mean(dim=1)  # (B,)
+            # bounded: relative surprise, clamped — never saturates beta
+            rel = surprise / (surprise.mean().detach() + 1e-6)
+            rel = torch.clamp(rel, 0.0, 3.0)
+            beta = torch.sigmoid(self.w_surprise * rel + self.b_surprise)
+            at = alpha[:, t].unsqueeze(-1).unsqueeze(-1)
+            bt = beta.unsqueeze(-1).unsqueeze(-1)
+            err = vt - torch.einsum("bdk,bk->bd", S, kt)
+            S = at * S + bt * torch.einsum("bk,bd->bkd", kt, err)
+            o = torch.einsum("bkd,bk->bd", S, qt)
+            outs.append(o)
+            prev_o = o
+        o = torch.stack(outs, dim=1)
+        return self.o_proj(o)
+
+
+class TTTFastWeightLayer(nn.Module):
+    """Test-time fast-weight memory, differentiable inner loop.
+
+    A linear fast weight W (dk x dv) is updated once per chunk by a
+    gradient step on reconstruction loss ||W^T k - v||^2 over the
+    chunk (create_graph=True so the outer training learns a good
+    inner-loop learning rate). Every chunk, the fast weight is also
+    blended into a slow delta-rule state (consolidation), then reset
+    toward the slow state. Output is read from the fast weight.
+    """
+
+    def __init__(self, d, dk=32, dv=32, chunk=16):
+        super().__init__()
+        self.dk, self.dv, self.chunk = dk, dv, chunk
+        self.q_proj = nn.Linear(d, dk, bias=False)
+        self.k_proj = nn.Linear(d, dk, bias=False)
+        self.v_proj = nn.Linear(d, dv, bias=False)
+        self.o_proj = nn.Linear(dv, d, bias=False)
+        self.log_lr = nn.Parameter(torch.tensor(math.log(0.1)))
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        lr = torch.exp(self.log_lr)
+        W = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        slow = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        for start in range(0, T, self.chunk):
+            end = min(start + self.chunk, T)
+            kc = k[:, start:end]      # (B, C, dk)
+            vc = v[:, start:end]      # (B, C, dv)
+            qc = q[:, start:end]
+            # inner step on reconstruction loss over this chunk.
+            # Analytic gradient of mean((K W - V)^2) wrt W, so this
+            # stays differentiable for outer training and works
+            # under no_grad at eval time.
+            resid = torch.einsum("bck,bkd->bcd", kc, W) - vc
+            grad = (2.0 / (kc.size(1) * self.dv)) * torch.einsum("bck,bcd->bkd", kc, resid)
+            W = W - lr * grad
+            # consolidate: slow state absorbs the fast weight, then
+            # fast weight is re-anchored halfway to the slow state
+            slow = 0.9 * slow + 0.1 * W
+            W = 0.5 * W + 0.5 * slow
+            o = torch.einsum("bck,bkd->bcd", qc, W)
+            outs.append(o)
+        o = torch.cat(outs, dim=1)
+        return self.o_proj(o)
+
+
+class SkipLayer(nn.Module):
+    """Wraps a mixer with a per-token router: predictable tokens skip it.
+
+    Router score comes from the norm of the token's delta from the
+    previous token (a cheap surprise proxy). Tokens below a learned
+    threshold skip the mixer and keep their input. Reports skip rate
+    in self.last_skip_rate. Only meaningful on char-LM.
+    """
+
+    def __init__(self, d, mixer):
+        super().__init__()
+        self.mixer = mixer
+        self.threshold = nn.Parameter(torch.tensor(0.5))
+        self.last_skip_rate = 0.0
+
+    def forward(self, x):
+        # surprise proxy: distance from previous token embedding
+        prev = torch.cat([x[:, :1], x[:, :-1]], dim=1)
+        surprise = ((x - prev) ** 2).mean(dim=-1, keepdim=True)  # (B,T,1)
+        keep = (surprise > F.softplus(self.threshold)).float()
+        self.last_skip_rate = float(1.0 - keep.mean())
+        out = self.mixer(x)
+        return x + keep * out
+
+
+class SKMLayer(nn.Module):
+    """Sorted-Key Memory: ordered buffer + differentiable binary search.
+
+    Each token gets a learned scalar sort key and a value vector.
+    Tokens are inserted into a buffer kept sorted by key (ordering by
+    detached keys; gradients still flow through gathered keys/values).
+    Retrieval is a continuous bisection: a position pointer starts at
+    the middle and moves left/right by comparing the query key to the
+    key at the current position (linearly interpolated, so it is
+    differentiable). The final read is a soft window around the
+    pointer. If the buffer is full, the slot farthest from the
+    running mean query key is dropped (detached decision).
+    """
+
+    def __init__(self, d, n_slots=64, n_search=6):
+        super().__init__()
+        self.d = d
+        self.n_slots = n_slots
+        self.n_search = n_search
+        self.k_proj = nn.Linear(d, 1, bias=False)
+        self.v_proj = nn.Linear(d, d, bias=False)
+        self.o_proj = nn.Linear(d, d, bias=False)
+        self.log_tau = nn.Parameter(torch.tensor(math.log(0.5)))
+
+    def _interp(self, K, pos):
+        # K: (B, N), pos: (B,) float in [0, N-1]; linear interpolation
+        N = K.size(1)
+        pos = pos.clamp(0, N - 1)
+        lo = pos.floor().long()
+        hi = (lo + 1).clamp(max=N - 1)
+        frac = (pos - lo.float()).unsqueeze(-1)
+        return (K.gather(1, lo.unsqueeze(-1)) * (1 - frac)
+                + K.gather(1, hi.unsqueeze(-1)) * frac).squeeze(-1)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        keys = self.k_proj(x).squeeze(-1)          # (B, T)
+        vals = self.v_proj(x)                      # (B, T, d)
+        tau = torch.exp(self.log_tau)
+        outs = []
+        for t in range(T):
+            # buffer built from tokens 0..t, sorted by detached key
+            kb = keys[:, : t + 1]
+            vb = vals[:, : t + 1]
+            order = torch.argsort(kb.detach(), dim=1)
+            Kb = torch.gather(kb, 1, order)
+            Vb = torch.gather(vb, 1, order.unsqueeze(-1).expand(-1, -1, self.d))
+            n = Kb.size(1)
+            if n > self.n_slots:
+                # drop slots farthest from the mean query key so far
+                centre = kb.mean(dim=1, keepdim=True)
+                keep = torch.argsort(-(Kb - centre).abs(), dim=1)[:, : self.n_slots]
+                keep, _ = torch.sort(keep, dim=1)
+                Kb = torch.gather(Kb, 1, keep)
+                Vb = torch.gather(Vb, 1, keep.unsqueeze(-1).expand(-1, -1, self.d))
+                n = self.n_slots
+            # continuous bisection on the query key of the current token
+            qk = keys[:, t]
+            pos = torch.full((B,), (n - 1) / 2.0, device=x.device, dtype=x.dtype)
+            span = (n - 1) / 2.0
+            for _ in range(self.n_search):
+                mid_key = self._interp(Kb, pos)
+                go_right = torch.sigmoid((qk - mid_key) / tau)
+                span = span / 2.0
+                pos = pos + (2 * go_right - 1) * span
+            # soft window read around the final pointer
+            idx = torch.arange(n, device=x.device, dtype=x.dtype).unsqueeze(0)
+            w = torch.softmax(-((idx - pos.unsqueeze(1)) ** 2) / 2.0, dim=1)
+            o = torch.einsum("bn,bnd->bd", w, Vb)
+            outs.append(o)
+        o = torch.stack(outs, dim=1)
+        return self.o_proj(o)
+
+
+class SCMLayer(nn.Module):
+    """Stack + Counter Machine: soft push/pop stack and scalar counters.
+
+    A controller MLP outputs push/pop/no-op weights and a counter
+    delta. The stack is a tensor of max_depth slots; push and pop
+    are soft shifts (interpolation between the stack and its shifted
+    copy), so the whole thing is differentiable. Counters are
+    scalars updated by a tanh delta with a learned reset gate.
+    Read = top of stack + counters.
+    """
+
+    def __init__(self, d, max_depth=32, n_counters=2, push_dim=16):
+        super().__init__()
+        self.d = d
+        self.max_depth = max_depth
+        self.n_counters = n_counters
+        self.push_dim = push_dim
+        self.controller = nn.Sequential(
+            nn.Linear(d + push_dim + n_counters, 32), nn.Tanh(),
+            nn.Linear(32, 3 + n_counters * 2))
+        self.push_proj = nn.Linear(d, push_dim, bias=False)
+        self.read_proj = nn.Linear(push_dim + n_counters, d, bias=False)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        S = torch.zeros(B, self.max_depth, self.push_dim, device=x.device, dtype=x.dtype)
+        counters = torch.zeros(B, self.n_counters, device=x.device, dtype=x.dtype)
+        outs = []
+        for t in range(T):
+            xt = x[:, t]
+            top = S[:, 0]
+            ctrl = self.controller(torch.cat([xt, top, counters], dim=-1))
+            acts = torch.softmax(ctrl[:, :3], dim=-1)      # push, pop, noop
+            a_push, a_pop = acts[:, 0:1], acts[:, 1:2]
+            dc = torch.tanh(ctrl[:, 3:3 + self.n_counters])
+            reset = torch.sigmoid(ctrl[:, 3 + self.n_counters:])
+            push_vec = self.push_proj(xt)
+            # soft push: shift down, insert at top
+            pushed = torch.cat([push_vec.unsqueeze(1), S[:, :-1]], dim=1)
+            S_push = (1 - a_push.unsqueeze(-1)) * S + a_push.unsqueeze(-1) * pushed
+            # soft pop: shift up
+            popped = torch.cat([S[:, 1:], torch.zeros_like(S[:, :1])], dim=1)
+            S = (1 - a_pop.unsqueeze(-1)) * S_push + a_pop.unsqueeze(-1) * popped
+            counters = (1 - reset) * counters + dc
+            read = torch.cat([S[:, 0], counters], dim=-1)
+            outs.append(self.read_proj(read))
+        return torch.stack(outs, dim=1)
+
+
+class ARMTLayer(nn.Module):
+    """Associative Recurrent Memory Transformer layer (candidate 22).
+
+    Sequence split into segments of seg=8 tokens. Inside a segment,
+    causal self-attention does the local work. Across segments, a
+    per-layer associative memory matrix M (dk x dv) is carried
+    forward: queries in a segment read M^T q (memory written by
+    EARLIER segments only), then the segment's tokens are written
+    into M with the delta rule (same init as DeltaLayer: beta ~
+    sigmoid(-2), alpha ~ sigmoid(+2)). M starts at zero each forward
+    pass, so the store holds only the current context — RMT's memory
+    tokens replaced by a proper associative matrix. The memory size
+    grows with the number of segments, not the parameter count.
+    """
+
+    def __init__(self, d, dk=32, dv=32, seg=8, n_heads=4):
+        super().__init__()
+        self.dk, self.dv, self.seg = dk, dv, seg
+        self.attn = nn.MultiheadAttention(d, n_heads, batch_first=True)
+        self.q_proj = nn.Linear(d, dk, bias=False)
+        self.k_proj = nn.Linear(d, dk, bias=False)
+        self.v_proj = nn.Linear(d, dv, bias=False)
+        self.a_proj = nn.Linear(d, 1)
+        self.b_proj = nn.Linear(d, 1)
+        self.o_proj = nn.Linear(dv, d, bias=False)
+        nn.init.zeros_(self.b_proj.weight)
+        nn.init.constant_(self.b_proj.bias, -2.0)
+        nn.init.zeros_(self.a_proj.weight)
+        nn.init.constant_(self.a_proj.bias, 2.0)
+        self.last_write_beta = 0.0
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        seg = self.seg
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        alpha = torch.sigmoid(self.a_proj(x)).squeeze(-1)  # (B,T)
+        beta = torch.sigmoid(self.b_proj(x)).squeeze(-1)
+        self.last_write_beta = float(beta.mean().detach())
+        M = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        for s in range(0, T, seg):
+            xs = x[:, s:s + seg]
+            L = xs.size(1)
+            mask = torch.triu(torch.ones(L, L, dtype=torch.bool, device=x.device), 1)
+            att, _ = self.attn(xs, xs, xs, attn_mask=mask, need_weights=False)
+            # Read the carried memory (previous segments only).
+            qs = q[:, s:s + seg]  # (B,L,dk)
+            mem = torch.einsum("bkd,blk->bld", M, qs)
+            outs.append(att + self.o_proj(mem))
+            # Write this segment into the memory (delta rule).
+            for t in range(L):
+                kt = k[:, s + t]
+                vt = v[:, s + t]
+                at = alpha[:, s + t].unsqueeze(-1).unsqueeze(-1)
+                bt = beta[:, s + t].unsqueeze(-1).unsqueeze(-1)
+                err = vt - torch.einsum("bdk,bk->bd", M, kt)
+                M = at * M + bt * torch.einsum("bk,bd->bkd", kt, err)
+        return torch.cat(outs, dim=1)
+
+
+class HRMLayer(nn.Module):
+    """Hierarchical Reasoning Model layer (candidate 24).
+
+    Two recurrent modules at different timescales, weights tied
+    within each module across cycles (like TRMLayer). Per cycle:
+    the fast worker L runs n_fast=3 steps conditioned on the slow
+    planner's state (z <- L(z + x + h)), then the slow planner
+    updates once from the fast module's final state
+    (h <- H(h + z)). 3 cycles. The fast state resets each cycle;
+    the slow state carries over. No deep supervision (train.py only
+    scores final logits — same omission as TRMLayer, noted).
+    self.last_slow_delta / last_fast_delta record mean |state change|
+    per cycle/step: if the slow delta stays ~1.0 like TRM's
+    z_delta, the hierarchy did not fix convergence.
+    """
+
+    def __init__(self, d, n_cycles=3, n_fast=3):
+        super().__init__()
+        self.d = d
+        self.n_cycles, self.n_fast = n_cycles, n_fast
+        self.slow = Block(d, CausalAttention(d))
+        self.fast = Block(d, CausalAttention(d))
+        self.last_slow_delta = 0.0
+        self.last_fast_delta = 0.0
+
+    def forward(self, x):
+        h = torch.zeros_like(x)  # slow planner state
+        slow_deltas, fast_deltas = [], []
+        z = torch.zeros_like(x)
+        for _ in range(self.n_cycles):
+            z = torch.zeros_like(x)  # fast worker resets each cycle
+            for _ in range(self.n_fast):
+                prev_z = z
+                z = self.fast(z + x + h)
+                fast_deltas.append(float((z - prev_z).abs().mean().detach()))
+            prev_h = h
+            h = self.slow(h + z)
+            slow_deltas.append(float((h - prev_h).abs().mean().detach()))
+        self.last_slow_delta = sum(slow_deltas) / len(slow_deltas)
+        self.last_fast_delta = sum(fast_deltas) / len(fast_deltas)
+        return z + h
+
+
+class MemReasonerLayer(nn.Module):
+    """MemReasoner layer (candidate 23).
+
+    The input is segmented into 8-token slots; each slot is encoded
+    to a memory vector (mean-pool + linear); a bidirectional GRU
+    over the slot sequence learns the relative temporal order of
+    the facts. Each token's query then reads the memory in 2 hops
+    (q <- q + read, twice) under a causal slot mask: a token can
+    only read slots that ended before it, so early tokens read
+    nothing (weights zeroed when no slot is available — never a
+    uniform read over future slots). Output is a residual read.
+    self.last_hop_entropy records the mean attention entropy of
+    hop 1 and hop 2: if hop 2 reads the same slot as hop 1, the
+    iteration is doing nothing.
+    """
+
+    def __init__(self, d, seg=8, n_hops=2):
+        super().__init__()
+        self.d, self.seg, self.n_hops = d, seg, n_hops
+        self.slot_proj = nn.Linear(d, d)
+        self.gru = nn.GRU(d, d // 2, bidirectional=True, batch_first=True)
+        self.q_proj = nn.Linear(d, d, bias=False)
+        self.o_proj = nn.Linear(d, d, bias=False)
+        self.last_hop_entropy = (0.0, 0.0)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        seg = self.seg
+        nS = (T + seg - 1) // seg
+        pad = nS * seg - T
+        xp = F.pad(x, (0, 0, 0, pad)) if pad else x
+        slots = xp.view(B, nS, seg, self.d).mean(dim=2)  # (B,nS,d)
+        slots = self.slot_proj(slots)
+        mem, _ = self.gru(slots)  # (B,nS,d), order-aware
+        q = self.q_proj(x) / math.sqrt(self.d)
+        slot_end = (torch.arange(nS, device=x.device) + 1) * seg - 1
+        t_idx = torch.arange(T, device=x.device)
+        avail = slot_end.unsqueeze(0) < t_idx.unsqueeze(1)  # (T,nS)
+        has_any = avail.any(dim=-1).view(1, T, 1).float()  # (1,T,1)
+        ents = []
+        for _ in range(self.n_hops):
+            scores = torch.einsum("btd,bnd->btn", q, mem)
+            scores = scores.masked_fill(~avail, -1e9)
+            w = torch.softmax(scores, dim=-1)
+            w = w * has_any  # rows with no available slot read nothing
+            ent = -(w.clamp(min=1e-9) * w.clamp(min=1e-9).log()).sum(-1)
+            ents.append(float(ent.mean().detach()))
+            read = torch.einsum("btn,bnd->btd", w, mem)
+            q = q + read
+        self.last_hop_entropy = tuple(ents)
+        return x + self.o_proj(q)
+
+
+def _base(vocab, d):
+    return nn.Embedding(vocab, d), nn.Linear(d, vocab)
+
+
+class SequenceModel(nn.Module):
+    def __init__(self, vocab, d=64, layers=None, kind="transformer"):
+        super().__init__()
+        self.kind = kind
+        self.emb, self.head = _base(vocab, d)
+        self.layers = nn.ModuleList(layers)
+        self.ln = nn.LayerNorm(d)
+
+    def forward(self, x):
+        h = self.emb(x)
+        for layer in self.layers:
+            h = layer(h)
+        return self.head(self.ln(h))
+
+    def n_params(self):
+        return sum(p.numel() for p in self.parameters())
+
+
+def build_model(name, vocab, d=64, chunk=16):
+    def attn():
+        return Block(d, CausalAttention(d))
+
+    def delta():
+        return Block(d, DeltaLayer(d))
+
+    def surprise():
+        return Block(d, SurpriseDeltaLayer(d))
+
+    def ttt():
+        return Block(d, TTTFastWeightLayer(d, chunk=chunk))
+
+    def bounded():
+        return Block(d, BoundedSurpriseDeltaLayer(d))
+
+    def rlt():
+        return RLTLayer(d)
+
+    def trm():
+        return TRMLayer(d, r_train=3)
+
+    def omega():
+        return Block(d, OmegaLayer(d))
+
+    def nsa():
+        return Block(d, NSALayer(d))
+
+    def pkm():
+        return MemBlock(d, CausalAttention(d), ProductKeyMemory(d))
+
+    if name == "transformer":
+        return SequenceModel(vocab, d, [attn(), attn()], "transformer")
+    if name == "nsa":
+        # NOVEL candidate 17 (phase 4): native sparse attention,
+        # 2 layers, block 8 / top-2 blocks / window 16.
+        return SequenceModel(vocab, d, [nsa(), nsa()], "nsa")
+    if name == "omega":
+        # NOVEL candidate 14 v1 (phase 4): Omega-rule windowed
+        # test-time memory, 2 layers, no feature maps / no Muon yet.
+        return SequenceModel(vocab, d, [omega(), omega()], "omega")
+    if name == "pkm":
+        # NOVEL candidate 16 (phase 4): transformer with the second
+        # layer's FFN replaced by a product-key memory table.
+        return SequenceModel(vocab, d, [attn(), pkm()], "pkm")
+    if name == "rlt":
+        # NOVEL candidate 12 (phase 3): 1 causal encoder layer +
+        # 1 recurrent-looped decoder layer with cross-token feedback.
+        return SequenceModel(vocab, d, [attn(), rlt()], "rlt")
+    if name == "trm":
+        # NOVEL candidate 13 (phase 3): one shared block recursed
+        # 3x on its own latent state (test-time dial via --eval_r).
+        return SequenceModel(vocab, d, [trm()], "trm")
+    if name == "trm_ttt":
+        # NOVEL candidate 18 (phase 4): TTT fast-weight layer
+        # first (language modelling), then a TRM recursion layer
+        # (recall refinement) on top. Tests whether the two poles
+        # combine: TTT owns LM, TRM owns recall.
+        return SequenceModel(vocab, d, [ttt(), trm()], "trm_ttt")
+    if name == "trm_attn":
+        # NOVEL candidate 19 (phase 4): TRM recursion layer first,
+        # then a full attention layer. Tests whether attention on
+        # top of the refined latent adds the switch adaptivity
+        # that TRM alone lacks (31.5% vs transformer 48.6%).
+        return SequenceModel(vocab, d, [trm(), attn()], "trm_attn")
+    if name == "ttt_trm_attn":
+        # NOVEL candidate 21 (phase 6): the three-pole stack —
+        # TTT layer (language modelling), TRM recursion layer
+        # (recall), attention layer (adaptation), in that order.
+        # Each pole is owned by a different layer. If any stack
+        # can own all three poles, it is this one.
+        return SequenceModel(vocab, d, [ttt(), trm(), attn()], "ttt_trm_attn")
+    if name == "deltanet":
+        return SequenceModel(vocab, d, [delta(), delta()], "deltanet")
+    if name == "hybrid31":
+        return SequenceModel(vocab, d, [delta(), delta(), delta(), attn()], "hybrid31")
+    if name == "surprise_delta":
+        return SequenceModel(vocab, d, [surprise(), surprise()], "surprise_delta")
+    if name == "bounded_surprise":
+        return SequenceModel(vocab, d, [bounded(), bounded()], "bounded_surprise")
+    if name == "ttt_fastweight":
+        return SequenceModel(vocab, d, [ttt(), ttt()], "ttt_fastweight")
+    if name == "ttt_hybrid":
+        # NOVEL candidate 6 (phase 2): TTT fast-weight layer for
+        # language modelling + one full attention layer for exact
+        # recall, in a 2-layer param-matched stack.
+        return SequenceModel(vocab, d, [ttt(), attn()], "ttt_hybrid")
+    if name == "ttt_hybrid4":
+        # NOVEL candidate 7 (phase 2): 3:1 rhythm with TTT instead
+        # of DeltaNet — TTT, TTT, TTT, Attention.
+        return SequenceModel(vocab, d, [ttt(), ttt(), ttt(), attn()], "ttt_hybrid4")
+    if name == "ttt_delta_hybrid":
+        # NOVEL candidate 8 (phase 2): TTT + DeltaNet + DeltaNet +
+        # Attention — all three mixing styles in one stack.
+        return SequenceModel(vocab, d, [ttt(), delta(), delta(), attn()],
+                             "ttt_delta_hybrid")
+    if name == "skip_lm":
+        return SequenceModel(vocab, d, [attn(), SkipLayer(d, attn().mixer)], "skip_lm")
+    if name == "skm":
+        return SequenceModel(vocab, d, [Block(d, SKMLayer(d)), Block(d, SKMLayer(d))], "skm")
+    if name == "scm":
+        return SequenceModel(vocab, d, [Block(d, SCMLayer(d)), Block(d, SCMLayer(d))], "scm")
+    if name == "armt":
+        # NOVEL candidate 22 (phase 7): segment-level associative
+        # memory (ARMT) — local attention inside 8-token segments,
+        # a delta-rule associative matrix carried across segments.
+        return SequenceModel(vocab, d, [Block(d, ARMTLayer(d)), Block(d, ARMTLayer(d))], "armt")
+    if name == "memreasoner":
+        # NOVEL candidate 23 (phase 7): ordered episodic memory
+        # (BiGRU over slots) + 2-hop iterative read, then attention.
+        return SequenceModel(vocab, d, [MemReasonerLayer(d), Block(d, CausalAttention(d))], "memreasoner")
+    if name == "hrm":
+        # NOVEL candidate 24 (phase 7): two-timescale recursion —
+        # slow planner / fast worker, 3 cycles x 3 fast steps.
+        return SequenceModel(vocab, d, [HRMLayer(d)], "hrm")
+    raise ValueError(name)

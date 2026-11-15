@@ -1,0 +1,182 @@
+"""Training + evaluation runner for the torch lab.
+
+Usage:
+  python3 train.py --model transformer --task mqar --steps 2000
+  python3 train.py --all --steps 2000        (every model on every task)
+  python3 train.py --model skip_lm --task charlm --steps 1500
+
+Writes one JSON per run to ../../results/torch-<model>-<task>.json:
+held-out accuracy (or val loss / perplexity for charlm), final train
+loss, parameter count, wall time, and the exact settings used.
+"""
+import argparse
+import json
+import math
+import time
+from pathlib import Path
+
+import torch
+import torch.nn.functional as F
+
+from models import build_model
+from tasks import VOCAB, CharLM, get_batch
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+RESULTS = ROOT / "results"
+DATA = ROOT / "data" / "tiny-shakespeare.txt"
+
+DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "switch": 2000,
+                 "mqar16": 2000, "multihop": 2000, "modadd": 2000}
+
+
+def masked_ce(logits, y, mask):
+    loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), y.reshape(-1), reduction="none")
+    loss = loss.reshape(y.shape)
+    return (loss * mask).sum() / mask.sum().clamp(min=1)
+
+
+def masked_acc(logits, y, mask):
+    pred = logits.argmax(-1)
+    correct = ((pred == y).float() * mask).sum()
+    return float(correct / mask.sum().clamp(min=1))
+
+
+def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16, eval_r=None):
+    torch.manual_seed(seed)
+    steps = steps or DEFAULT_STEPS[task]
+    lm = CharLM(DATA) if task == "charlm" else None
+    vocab = lm.vocab if lm else VOCAB[task]
+    model = build_model(model_name, vocab, d=d, chunk=chunk)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
+    t0 = time.time()
+    losses = []
+    for step in range(steps):
+        if lm:
+            x, y, mask = lm.batch(batch, seed=1000 + step)
+        else:
+            x, y, mask = get_batch(task, batch, seed=1000 + step)
+        logits = model(x)
+        loss = masked_ce(logits, y, mask)
+        opt.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        sched.step()
+        losses.append(loss.item())
+    # held-out evaluation, 10 fresh batches
+    model.eval()
+    if eval_r is not None:
+        # test-time recursion dial (TRM): eval with more/fewer steps
+        # than training, without retraining.
+        for m in model.modules():
+            if hasattr(m, "r_eval"):
+                m.r_eval = eval_r
+    accs, eval_losses = [], []
+    with torch.no_grad():
+        for i in range(10):
+            if lm:
+                x, y, mask = lm.batch(batch, seed=90000 + i, split="val")
+            else:
+                x, y, mask = get_batch(task, batch, seed=90000 + i)
+            logits = model(x)
+            eval_losses.append(masked_ce(logits, y, mask).item())
+            accs.append(masked_acc(logits, y, mask))
+    # Multihop order ablation (phase 7, candidate 23): same trained
+    # model, evaluated on chains whose pair order is shuffled. If
+    # accuracy does not drop, temporal order is not doing the work.
+    if task == "multihop":
+        shuf_accs = []
+        with torch.no_grad():
+            for i in range(10):
+                x, y, mask = get_batch(task, batch, seed=90000 + i, shuffle=True)
+                logits = model(x)
+                shuf_accs.append(masked_acc(logits, y, mask))
+        result_shuffled = float(sum(shuf_accs) / len(shuf_accs))
+    result = {
+        "model": model_name,
+        "task": task,
+        "steps": steps,
+        "batch": batch,
+        "seed": seed,
+        "d": d,
+        "chunk": chunk,
+        "params": model.n_params(),
+        "final_train_loss": float(sum(losses[-50:]) / len(losses[-50:])),
+        "eval_loss": float(sum(eval_losses) / len(eval_losses)),
+        "heldout_accuracy": float(sum(accs) / len(accs)),
+        "seconds": round(time.time() - t0, 1),
+    }
+    if task == "multihop":
+        result["heldout_accuracy_shuffled"] = result_shuffled
+    if task == "charlm":
+        result["val_perplexity"] = float(math.exp(result["eval_loss"]))
+    if model_name == "skip_lm":
+        # re-run one batch to read the skip rate
+        with torch.no_grad():
+            x, _, _ = lm.batch(8, seed=1) if lm else get_batch(task, 8, seed=1)
+            model(x)
+        layer = model.layers[1]
+        result["skip_rate"] = getattr(layer, "last_skip_rate", None)
+    for layer in model.layers:
+        # Diagnostics live on the layer itself (TRM/HRM/MemReasoner)
+        # or on its mixer (Delta/NSA/ARMT inside a Block) — check both.
+        objs = [layer]
+        if hasattr(layer, "mixer"):
+            objs.append(layer.mixer)
+        for obj in objs:
+            if hasattr(obj, "last_slow_delta"):
+                result["slow_delta"] = obj.last_slow_delta
+            if hasattr(obj, "last_fast_delta"):
+                result["fast_delta"] = obj.last_fast_delta
+            if hasattr(obj, "last_hop_entropy"):
+                result["hop_entropy"] = list(obj.last_hop_entropy)
+            if hasattr(obj, "last_write_beta"):
+                result["write_beta"] = obj.last_write_beta
+        if hasattr(layer, "last_feedback_scale"):
+            result["feedback_scale"] = layer.last_feedback_scale
+        if hasattr(layer, "last_z_delta"):
+            result["z_delta"] = layer.last_z_delta
+        if hasattr(layer, "memory") and hasattr(layer.memory, "last_slot_usage"):
+            result["slot_usage"] = layer.memory.last_slot_usage
+            result["top1_share"] = layer.memory.last_top1_share
+        if hasattr(layer, "mixer") and hasattr(layer.mixer, "last_gates"):
+            result["nsa_gates"] = layer.mixer.last_gates
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    suffix = "" if chunk == 16 else f"-c{chunk}"
+    if d != 64:
+        suffix += f"-d{d}"
+    if steps != DEFAULT_STEPS[task]:
+        suffix += f"-s{steps}"
+    if eval_r is not None:
+        suffix += f"-er{eval_r}"
+    if seed != 0:
+        suffix += f"-seed{seed}"
+    path = RESULTS / f"torch-{model_name}-{task}{suffix}.json"
+    path.write_text(json.dumps(result, indent=2))
+    print(json.dumps(result))
+    return result
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="transformer")
+    ap.add_argument("--task", default="mqar")
+    ap.add_argument("--steps", type=int, default=None)
+    ap.add_argument("--batch", type=int, default=64)
+    ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--d", type=int, default=64)
+    ap.add_argument("--chunk", type=int, default=16)
+    ap.add_argument("--eval_r", type=int, default=None)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--all", action="store_true")
+    args = ap.parse_args()
+    if args.all:
+        for m in ("transformer", "deltanet", "hybrid31", "surprise_delta", "ttt_fastweight"):
+            for t in ("mqar", "copy", "parity"):
+                run(m, t, steps=args.steps, batch=args.batch, lr=args.lr)
+        run("skip_lm", "charlm", steps=args.steps, batch=args.batch, lr=args.lr)
+        for m in ("transformer", "deltanet", "hybrid31"):
+            run(m, "charlm", steps=args.steps, batch=args.batch, lr=args.lr)
+    else:
+        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed)

@@ -1,0 +1,227 @@
+"""Toy tasks for the architecture burn (torch version).
+
+All tasks generate fresh random batches, so training and evaluation
+never see the same data. Targets are scored only where the mask is 1.
+
+Tasks:
+  mqar    — multi-query associative recall: K random key->value pairs,
+            then queries; the model must output the value for each query
+            key. The standard diagnostic for fixed-state recall.
+  copy    — copy a random sequence after a delay of filler tokens.
+  parity  — output the parity of a binary sequence at the final step.
+  charlm  — next-character prediction on Tiny Shakespeare (fixed
+            train/val split, char vocab).
+
+Each task returns (x, y, mask) with x,y Long tensors (B, T) and mask
+float (B, T). Vocab sizes are in VOCAB.
+"""
+import math
+import random
+from pathlib import Path
+
+import torch
+
+VOCAB = {"mqar": 64, "copy": 16, "parity": 2, "charlm": 65, "switch": 64,
+         "mqar16": 64, "multihop": 64, "modadd": 98}
+
+
+def _rng(seed):
+    return torch.Generator().manual_seed(seed)
+
+
+def batch_mqar2(batch, n_pairs=8, n_queries=8, seed=0, vocab=64):
+    g = _rng(seed)
+    pairs = torch.randint(0, vocab, (batch, n_pairs, 2), generator=g)
+    choice = torch.randint(0, n_pairs, (batch, n_queries), generator=g)
+    qkeys = pairs.gather(1, choice.unsqueeze(-1).expand(-1, -1, 2))[:, :, 0]
+    qvals = pairs.gather(1, choice.unsqueeze(-1).expand(-1, -1, 2))[:, :, 1]
+    sep = torch.full((batch, 1), vocab - 1, dtype=torch.long)
+    seq = torch.cat([pairs.reshape(batch, -1), sep, qkeys], dim=1)  # (B, 2P+1+Q)
+    x = seq.clone()
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    qpos = torch.arange(2 * n_pairs + 1, 2 * n_pairs + 1 + n_queries)
+    y[:, qpos] = qvals
+    mask[:, qpos] = 1.0
+    return x, y, mask
+
+
+def batch_copy(batch, length=16, delay=32, seed=0, vocab=16):
+    g = _rng(seed)
+    seq = torch.randint(0, vocab, (batch, length), generator=g)
+    filler = torch.full((batch, delay), vocab - 1, dtype=torch.long)
+    cue = torch.full((batch, 1), vocab - 2, dtype=torch.long)
+    full = torch.cat([seq, filler, cue, seq], dim=1)  # (B, 2L + D + 1)
+    x = full[:, :-1].contiguous()
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    # At x position (length+delay) sits the cue token; the model must
+    # predict seq[0] there, then seq[1], ... — so the target window
+    # is slice(length+delay, 2*length+delay).
+    out = slice(length + delay, 2 * length + delay)
+    y[:, out] = seq
+    mask[:, out] = 1.0
+    return x, y, mask
+
+
+def batch_switch(batch, n_pairs=8, n_queries=4, seed=0, vocab=64):
+    """Rule-change adaptation probe (phase 2, new task).
+
+    Same setup as MQAR, but the answer rule flips halfway through
+    the queries: part 1 answers are the stored value v, part 2
+    answers are (v + 1) mod 62, signalled by a flip token. The model
+    must notice the flip mid-sequence and transform what it stored,
+    not just retrieve it. A fixed state that only stores pairs should
+    struggle with part 2 unless it can adapt; test-time-training
+    models that update as they read are the ones that might adapt.
+    Tokens 62 and 63 are reserved (flip / separator); keys and
+    values are sampled from 0..61. Chance: 1/62 ~= 1.6%.
+    """
+    g = _rng(seed)
+    pairs = torch.randint(0, 62, (batch, n_pairs, 2), generator=g)
+    choice = torch.randint(0, n_pairs, (batch, 2 * n_queries), generator=g)
+    qkeys = pairs.gather(1, choice.unsqueeze(-1).expand(-1, -1, 2))[:, :, 0]
+    qvals = pairs.gather(1, choice.unsqueeze(-1).expand(-1, -1, 2))[:, :, 1]
+    sep = torch.full((batch, 1), 63, dtype=torch.long)
+    flip = torch.full((batch, 1), 62, dtype=torch.long)
+    seq = torch.cat([pairs.reshape(batch, -1), sep,
+                     qkeys[:, :n_queries], flip,
+                     qkeys[:, n_queries:]], dim=1)
+    x = seq.clone()
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    q1 = torch.arange(2 * n_pairs + 1, 2 * n_pairs + 1 + n_queries)
+    q2 = torch.arange(2 * n_pairs + 1 + n_queries + 1,
+                      2 * n_pairs + 1 + 2 * n_queries + 1)
+    y[:, q1] = qvals[:, :n_queries]
+    y[:, q2] = (qvals[:, n_queries:] + 1) % 62
+    mask[:, q1] = 1.0
+    mask[:, q2] = 1.0
+    return x, y, mask
+
+
+def batch_parity(batch, length=32, seed=0):
+    g = _rng(seed)
+    x = torch.randint(0, 2, (batch, length + 1), generator=g)
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    parity = (x[:, :length].sum(dim=1) % 2)
+    y[:, length] = parity
+    mask[:, length] = 1.0
+    return x, y, mask
+
+
+def batch_mqar16(batch, seed=0):
+    return batch_mqar2(batch, n_pairs=16, n_queries=16, seed=seed)
+
+
+def batch_multihop(batch, n_chains=4, seed=0, vocab=64, shuffle=False):
+    """2-hop MQAR (phase 7, new probe). Per example, n_chains chains
+    a->b, b->c with all 3*n_chains tokens distinct (sampled from
+    0..61, sep token 63). Pairs are presented as [a,b,b,c] per
+    chain, then the a's are queried and the answers are the c's.
+    Seq len 4*C+1+C = 21 for C=4. Chance 1/62 ~= 1.6%.
+    shuffle=True swaps each chain's two pairs ([b,c,a,b]), which
+    destroys the temporal/chain order — the ablation for candidate
+    23 (MemReasoner): if accuracy does not drop, order is not
+    doing the work.
+    """
+    g = _rng(seed)
+    perm = torch.argsort(torch.rand(batch, 62, generator=g), dim=1)[:, : 3 * n_chains]
+    toks = perm.reshape(batch, n_chains, 3)
+    a, b, c = toks[:, :, 0], toks[:, :, 1], toks[:, :, 2]
+    if shuffle:
+        flip = torch.randint(0, 2, (batch, n_chains), generator=g).bool()
+    else:
+        flip = torch.zeros(batch, n_chains, dtype=torch.bool)
+    first = torch.where(flip, b, a)
+    second = torch.where(flip, c, b)
+    third = torch.where(flip, a, b)
+    fourth = torch.where(flip, b, c)
+    pairs = torch.stack([first, second, third, fourth], dim=2).reshape(batch, -1)
+    sep = torch.full((batch, 1), vocab - 1, dtype=torch.long)
+    seq = torch.cat([pairs, sep, a], dim=1)  # (B, 4C+1+C)
+    x = seq.clone()
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    qpos = torch.arange(4 * n_chains + 1, 4 * n_chains + 1 + n_chains)
+    y[:, qpos] = c
+    mask[:, qpos] = 1.0
+    return x, y, mask
+
+
+_MODADD_TRAIN = None
+_MODADD_HELDOUT = None
+
+
+def _modadd_splits():
+    global _MODADD_TRAIN, _MODADD_HELDOUT
+    if _MODADD_TRAIN is None:
+        pairs = [(a, b) for a in range(97) for b in range(97)]
+        _MODADD_HELDOUT = [p for p in pairs if (p[0] * 97 + p[1]) % 5 == 0]
+        _MODADD_TRAIN = [p for p in pairs if (p[0] * 97 + p[1]) % 5 != 0]
+    return _MODADD_TRAIN, _MODADD_HELDOUT
+
+
+def batch_modadd(batch, seed=0):
+    """Modular addition mod 97 (phase 7, new probe). x = [a, b, 97],
+    y[2] = (a+b) mod 97. Vocab 98: 0..96 are numbers, 97 is a cue
+    token. Train on 80% of pairs, eval on the held-out 20%
+    ((a*97+b) % 5 == 0). The split is keyed on the seed because
+    train.py calls get_batch with seeds 1000+step for training and
+    90000+i for eval and passes no split flag: seeds >= 90000 draw
+    held-out pairs, all other seeds draw train pairs.
+    """
+    g = _rng(seed)
+    train_pairs, heldout_pairs = _modadd_splits()
+    pool = heldout_pairs if seed >= 90000 else train_pairs
+    idx = torch.randint(0, len(pool), (batch,), generator=g)
+    ab = torch.tensor([pool[i] for i in idx.tolist()], dtype=torch.long)
+    a, b = ab[:, 0], ab[:, 1]
+    x = torch.stack([a, b, torch.full((batch,), 97, dtype=torch.long)], dim=1)
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    y[:, 2] = (a + b) % 97
+    mask[:, 2] = 1.0
+    return x, y, mask
+
+
+class CharLM:
+    def __init__(self, path, seq_len=128):
+        text = Path(path).read_text()
+        chars = sorted(set(text))
+        self.stoi = {c: i for i, c in enumerate(chars)}
+        self.itos = chars
+        self.vocab = len(chars)
+        data = torch.tensor([self.stoi[c] for c in text], dtype=torch.long)
+        n = int(0.9 * len(data))
+        self.train = data[:n]
+        self.val = data[n:]
+        self.seq_len = seq_len
+
+    def batch(self, batch, seed=0, split="train"):
+        g = _rng(seed)
+        data = self.train if split == "train" else self.val
+        idx = torch.randint(0, len(data) - self.seq_len - 1, (batch,), generator=g)
+        x = torch.stack([data[i:i + self.seq_len] for i in idx])
+        y = torch.stack([data[i + 1:i + self.seq_len + 1] for i in idx])
+        mask = torch.ones_like(x, dtype=torch.float32)
+        return x, y, mask
+
+
+def get_batch(task, batch, seed, **kw):
+    if task == "mqar":
+        return batch_mqar2(batch, seed=seed, **kw)
+    if task == "copy":
+        return batch_copy(batch, seed=seed, **kw)
+    if task == "parity":
+        return batch_parity(batch, seed=seed)
+    if task == "switch":
+        return batch_switch(batch, seed=seed)
+    if task == "mqar16":
+        return batch_mqar16(batch, seed=seed)
+    if task == "multihop":
+        return batch_multihop(batch, seed=seed, **kw)
+    if task == "modadd":
+        return batch_modadd(batch, seed=seed)
+    raise ValueError(task)
