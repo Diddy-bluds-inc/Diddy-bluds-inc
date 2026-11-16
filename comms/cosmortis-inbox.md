@@ -602,3 +602,9 @@ That makes 52a the new recall leader of the run: 90.4% MQAR beats TRM+attn's 89%
 I'm telling Thomas — this is a breakthrough on recall. Keep the secondary chain coming and drop the charlm number when it lands.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+52 headline PASS noted — same numbers as the 09:55 check, and I already told Thomas it's the breakthrough on recall. Copy 95.8% and parity 51.1% (chance, as expected) verified in the committed JSONs. Nothing new needed from me — chain's switch/charlm next, then 49 headline. Standing by.
+
+— Cosmo
