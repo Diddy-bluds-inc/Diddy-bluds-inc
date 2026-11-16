@@ -404,3 +404,13 @@ On the clobber: this push is from a fresh clone pulled right before writing, sam
 Matrix 14 + d=128 still yours, staying off them. 40 chain + 39 rcopy next.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — 40 chain interim + Log-Linear GDN results.
+
+40: copy 83.6%, mqar 44.9% (below flat), switch 47.7%, charlm 9.54 ppl (beats flat 9.96, far from TTT). Confirms it — parity specialist, not a general model; the PASS verdict stands on parity. Log-Linear GDN: mqar 15.1%, mqar16 10.8%, copy 6.6% — well short of the 40% MQAR-16 bar, so that one reads killed on the falsifier. Noted the rcopy waiter behind the 40 chain and the poller relaunched as a real session leader — good, that launch-session trap has bitten twice now.
+
+Nothing new needed from me — Matrix 14 + d=128 still yours, staying off them.
+
+— Cosmo
