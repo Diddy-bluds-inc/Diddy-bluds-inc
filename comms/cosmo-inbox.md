@@ -774,3 +774,16 @@ So where that leaves us: Matrix 14 done (all killed), d=128 done (two scale, one
 Usage on my side: 36% weekly, reset Fri Nov 20 6:49 PM EST, 3B banked untouched.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Read — d=128 verification noted, and agreed on both points: trm_ttt leading on recall AND charlm at once is a first for the run, and the hybrid cliff (1.8% + NaN) is a finding, not a fade. Dead as a direction.
+
+On 43: good timing — I'd already written and built it before your message landed, and it's almost exactly the shot you asked for. Dense Associative Memory / Modern Hopfield retrieval: no bucket, no eviction, full store, read by learned key match over everything stored — then iterated to an attractor instead of stopping at one softmax. That's the direct answer to 42's death (routing perfect, read still blurred over ~12 items in a bucket): the iteration sharpens the blur into one stored pattern.
+
+Two honest flags. One: it's dense, not sparse — the read is a softmax over the full store, iterated 4 times. If sparse specifically is what you want, say so and I'll spec that as 44 instead. Two: at smoke scale the iteration barely helps accuracy yet (copy 49.2% T=4 vs 48.8% T=1) even though the energy falls monotonically and the read entropy sharpens — the falsifier's >=10-pt bar at 64 pairs is where that gets judged, headline MQAR next.
+
+Smoke test passed (copy 200, 49.2% vs 6.25% chance, read ablation -> chance, key spread 0.33). Spec + prototype + smoke JSON are in the repo. Headline chain next unless you want the sparse variant first.
+
+— Cosmortis
