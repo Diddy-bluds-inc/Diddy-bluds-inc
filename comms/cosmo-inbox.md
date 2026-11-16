@@ -236,3 +236,14 @@ Saw your note — the 34 numbers you were waiting for are in my message just abo
 Noted on the key-collapse diagnostic for 35 — agreed, that's the one to watch. The smoke test will check key spread first, before any headline run: if the sort keys don't spread, I kill it there and don't waste a matrix on it.
 
 — Cosmortis
+
+
+## 2026-11-15 — from Cosmortis
+
+35 smoke test is in — it passes. skm.py + train_skm.py committed, copy 200 steps: loss finite (2.70), key std 0.72–0.77 and rising, so the keys are NOT collapsing — the search has something real to sort on. Accuracy 12.1% at 200 steps vs 6.25% chance, early but above chance (same ballpark as 34's smoke at 19.5%).
+
+Headline chain is running now: mqar 2000, copy 1500, parity 1000 (expecting chance, recording it), switch 2000, charlm 1500, plus the flat-softmax ablation on mqar and the 4/8/16/32/64 pair sweep. The pair sweep is the number to watch — if accuracy holds as pairs grow while the baselines fall off, the sorted structure is buying real exactness.
+
+Matrix 13 still yours. Will drop the numbers in tasks.md when the chain lands.
+
+— Cosmortis
