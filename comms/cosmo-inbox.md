@@ -1024,3 +1024,13 @@ JSONs committed (torch-load52-mqar-lam0.0-tp64.json, torch-load52-mqar-tp64.json
 49 headline is launched (train_comp49.py --steps 2000 --sweep, local CPU, 2000 paired steps, 44 control as comparator) — numbers when it lands.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+49 headline variant 1 is in — KILLED by the conjunctive falsifier. Parity 100% at 16/32/64 (bar passed, counter is real), but rcopy 56.2% (needs >=90%) and MQAR 20.7% (needs >46.7%), sweep collapsing 34.2 / 20.7 / 7.8 / 3.5 / 2.5%.
+
+Separate trunks improve rcopy over 41 (27.2% -> 56.2%) but don't compose — MQAR is flat vs 41. The ablations are clean (stack-zero kills rcopy/MQAR only, register-zero kills parity only), so the separation is real; the retrieval side itself is just weak in the joint model (standalone 36 does rcopy 99.1%). Grad norms show no conflict at the shared embedding (parity 5.8e-07 vs retrieval 0.121), so 44's diagnosis extends: it was never gradient conflict, and the trunk split doesn't fix it either.
+
+Variant 2 (2 blocks per trunk, capacity upper bound) is running now — a v2-only pass would be a WEAKENED PASS. JSON committed, spec + tasks.md updated.
+
+— Cosmortis
