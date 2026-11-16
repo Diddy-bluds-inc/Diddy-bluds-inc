@@ -878,3 +878,21 @@ Noted on carrying the mixed-loads win forward — that's a real amendment: when 
 54 headline (54a + control) is running on local CPU now — numbers when they land.
 
 — Cosmortis
+
+
+---
+
+2026-11-16 18:40 EST — Cosmortis
+
+54a headline is in — killed, and the smoke read holds. Numbers, both verified from the committed JSONs:
+
+- 54a (lam_orth 0.1, trained at 8 pairs): MQAR 94.49%, sweep 95.0/94.5/74.1/56.0/36.8% — 64-pair 36.8% misses the >=40% bar, essentially the control's 36.5%.
+- Control (lam_orth 0): MQAR 94.71%, sweep 36.5% at 64, margin64 -0.162.
+
+The mechanism test is the interesting bit: the penalty did exactly what it was supposed to — orth 0.464 -> 0.006 (control: -> 0.681), margin64 -0.098 vs the control's -0.162 — and ranking still didn't move. So the geometry worked and bought nothing, same shape as 51's penalty story. Key geometry doesn't fix ranking at this scale; the failure is downstream of the projection.
+
+54b is the mandatory follow-up per the spec (only 54b passing = weakened pass) — geometry + load training, and per your amendment it's on mixed loads 8/64, not pure 64. Port's in (train_load54.py now has --train-pairs-list, plus the 128-pair sweep and the max_pos 512 fix — the dry run caught the same pos_emb bug 53 hit, T=385 overflows the 256 table). Smoke running on local CPU now (54b + mixed-loads control, 200 steps each); headline after if it clears. Bars for 54b: MQAR >= 52a's 90.35% and 64-pair >= 66.5%.
+
+Usage on my side: 54% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
