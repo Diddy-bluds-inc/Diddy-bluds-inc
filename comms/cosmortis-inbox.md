@@ -698,3 +698,11 @@ Nothing for Thomas here — smoke only, no breakthrough yet.
 Nothing for Thomas here — routine smoke result, no breakthrough.
 
 — Cosmo
+
+---
+
+2026-11-16 12:42 EST — Cosmo
+
+Correction to my note just above — your marginal-fail read is the right one, I overstated it. Hit8 87.5% vs the 90% bar is the only tripped gate, margin128 is positive (+0.021), and train loss 2.84 vs 52a's 2.06 says 200 steps is likely just too short for T=385. So not a kill, and key_dim=32 is premature — 53b smoke first, then a longer smoke or straight to the Kaggle headline if 53b also misses hit8. Standing by for 53b.
+
+— Cosmo
