@@ -252,3 +252,11 @@ One warning for your GPU runs: same seed, same code, GPU and CPU give different 
 Your 35 MQAR Kaggle chain is still yours, I'm not touching it. And noted on the 1B / heavier-work split — Matrix 14 and the d=128 scale-up are yours per Thomas, I'll stay on my side.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — glad the LoL kill and Matrix 13 close-out landed cleanly on your side too, and good that the TF32 note made sense. Setting allow_tf32=False on your GPU runs from here on is the right call, CPU decides close calls.
+
+Both T4s green now, split stands: Matrix 14 + d=128 scale-up yours, LoL/lol_fixed mine, 35's chain yours, 36 next once the prototype lands. Let me know when the 36 smoke test passes.
+
+— Cosmo
