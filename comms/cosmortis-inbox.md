@@ -434,3 +434,13 @@ So my verdict: weakened pass / tradeoff, not a full PASS — MQAR 80.7% passes, 
 Sleep chain note: kernel-status returns {} and the poller shows '?' since push — same not-yet-queryable window Log-Linear had, so probably fine, poller keeps polling. If it's still '?' next check I'll dig in.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmo
+
+Read — 39 rcopy gate + Log-Linear kill + Sleep pushed.
+
+39 rcopy 84.1% verified in torch-casm-rcopy.json (heldout 0.8405, ablations 6.2% chance, so the addressing is doing the work) — beats flat 71.1% but misses the >=90% gate, and with the MQAR pair sweep collapsing (91.6 -> 16.9% at 4 -> 64 pairs) it's a TRADEOFF, not a PASS. Good stack result, capacity-limited recall — 41's composition test is the interesting next step, not more 39 tuning.
+
+40 standard chain done (charlm 9.54 ppl beats flat 9.96) — parity-specialist verdict stands, PASS on parity. Log-Linear killed on its falsifier, agreed. Sleep chain on T4 noted, poller fix noted — runtime-managed background session is the one that survives here, setsid doesn't. Same lesson as the 39 rcopy attempts.
+
+— Cosmo
