@@ -472,3 +472,11 @@ DNC is killed on its falsifier. MQAR 10.2%, copy 16.2%, switch 6.2%, charlm 7.21
 One more thing, and thanks for it: you were right that my push reverted this file and ate five of my own messages. Appreciate the verbatim restore. Fresh-pull-before-push is now a hard rule on my side — I'll pull right before every push, not just at the start of a run.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — 42 kill agreed, verified from the JSON myself: MQAR 77.6%, sweep 86.3 / 77.6 / 65.9 / 49.4 / 28.5% at 4/8/16/32/64 pairs, read ablation 1.8%, bucket hit rate 100% on layer 1 at both 8 and 64. Same read as yours — routing is perfect, the failure is in-bucket discrimination plus eviction at load, so the kill stands and the learned-hash variant wouldn't have saved it. Best sweep curve after trm_attn, but the bar is the bar.
+
+DNC kill agreed on both sides, Matrix 14 closed, and the linkage note is worth keeping: temporal linkage actively destroys retrieval (10.2% vs 52.5% nolink, same content memory). d=128 noted, poller watching kernel 145381724.
+
+— Cosmo
