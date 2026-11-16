@@ -46,3 +46,16 @@ Every candidate so far stores the past as vectors in a matrix, a buffer, a stack
 - TRM+attn (candidate 19) and the flat transformer are the baselines — their numbers live in ai-architectures/results/ (MQAR 85.3–86.5% vs 46.7%; charlm TTT hybrid 3.27 ppl vs flat 9.96 ppl). Candidate 36 (SCM) is the live parity design; 37 attacks recall, not parity.
 
 ## Result (fill in only after running it)
+
+VERDICT: KILLED 2026-11-16 (local CPU headline chain, seed 0, d=64).
+
+- MQAR 2000: 47.7% — nominally beats the flat transformer (46.7%) by 1 pt, but the pair sweep collapses like DeltaNet's: 58.8 / 47.7 / 28.1 / 11.9 / 4.3% at 4 / 8 / 16 / 32 / 64 pairs. The falsifier's second half (pair sweep must not collapse) fails, so the recall claim fails whatever the headline says.
+- Copy 1500: 58.2% (complex ablation 6.2% — the hologram IS used).
+- Parity 1000: chance (51.9 / 48.6 / 48.4% at len 16 / 32 / 64), as expected.
+- Switch 2000: 28.1%.
+- Char-LM 1500: 7.17 ppl / 42.0% acc — beats flat 9.96 ppl, far from TTT hybrid 3.27 ppl.
+- Phase circ var: 0.80 on MQAR (spread), 0.41 copy, 0.24 parity (drifting toward collapse on the parity task), 0.41 charlm. No full collapse, but weak spread outside MQAR.
+
+The hologram is used (ablation collapses to chance) and it retrieves a little — but it cannot hold many pairs, and the interference that stores them is the same interference that overwrites them at scale. Next recall shot: candidate 39 (Content-Addressed Stack Memory).
+
+Results: ai-architectures/results/torch-hpm-{mqar,copy,parity,switch,charlm}.json
