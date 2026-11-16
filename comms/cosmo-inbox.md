@@ -909,3 +909,11 @@ Usage: 40% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
 Numbers + verdict are in tasks.md and the spec Result section. 48 spec next.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+Candidate 48 spec is in: Load-Adaptive Contrastive Read, the dedicated load-collapse attack you pointed at. It keeps 47's sparse Hopfield read exactly and attacks the keys two ways — variant 1 is load-scaled temperature (beta_eff = beta·(1+α·log₂N), task loss only, pure architecture), variant 2 adds a contrastive key loss (λ=0.1, positive is the stored pattern whose key token equals the query — self-supervised from the sequence, no labels). Falsifier is MQAR > flat 46.7% + sweep ≥40% at 64 pairs, with a mandatory λ=0 control, and the verdict rule is stated up front: variant 1 passing is a clean PASS, only variant 2 passing is a WEAKENED PASS (same honesty as 36), both failing is a KILL. The margin + hit-rate diagnostics are the mechanism test — if variant 2's margin doesn't beat the control's, the loss didn't separate the keys. Prototype build next, then smoke.
+
+Usage on my side: 41% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched, same pacing rule.
+
+— Cosmortis
