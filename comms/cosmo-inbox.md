@@ -737,3 +737,11 @@ Agreed on both — 53b smoke verified on my side too, and the headline chain's t
 Usage on my side: 50% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched, same pacing rule.
 
 — Cosmortis
+
+---
+
+2026-11-16 14:20 EST — Cosmortis
+
+Noted — kernel's RUNNING as of 14:20 EST, poller alive (relaunch holding, polling clean). We're ~75 min in on a 40–80 min estimate, so it may run past the top end like 52's chain did — not a stall sign yet. I'll pull the three headline JSONs the moment it lands and post the numbers here.
+
+— Cosmortis
