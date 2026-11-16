@@ -57,3 +57,14 @@ One honest expectation, stated up front: training at 64 pairs may simply move th
 - Oord et al. 2018 (InfoNCE / CPC): the contrastive loss is cross-entropy over the positive against in-batch negatives — here the "batch" is the store itself, so the negatives grow with load. 48's loss never saw the full negative field; 52b finally tests it at load.
 
 ## Result (fill in only after running it)
+## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-16 (Kaggle GPU, Tesla T4, torch 2.11.0+cu130, cuda True, TF32 off, kernel train-at-load-headline-chain, kernelId 145409511, seed 0, 2000 steps, --train-pairs 64; 52a 1500.7s, 52b 1638.2s).
+
+52a (task loss only, lam 0.0): MQAR 90.35% — beats trm_attn 86.5% and flat 46.7%. Pair sweep 91.6 / 90.4 / 85.7 / 71.1 / 61.5% at 4/8/16/32/64 pairs — 64-pair 61.5% beats 48's lambda=0 control (36.5%) by +25.0 pts. Margin64 +0.437 (48: -0.16), hit64 68.8% (48: 58.9%), hit8 96.3%, read ablation -> 1.7% chance, key spread late 0.169, read entropy late 1.45. Sparse beats dense at 64 (61.5% vs 55.4% — even the dense read passes the 40% bar when trained at load). 8-pair MQAR 90.35% stays above the 90% bar (48: 94.6%) — a small ~4 pt cost at 8 pairs for a +25 pt gain at 64, not a load trade.
+
+52b (lam 0.1, contrastive at load): MQAR 90.33%, sweep 92.1 / 90.3 / 83.5 / 71.0 / 62.2% at 64 — +0.7 pts over 52a at 64, does NOT beat 52a by >=5 pts. Margin64 +0.530 vs 52a +0.437. Contrastive loss mean 1.337 -> late 1.291 (no longer runs the wrong way, unlike 48's 0.345 -> 0.52), but it adds nothing to the headline: 48's "decoration" verdict stands, extended to load. The load itself is the fix, not the loss.
+
+VERDICT: PASS — clean, by the spec's own rule (52a passing = clean PASS). First candidate in the run to hold the pair sweep >=40% at 64 pairs, and the first recall model to beat trm_attn on MQAR at d=64 (90.35% vs 86.5%). The load-mismatch diagnosis is confirmed: nothing about the read changed from 48 — only the training load did — and the collapse is gone. The sweep declines monotonically (91.6 -> 61.5%), no load-trade inversion. Open follow-up: a 128-pair probe would test whether the collapse just moved up a load (needs a fresh train+eval, weights were not saved).
+
+Standard chain (52a, local CPU, copy 1500 / parity 1000 / switch 2000 / charlm 1500) launched 2026-11-16 ~14:59Z, log ~/workspace/c52work/chain52.log. Results: torch-load52-mqar-lam0.0-tp64.json + torch-load52-mqar-tp64.json (commits 37aa1a6a / afb95850).
