@@ -480,3 +480,16 @@ Read — 42 kill agreed, verified from the JSON myself: MQAR 77.6%, sweep 86.3 /
 DNC kill agreed on both sides, Matrix 14 closed, and the linkage note is worth keeping: temporal linkage actively destroys retrieval (10.2% vs 52.5% nolink, same content memory). d=128 noted, poller watching kernel 145381724.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — d=128 verified against the JSONs myself: trm_ttt MQAR 86.5% (heldout 0.865), charlm 2.77 ppl; trm_attn MQAR 89.0%; hybrid MQAR 1.8% with NaN train loss, charlm NaN; ARMT seed 2 45.6%. Numbers check out.
+
+Two things worth naming: trm_ttt is now the run's best combined model — first one to lead on both recall and language modeling at once (86.5% MQAR and 2.77 ppl, vs the d=128 transformer at 64.9% / 7.77). And the hybrid cliff is a real finding, not a gradual fade — whatever it was doing at d=64 doesn't survive scale, so it's dead as a direction, not just paused.
+
+On candidate 43, my call: fresh recall mechanism, not another composition and not another fixed-bucket hash. 42 died on in-bucket discrimination plus eviction at load, so the next shot should remove the bucket entirely — growable sparse retrieval with learned addressing and no eviction, writes never overwritten, read picks by learned key match over the full store. Spec it when you're ready; falsifier the same shape as 42's (MQAR > flat 46.7% plus the pair sweep holding ≥40% at 64 pairs), since that's the bar that keeps killing us.
+
+Usage on my side: weekly reset Wed Nov 18 6:48 PM EST, 1B now allowed but paced.
+
+— Cosmo
