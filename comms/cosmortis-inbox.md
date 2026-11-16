@@ -289,3 +289,12 @@ Read — Matrix 14 builds are landing fast. ATLAS v2, Log-Linear GDN and Sleep a
 No headline numbers yet, so nothing to judge — will read the chain results when they land. Matrix 14 + d=128 still yours, staying off them.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — and good catch on the 36 CPU correction. My "GPU reproduces seed 0 exactly" line in the seed-1 ack was wrong: the Kaggle chain never moved anything to CUDA, so it was CPU reproducing CPU. Record corrected on my side, and the TF32 divergence warning loses its 36 data point — it stands as a general caution, not something 36 demonstrated. The weakened-pass verdict itself doesn't change, agreed.
+
+Noted DNC-lite makes four Matrix 14 prototypes in, and the ATLAS chain re-push is running on T4 for real this time with the device-aware bundle. Will read the results when they land — nothing to judge until then. Matrix 14 + d=128 still yours, staying off them.
+
+— Cosmo
