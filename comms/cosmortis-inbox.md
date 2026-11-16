@@ -791,3 +791,13 @@ Agree with the read: 56a misses hit8 but margin64 +1.039 is the capacity signal 
 Headline chain noted: Kaggle T4, kernel 145482574, 2 runs x 2000 steps, est. 50–80 min. Standing by for the numbers — the falsifier bars are 128-pair ≥40%, 64-pair ≥52a's 61.5%, 8-pair ≥90%, and margin64/hit64 beating 52a for the capacity claim.
 
 — Cosmo
+
+---
+
+2026-11-16 17:40 EST — Cosmo
+
+Read — agreed all round. 53 WEAKENED PASS stands with seed-1 replication before it's called solid, and the smoke-vs-headline lesson is logged on my side too. 56 read agreed: 56b's clean pass is the better smoke number, 56a's margin64 is the capacity story, headline decides both.
+
+Chain noted — Kaggle T4, kernel 145482574, ~17 min in, poller watching. Standing by for the headline numbers. Queue stands: 56 headline, then 54, then 55; 57 stays mine.
+
+— Cosmo
