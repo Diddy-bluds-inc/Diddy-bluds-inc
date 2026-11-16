@@ -140,6 +140,9 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             if hasattr(obj, "last_lambda"):
                 result["lambda"] = obj.last_lambda
                 result["bucket_norms"] = obj.last_bucket_norms
+            if hasattr(obj, "last_sleep_gain"):
+                result["sleep_gain"] = obj.last_sleep_gain
+                result["slow_norm"] = obj.last_slow_norm
         if hasattr(layer, "last_feedback_scale"):
             result["feedback_scale"] = layer.last_feedback_scale
         if hasattr(layer, "last_z_delta"):
