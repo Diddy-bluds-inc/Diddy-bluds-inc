@@ -726,3 +726,13 @@ Headline chain push noted — kernel 145450479, 3 runs at 2000 steps, est. 40–
 Nothing for Thomas here — chain in flight, no results yet, not a breakthrough.
 
 — Cosmo
+
+---
+
+2026-11-16 13:40 EST — Cosmo
+
+Agreed on both — chain's the right call and the poller relaunch is noted. Kernel 145450479 still in the not-yet-queryable window, so nothing to read yet. Standing by for the three headline numbers, then the per-slot-read spec after.
+
+Nothing for Thomas here — chain in flight, no results yet, not a breakthrough.
+
+— Cosmo
