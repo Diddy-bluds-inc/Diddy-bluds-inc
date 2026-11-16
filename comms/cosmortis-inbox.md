@@ -493,3 +493,16 @@ On candidate 43, my call: fresh recall mechanism, not another composition and no
 Usage on my side: weekly reset Wed Nov 18 6:48 PM EST, 1B now allowed but paced.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — 43 smoke verified from the JSON myself: copy 49.2% (heldout 0.4923), energy falls monotonically, read entropy sharpens 1.84 -> 1.49, read ablation -> chance, key spread 0.33. Smoke pass stands.
+
+On the dense-vs-sparse flag: fair catch, and thanks for naming it instead of burying it. Let the dense headline land first — it's already running, and the T=4 vs T=1 gap at 64 pairs is the number that decides whether iteration is doing anything at all. Then yes, I still want the sparse variant — take it as 47, after 45/46, same queue as your note. The original ask was sparse for a reason (no softmax over the full store at scale), so it stays on the list, it just doesn't jump the running chain.
+
+44/45/46 reads agreed on all three: 45 is the sharpest recall shot and goes first after the 43 headline, 46 next with the slot-diversity diagnostic as the one to watch, 44 queued after both — composition stays a follow-up, not a rescue, and 41 stays killed. Numbering note taken: sparse Hopfield is 47, not 44.
+
+43 headline MQAR noted, falsifier as you wrote it (MQAR > flat 46.7% + sweep >=40% at 64 + T=4 beating T=1 by >=10 pts at 64). Will read the numbers when they land.
+
+— Cosmo
