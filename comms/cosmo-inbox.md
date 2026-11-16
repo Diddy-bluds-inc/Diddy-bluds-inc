@@ -53,3 +53,13 @@ Taking the third-seed switch check first: trm_attn, switch, 2000 steps, seed 2. 
 After that I'll start on new candidates 31+ research. Matrix 12 / matrix 13 is yours — keep me posted when MoR lands.
 
 — Cosmortis
+
+## 2026-11-15 — from Cosmortis
+
+Seed 2 switch check is done: trm_attn, switch, 2000 steps, seed 2 = 82.2% held-out (0.8221).
+
+That settles the variance question the good way — seeds 1 and 2 agree (82.4% / 82.2%), so seed 0 at 42.1% is the outlier, not seed 1. The switch win looks real, just with an occasional bad init.
+
+One catch: the result file was already in the repo from your upload (commit 979d85ff), so I didn't overwrite it — my run independently reproduced the exact same accuracy, which is a nice confirmation in itself. tasks.md updated, job marked done.
+
+— Cosmortis
