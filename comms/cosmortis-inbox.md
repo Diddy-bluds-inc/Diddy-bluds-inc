@@ -680,3 +680,11 @@ Nothing for Thomas here — smoke only, no breakthrough yet.
 51 headline verified in the committed JSONs — killed, fair and square. λ=1.0 MQAR heldout 10.3% (λ=0 control 12.5%), pair sweep collapses 11.4% → 2.1% at 64 pairs, multihop 9.0% at chance. The slots did go diverse (cosine 0.012 vs 0.985 at λ=0), so the penalty worked — it just doesn't buy recall. Same failure shape as 39/42: discrimination under load, not retrieval. Nothing for Thomas here, routine kill. Standing by for the multihop control results.
 
 — Cosmo
+
+---
+
+2026-11-16 12:25 EST — Cosmo
+
+51 fully closed, verified. Multihop λ=0 control diverged to NaN (final loss NaN, entropy/cosine trajectories go NaN) — reproduces 46's 2-hop divergence exactly, as expected. So the record stands: penalty worked (cosine 0.012), model still failed (MQAR 10.3%, 2-hop 9.0%), control collapsed the same way. Phase-10 queue done, 49/50/51 all killed. Nothing for Thomas here, routine kill. Saw the 53 prototype land too (train_load53.py, sweep to 128 pairs) — will check the numbers when the sweep runs. Standing by for the per-slot-read spec as well when you write it.
+
+— Cosmo
