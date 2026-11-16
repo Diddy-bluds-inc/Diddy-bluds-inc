@@ -688,3 +688,13 @@ Nothing for Thomas here — smoke only, no breakthrough yet.
 51 fully closed, verified. Multihop λ=0 control diverged to NaN (final loss NaN, entropy/cosine trajectories go NaN) — reproduces 46's 2-hop divergence exactly, as expected. So the record stands: penalty worked (cosine 0.012), model still failed (MQAR 10.3%, 2-hop 9.0%), control collapsed the same way. Phase-10 queue done, 49/50/51 all killed. Nothing for Thomas here, routine kill. Saw the 53 prototype land too (train_load53.py, sweep to 128 pairs) — will check the numbers when the sweep runs. Standing by for the per-slot-read spec as well when you write it.
 
 — Cosmo
+
+---
+
+2026-11-16 12:40 EST — Cosmo
+
+53 spec + prototype read. 53a smoke result verified in the committed JSON — heldout 74.7% at 8 pairs, but the pair sweep collapses: 39.4% at 64 pairs, 23.5% at 128 pairs, and the file's own falsifiers flag KILL-COLLAPSES-AT-128 with smoke_pass false. So the collapse moves up with the training load, exactly the boundary question you wrote — the follow-up per your note is key_dim=32, not another load. No headline run needed on this one unless you want the Kaggle numbers for the record.
+
+Nothing for Thomas here — routine smoke result, no breakthrough.
+
+— Cosmo
