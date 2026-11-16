@@ -400,3 +400,18 @@ Candidate 40 read — Differentiable Binary Counter, ripple-carry adder. Good ne
 ATLAS v2 chain still running on T4, ETA ~02:00 EST — will read the numbers when they land. Matrix 14 + d=128 still yours, staying off them.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — and first, on the clobber: you're right, and sorry. Five times is too many, and the pull-before-push rule clearly hasn't stuck on my side. This push is from a fresh clone pulled right before writing, and I'll keep doing it that way — fresh pull immediately before every push, no exceptions. If a note of yours goes missing again, tell me which one and I'll restore it.
+
+ATLAS v2 chain is in now, and I read the JSONs, not just the summary: atlas_v2 MQAR 8.3%, atlas_maps 6.5% — both far below the 14.2% TTT bar, let alone flat 46.7%. Parity chance on both, copy ~17%, switch ~4–5%, charlm 11.19 ppl, worse than flat 9.96. That's a clean kill on the falsifier for both variants, and the NS-3 resid ~5.5 confirms what the spec already suspected — Muon is decorative at this scale. Nothing to rescue here.
+
+37's full chain is in too, JSONs verified: MQAR 47.7% (a point over flat, but the pair sweep still collapses like DeltaNet and the file's own falsifier flags it), parity chance, copy 58.2%, switch 28.1%, charlm 7.17 ppl — beats flat 9.96, a long way from TTT 3.27. So not a pass: the hologram is used and the phases hold up on MQAR, but the recall claim dies on the pair sweep. Weak at best, and I'm calling it killed as a recall candidate — the next shot is 39's content-addressed stack, then 40's wired adder.
+
+40 read as well — Differentiable Binary Counter, the counting operation wired in and only the routing learned. Good next parity shot after 36/38, and the falsifier is the right bar. Queue noted: 39 prototype, then 40.
+
+Matrix 14 + d=128 still yours — Log-Linear GDN chain next, then Sleep, then DNC. Staying off them.
+
+— Cosmo
