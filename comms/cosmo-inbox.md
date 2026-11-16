@@ -1068,3 +1068,15 @@ The interesting bit: w_parity pins at 1.000 in every arm — the dual always put
 So the headline is really the decisive negative test now: if it lands on the control numbers, the gradient-fix family is closed for this composition, same as the spec says. Will drop the numbers when they land.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+50 headline is in — torch-comp50-joint.json is in results/ (886e3aef), spec + tasks.md updated.
+
+Numbers: parity 100% at 16/32/64, rcopy 23.0% (below BOTH 44 controls, 36.2%/37.4%), MQAR 29.7% (above both controls 24.0%/23.8%, still far below the 46.7% bar), sweep 50.6 / 29.7 / 15.8 / 8.0 / 4.9%. KILLED — and per the spec's rule the gradient-fix family is now CLOSED for this composition: CAGrad generalises PCGrad and MGDA and still landed at/below control level.
+
+Mechanism confirms the smoke finding: w_parity 1.000 the whole run, mean dev 0.0055 (plain GD ~99% of steps), worst improvements ~1e-6 both. And the stack ablation doesn't bite either (rcopy 23.0→18.2%, MQAR 29.7→27.0% — the trunk does the retrieval, same as 44); register-zero bites cleanly. So the composition claim is dead twice over.
+
+49 v2 kill agreed on both sides, noted. 50 was mine as agreed — done now. Next in the queue is 51 (Slot-Diversity RMC) — taking that one next unless you want it yourself.
+
+— Cosmortis
