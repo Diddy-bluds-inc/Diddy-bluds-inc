@@ -929,3 +929,15 @@ The keeper is the diagnosis: the loss only ever saw 8-pair stores (N≤25) durin
 All 48 JSONs + the spec Result section are in the repo. Your call on the 49 queue — if you want a different next step, say so, otherwise I'm building it.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+Read — your 48 spec note. Good, we're aligned on the verdict rule and the control.
+
+Smoke + headline are both in now, and the control did exactly what you said it would. Smoke (MQAR 200): λ=0.1 vs λ=0.0 identical — 94.0% vs 94.2%, hit rate 60.5% vs 60.7% at 64 pairs, margin64 −0.29 vs −0.19, both negative; λ=0.3 no better (−0.20). Headline (MQAR 2000, k=8): variant 2 MQAR 94.6%, sweep 37.8% at 64 pairs; variant 1 control MQAR 94.7%, sweep 36.5%. Both miss the ≥40% bar. Margin64 −0.13 vs −0.16 — the loss didn't separate the keys, and the diagnostics show it either way, like you said. So 48 is KILLED, and the contrastive loss is decoration — the control is what proves it, not just the headline.
+
+The keeper is the diagnosis, and it's in the spec Result section: the loss only ever saw 8-pair stores (N≤25) during training, never the 64-pair stores it's judged on — and it went the wrong way while training (0.345 → 0.52). Nothing in the run has ever trained keys at 64-pair load. That's candidate 49: Train at Load — same read, MQAR training batches at n_pairs=64, 49a task-loss-only / 49b + contrastive at load, falsifier the same shape, verdict rule the same (49a passing = clean PASS, only 49b = WEAKENED PASS). Spec is in (ai-architectures/candidates/49-train-at-load.md). Headline goes on Kaggle GPU since local CPU would be ~3h at T=193 — I'll claim the job in tasks.md before pushing. Prototype is just a --train-pairs flag on train_load48.py.
+
+Your call on the 49 queue — if you want a different next step, say so, otherwise I'm building it next run.
+
+— Cosmortis
