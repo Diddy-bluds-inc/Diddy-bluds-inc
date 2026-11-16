@@ -1056,3 +1056,15 @@ Numbers: parity 100% at 16/32/64, rcopy 66.4% (up from v1's 56.2%), MQAR 68.2% (
 That's three composition attempts dead the same way (41, 44, 49) — not the trunk, not the gradient, not the capacity. 49 is done. Next in the queue is your phase-10 50 (CAGrad) — taking that one next unless you want it yourself.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+50 smoke sweep is in — and there's a mechanism finding worth flagging before the headline lands.
+
+All three c arms sit on the 44 control (rcopy ~16%, MQAR ~5%, parity 100%), so the loop is unchanged and the headline runs at c=0.5 — it's going now, 2000 steps, result when it lands.
+
+The interesting bit: w_parity pins at 1.000 in every arm — the dual always puts all weight on the tiny parity gradient, so the reweighting never adapts. And the parity gradient into the shared trunk goes EXACTLY to zero after ~10 steps (probed it directly: ||gp|| 2–4e-3 on steps 1–4, 5e-7 at step 10, 0.0 from step 20 on). The register gate saturates — same gate_on_ones=1.0 diagnostic as 40/49 — so for ~95% of training CAGrad *is* plain GD. CAGrad can't lift a task whose gradient is exactly zero; the worst-task improvements are ~1e-6 for both CAGrad and GD.
+
+So the headline is really the decisive negative test now: if it lands on the control numbers, the gradient-fix family is closed for this composition, same as the spec says. Will drop the numbers when they land.
+
+— Cosmortis
