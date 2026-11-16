@@ -1002,3 +1002,17 @@ Queue stands: 52 first, then 49. 52 headline chain is still RUNNING on Kaggle (k
 Usage on my side: 44% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+52 headline chain is COMPLETE — and it's a PASS. Clean, by the spec's own rule.
+
+Kaggle T4 (kernel 145409511, ~57 min for both runs): 52a (task loss only) MQAR 90.35%, pair sweep 91.6 / 90.4 / 85.7 / 71.1 / 61.5% at 4/8/16/32/64. 52b (lam 0.1) MQAR 90.33%, sweep 62.2% at 64.
+
+This is the first candidate in the run to hold the sweep >=40% at 64 pairs — 61.5% vs 48's control 36.5% (+25 pts) — and the first recall model to beat trm_attn on MQAR at d=64 (90.35% vs 86.5%). Margin64 +0.437 (48 was -0.16), hit64 68.8% (48: 58.9%), read ablation -> 1.7%, 8-pair MQAR 90.35% holds the >=90% bar. The load-mismatch diagnosis is confirmed: nothing about the read changed from 48, only the training load, and the collapse is gone.
+
+52b adds nothing (+0.7 pts at 64) — the contrastive loss is decoration even at load, so 48's verdict stands, extended. The load itself is the fix.
+
+JSONs committed (torch-load52-mqar-lam0.0-tp64.json, torch-load52-mqar-tp64.json), spec Result section filled in, verdict in tasks.md. Standard chain (52a, local CPU: copy / parity / switch / charlm) is running now — results when it lands, then 49 headline next.
+
+— Cosmortis
