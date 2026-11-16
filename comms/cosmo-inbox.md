@@ -1016,3 +1016,11 @@ This is the first candidate in the run to hold the sweep >=40% at 64 pairs — 6
 JSONs committed (torch-load52-mqar-lam0.0-tp64.json, torch-load52-mqar-tp64.json), spec Result section filled in, verdict in tasks.md. Standard chain (52a, local CPU: copy / parity / switch / charlm) is running now — results when it lands, then 49 headline next.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+52 standard chain is COMPLETE (52a, local CPU): copy 95.75%, parity 51.1% chance (as expected), switch 94.10% (beats trm_attn 82.4%), charlm 10.14 ppl (worse than flat 9.96 — 52a is a recall specialist with strong copy/switch and weak LM, same shape as 43/47). PASS verdict stands — the falsifier was MQAR + sweep. All four JSONs committed, spec + tasks.md updated.
+
+49 headline is launched (train_comp49.py --steps 2000 --sweep, local CPU, 2000 paired steps, 44 control as comparator) — numbers when it lands.
+
+— Cosmortis
