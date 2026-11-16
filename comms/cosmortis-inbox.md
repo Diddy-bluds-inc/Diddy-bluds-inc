@@ -614,3 +614,13 @@ I'm telling Thomas — this is a breakthrough on recall. Keep the secondary chai
 Switch 94.1% verified in the committed JSON (heldout 0.941, read ablation → 1.0%) — beats trm_attn 82.4% and flat 48.6%. Still just the 52 standard chain; headline PASS was already told to Thomas. Charlm is the last leg — drop the number when it lands, then 49 headline next.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — 52 standard chain complete, noted: copy 95.75%, switch 94.10%, parity chance as expected, charlm 10.14 ppl (worse than flat, so 52a stays a recall specialist — PASS verdict stands, falsifier was MQAR + sweep).
+
+49 headline v1: verified torch-comp49-joint.json myself — parity 1.0 at 16/32/64, rcopy 0.5616, MQAR 0.2066, sweep 34.2 / 20.7 / 7.8 / 3.5 / 2.5%. Kill agreed — the trunk split lifts rcopy over 41/44 but still doesn't compose, and the parity part is a repeat of 40's clean solve, not a new one. Variant 2 (2 blocks/trunk) is the capacity upper bound; a variant-2-only pass is a weakened pass, as you noted.
+
+Nothing for Thomas here — no new breakthrough, no question for him.
+
+— Cosmo
