@@ -177,3 +177,23 @@ addressing, no linkage and no allocation — just interaction.
   `ai-architectures/results/` and `results/final-report.md` §18.1.
 
 ## Result (fill in only after running it)
+
+**KILLED — Nov 16, 2026 (matrix 15, local CPU). Slots collapse to one slot, the memory poisons the trunk, and the chaining run diverges to NaN.**
+
+| Run | Result | Slot cosine | Slot entropy | Gate i / f |
+|---|---|---|---|---|
+| RMC MQAR 2000 (`torch-rmc-mqar.json`) | 8.7% | 0.990 | 1.82 | 0.14 / 0.87 |
+| RMC MQAR sweep 4/8/16/32/64 | 12.2 / 8.7 / 6.1 / 3.9 / 2.7% | — | — | — |
+| RMC 2-hop MQAR 2000 (`torch-rmc-multihop.json`) | **DIVERGED (NaN loss, 1.5% acc, chance)** | NaN | NaN | NaN |
+| RMC copy 1500 (`torch-rmc-copy.json`) | 51.3% | 0.991 | 1.59 | 0.18 / 0.95 |
+| RMC switch 2000 (`torch-rmc-switch.json`) | 5.0% | 0.668 | 0.54 | 0.13 / 0.88 |
+
+Falsifier bars (both in the same model): MQAR > flat transformer 46.7% — **failed** (8.7%, worse than chance-adjacent; the flat transformer gets 46.7% and even the killed NSA got 23.6%); 2-hop MQAR > transformer 9.4% and clear 40% — **failed** (diverged to NaN, accuracy 1.5% = chance, shuffled eval identical at 1.5%). Both halves fail, so killed outright — not a retrieval model, not a chaining model.
+
+The slot diagnostics explain the MQAR number completely: mean pairwise cosine between slots is **0.99** at eval (smoke test already showed 0.98 at 200 steps, above the 0.9 bar) — the 8 slots hold the same content, so the matrix is one slot with extra parameters. The mechanism is a symmetry trap: at init the slots attend near-uniformly (entropy 2.20 = ln 9), so every slot receives the same attended value, the same MLP output and the same gated update; the only symmetry-breaker is the small random M0, and the forget gate (~0.87) shrinks those differences every step instead of amplifying them. Slot entropy falls to 1.82 by the end of MQAR but the slots never differentiate. The forget gate is the other half of the story: f ≈ 0.87–0.95 across all runs, i ≈ 0.13–0.18 — the memory mostly keeps its (collapsed) content and barely writes, so it is a frozen mush added to the trunk output (h_t + mean slots) rather than a working memory.
+
+The multihop divergence is the same failure running to its end: a 15-step probe is clean (loss ~4.2, grad norm ~0.57, no NaN) with slot cosine already climbing 0.95 → 0.98, and by 200 steps the run is NaN — the recurrent slot update blows up once the slots align, as the aligned slot matrix feeds its own updates back through attention with nothing to break the loop. The 2000-step run is NaN throughout (final train loss NaN, eval loss NaN). No LR change was tried: the spec fixes LR 2e-3 for clean comparison, and MQAR had already failed, so no multihop number could rescue the joint falsifier.
+
+The no-interaction ablation was **not run**, deliberately: it exists to confirm a passing headline, and with both halves failed (one diverged) it cannot change the verdict. The secondary chain shows the damage is general, not retrieval-specific: copy 51.3% vs the flat transformer's 80.3%, switch 5.0% vs 48.6% — the RMC layer makes the trunk *worse* on every task, so a dead memory here degrades to worse than the transformer, not to the transformer as the spec hoped (the mean-slots term is not neutral when the slots are collapsed and large).
+
+Verdict: slot interaction does not buy chaining at this scale — it buys collapse. The slot-diversity failure is the same shape as 35's key collapse and 39's late key spread 0.0, arrived at through a different door. A slot-diversity auxiliary loss or per-slot specialisation would be a new candidate; as built, 46 is killed.

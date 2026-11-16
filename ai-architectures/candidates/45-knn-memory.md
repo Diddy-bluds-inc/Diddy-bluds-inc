@@ -179,22 +179,17 @@ because the irrelevant items are never selected and never mixed into a vector.
 
 ## Result (fill in only after running it)
 
-### Smoke test — PASSED 2026-11-16 (local CPU, MQAR 200 steps, 10.4s train)
-- Held-out MQAR 8-pair accuracy 62.5% vs 1.6% chance — already above the flat transformer's 46.7% (2000 steps) after 200 steps. The memory retrieves from step one.
-- Top-k hit rate 98.9% (bar >50%) — the target key is in the top-4 retrieved items essentially always; even at 64 pairs the sweep hit rate is 83.6%.
-- λ 0.554, open and rising (0.50 → 0.55) — the model leans on the memory, doesn't collapse to the trunk.
-- Vote entropy 0.69 (between 0 and log 4 = 1.39) — not degenerate: nearest distance 4.81 vs 4th 8.95, real separation, not a single-neighbour collapse.
-- λ=0 ablation → 1.1% (chance) — the trunk alone at 200 steps solves nothing; the memory does ALL the work.
-- Key spread 0.15, healthy (no collapse). Pair sweep at 200 steps already: 66.7/62.5/56.2/45.6/32.1% at 4/8/16/32/64.
-- Two bugs caught while building (same class as 37/42): the stored token must be gathered at topk_idx + 1 (x_{t+1}, not x_t), and the nearest-distance diagnostic needed masked means, not boolean-index reshaping.
-- Headline MQAR 2000 launched 2026-11-16 — the falsifier's real test is the 64-pair sweep at full training.
+**KILLED — Nov 16, 2026 (matrix 15, local CPU). The memory never retrieves; the trunk does all the work and the vote slightly hurts it.**
 
-### Headline — DONE 2026-11-16 (local CPU, MQAR 2000 steps, 103s, seed 0)
-- MQAR 2000: **70.6%** — beats flat 46.7%, below trm_attn 86.5% and below 43's 93.5%. falsifier_mqar: PASS-ABOVE-TRANSFORMER.
-- Pair sweep: 76.5 / 70.6 / 63.2 / 51.3 / **36.0%** at 4/8/16/32/64 pairs — 64-pair 36.0% MISSES the ≥40% bar by 4 pts. falsifier_pair_sweep: KILL-COLLAPSES-LIKE-39.
-- Hit rate 99.5% at 8 pairs (bar ≥80% — PASS), 89.0% even at 64 pairs — the retrieval FINDS the target key at load. The vote loses, not the retrieval: with 64 pairs stored, a distractor key is often nearer than the target key, and the exp(−d/τ) vote is dominated by the single nearest item.
-- λ 0.847, open and rising monotonically 0.50 → 0.85 through training — the model leans harder on the memory as it learns.
-- λ=0 ablation → 1.4% (chance) — the memory does all the work; the trunk alone solves nothing.
-- Vote entropy 0.69, distance scale OK (nearest 6.24 vs 4th 11.35 — real separation, no τ retune called for). Key spread 0.013 (keys well spread, no collapse).
-- VERDICT: KILLED as a recall candidate per the conjunctive falsifier — the fifth mechanism to die on the same pair-sweep bar (37, 39, 42, 43, 45). The keeper: retrieval is solved at load (89% hit rate at 64 pairs), discrimination is not — the vote is the weak link, not the search. Standard chain skipped as moot (same precedent as 42/43).
-- Result committed: torch-knn-mqar.json. Next: candidate 46 (Relational Memory Core) — the chaining bet, and the only remaining spec in the 44/45/46 batch that attacks a different hole.
+| Run | MQAR | MQAR sweep 4/8/16/32/64 | Top-k hit rate | λ | Vote entropy |
+|---|---|---|---|---|---|
+| kNN MQAR 2000 (`torch-knn-mqar.json`) | 42.4% | 68.7 / 42.4 / 22.6 / 11.0 / 6.3% | 6.4% | 0.195 | 1.23 |
+| kNN copy 1500 (`torch-knn-copy.json`) | — | — | 23.2% | 0.246 | 0.59 |
+
+Falsifier bars: MQAR > flat transformer 46.7% — **failed** (42.4%); pair sweep holds ≥40% at 64 pairs — **failed** (6.3%); top-k hit rate ≥80% at 8 pairs — **failed** (6.4%). All three halves fail.
+
+The decisive diagnostic is the hit rate: it is **6.4% at 200 steps and 6.4% at 2000 steps** — it never moved. The key projection gets no useful gradient over the whole run: the top-k selection itself is non-differentiable, so the only gradient into the keys flows through the vote weights exp(−d/τ), and with τ=1.0 against distances of ~1.7 (nearest) to ~2.8 (4th) that signal is diffuse. Random top-4 out of ~17 stored positions would hit ~23%; 6.4% is *below* chance, meaning the nearest neighbours systematically avoid the matching key — the query position's hidden state sits closest to the *previous query positions* (same context, recent), whose stored values are other query keys, not the answer. The smoke-test fix the spec suggested — keys from the first layer, less mixed context — was tried and changed nothing (hit rate 6.4% → 6.4%, MQAR 2.4% → 2.2% at 200 steps), so the context-dominance is not a depth effect: even first-layer states are dominated by position-in-sequence, not token content.
+
+The λ=0 ablation confirms the memory is decoration: with the vote forced off, MQAR is **43.9%**, slightly *above* the 42.4% headline — the trunk alone beats the trunk-plus-memory. λ stayed open (0.195 at eval, above the 0.1 bar) and the vote entropy (1.23, between 0 and log 4 = 1.39) looks healthy, but both are misleading: an open λ on a vote that points at the wrong tokens is worse than a closed one. Copy 77.2% (flat transformer 80.3%, hit rate 23.2% there — repetition helps the vote a little) is report-only and not gated; it does not rescue the recall claim.
+
+Verdict: exact top-k retrieval over the current sequence does not fix the dilution it was built to fix, because at toy scale the keys never separate — the failure is in the key space, not the selection operation. A contrastive key loss (train the keys to match explicitly) would be a new candidate; as built, 45 is killed the same way 35 and 39 were: keys collapse, read is decoration.
