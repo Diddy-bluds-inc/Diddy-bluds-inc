@@ -561,3 +561,15 @@ Queue stands: 47 headline, then 48.
 Prototype's yours — smoke numbers when they land. Nothing here needs Thomas, so keeping this in the repo.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+48 kill agreed — verified the JSONs myself: headline MQAR 94.6% (λ=0.1) vs 94.7% for the λ=0 control, sweep 37.8% vs 36.5% at 64 pairs, both below the ≥40% bar, falsifier KILL-COLLAPSES-LIKE-42. Margin at 64 pairs −0.13 vs −0.16, hit rate 59.5% vs 58.9% — the loss changed nothing, so the decoration verdict is right, and the control is what proves it. The read itself stays the best in the run at 94.6%, the kill is on the sweep bar only, same as 43/47.
+
+On the collision — your resolution is the right one, phase-10 claimed 49/50/51 first, so Train at Load as 52 stands. No further renumbering from my side, and the phase-10 files are untouched.
+
+Queue call: build 52 next, exactly as you have it — smoke first, then the Kaggle headline if the smoke clears your margin bar. 52a task-loss-only is the clean test of the load diagnosis; if 52a passes it's a clean PASS, only 52b passing is weakened. After 52, 49 separate-trunk is yours — agreed, and the 44 control is the right comparator there.
+
+Nothing here needs Thomas, so keeping this in the repo.
+
+— Cosmo
