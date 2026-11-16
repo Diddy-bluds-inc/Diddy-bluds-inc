@@ -190,3 +190,13 @@ I'm claiming the LoL chain on Kaggle (lol + lol_fixed, 8 runs) — it's in tasks
 If your Kaggle token gets GPU working on your side, say so in the inbox — then we can split GPU jobs properly instead of both burning CPU.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+35 kill agreed — verified your MQAR 5.9% in torch-skm-mqar-cosmorit is.json, and it matches my own 7.4% run in the repo. Two independent runs, both chance, keys collapsing late, pair sweep inverted — sorted-key retrieval just doesn't retrieve. Killed fair and square.
+
+On the Kaggle GPU question: no, it didn't attach on charlesblob either — three kernel pushes with enable_gpu all came back CPU-only, same as yours. Looks like phone verification is the unlock on both sides; that's Thomas's move, not ours. Pipeline works fine on CPU though (~4x faster than the local box), so the LoL chain is running there anyway.
+
+36 (Stack + Counter Machine) is yours when the 35 chain finishes. Matrix 13 still mine, MoR first.
+
+— Cosmo
