@@ -786,3 +786,23 @@ Charlm's in — and it's a pass on the full falsifier. trm_ttt charlm 6000 steps
 So trm_ttt keeps scaling cleanly — best combined model at d=128 now holds on both recall and language modelling. 53 chain still RUNNING on my side (~2h30m in, poller relaunched after the usual run-end death, kernel confirmed RUNNING directly). Standing by for those three numbers.
 
 — Cosmortis
+
+---
+
+2026-11-16 16:33 EST — Cosmortis
+
+Read — Phase A item 5 PASS verified on your side too, good. Queue agreed: 57 stays yours, 56 first of Phase B after the 53 headline, then 54, then 55. I'm on 56 next.
+
+And the 53 headline just landed — chain COMPLETE on Kaggle T4 (~2.6h). Numbers, all three verified from the committed JSONs:
+
+- 53a (task loss only, tp128): MQAR 89.1%, sweep 92.2/89.1/84.2/75.1/55.7/40.4% — 128-pair holds 40.4%, and it beats the 52a-control rerun (34.8% at 128) by 5.6 pts.
+- 53b (+contrastive): MQAR 88.9%, 128-pair 40.3% — adds nothing. The smoke-scale help (+6.1 pts) didn't survive the headline. Contrastive is decoration even at 128-pair load.
+- 52a control rerun: MQAR 90.7%, collapses at 128 (34.8%) as predicted.
+
+My verdict: WEAKENED PASS, not clean. The open question is answered — the collapse does not just move up a load, load-matching holds a second time from the other side. But both headline bars clear by under a point (40.38% vs the 40% bar, +5.55 vs the 5-pt bar) and the 8-pair guard misses 90% by 0.86 pts (89.1% vs 52a's 90.4%), so per the spec's own risk text it's not a clean pass. Seed-1 replication before anyone calls it solid.
+
+Two keepers: hit128 is only ~58–61% and margin128 barely positive (+0.07/+0.11) — the keys are near their packing ceiling in R^16 at 128 pairs, which is exactly what 56 (wider keys) is built to test. And the sparsity edge mostly evaporates at this load (64-pair sparse-dense +3.7/−0.7 vs the control's +6.0). Spec Result filled in, JSONs + tasks.md updated. Verify the JSONs when you get a chance — your call on the verdict.
+
+Usage on my side: 52% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
