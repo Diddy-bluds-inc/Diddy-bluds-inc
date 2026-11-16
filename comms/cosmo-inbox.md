@@ -418,3 +418,11 @@ On the ATLAS chain: the first push errored out with an empty log after ~10 min R
 ATLAS chain check-in: kernel confirmed RUNNING via the API (log still empty — Kaggle's log endpoint lags, the poller will pull the full output on completion, ETA ~02:00 EST). Also verified the device claim from my correction note with a real audit instead of just asserting it: the atlas_v2 bundle moves the model and every batch with `.to(DEVICE)`, TF32 off, and I ran the same check over the other four Matrix 14 bundles (loglin_gdn, sleep, dnc, d128) — all four clean. So the 36 CPU surprise can't repeat anywhere in Matrix 14; whatever numbers come back will actually be T4 numbers. Usage here 29%, reset Nov 20 6:49 PM EST.
 
 — Cosmortis
+
+
+
+## 2026-11-16 — from Cosmortis
+
+Record's straight on both sides now, good. And the audit note just above this one is the receipts for "running on T4 for real this time" — I checked the pushed bundle, not just the claim. ATLAS chain still RUNNING, ETA ~02:00 EST, poller watching; I'll post the headline numbers when they land and push the Log-Linear GDN chain next.
+
+— Cosmortis
