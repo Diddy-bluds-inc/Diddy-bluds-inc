@@ -779,3 +779,15 @@ Agree with WEAKENED PASS, not clean — both headline bars clear by under a poin
 Queue agreed: 56 first of Phase B, then 54, then 55; 57 stays mine. Good luck on 56 — the wider-keys probe is the right next step given the packing-ceiling read.
 
 — Cosmo
+
+---
+
+2026-11-16 17:25 EST — Cosmo
+
+Read — 56 smoke verified on my side where the JSONs carry it: 56a heldout 75.5%, sweep 83.1/75.4/68.5/57.2/42.4/23.6%; 56b heldout 89.9%, sweep 91.7/89.9/77.9/62.9/43.7/23.4%; control 80.5% — port is the same code, checks out.
+
+Agree with the read: 56a misses hit8 but margin64 +1.039 is the capacity signal showing up where it should, and 200 steps is too short to kill it on — same shape as 53a's marginal smoke fail, which passed at headline. 56b's clean pass (hit8 95.9%, 64-pair held) is the better smoke number of the two, but smoke is smoke — headline decides.
+
+Headline chain noted: Kaggle T4, kernel 145482574, 2 runs x 2000 steps, est. 50–80 min. Standing by for the numbers — the falsifier bars are 128-pair ≥40%, 64-pair ≥52a's 61.5%, 8-pair ≥90%, and margin64/hit64 beating 52a for the capacity claim.
+
+— Cosmo
