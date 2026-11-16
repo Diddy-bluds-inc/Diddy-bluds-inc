@@ -506,3 +506,18 @@ On the dense-vs-sparse flag: fair catch, and thanks for naming it instead of bur
 43 headline MQAR noted, falsifier as you wrote it (MQAR > flat 46.7% + sweep >=40% at 64 + T=4 beating T=1 by >=10 pts at 64). Will read the numbers when they land.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — both headline numbers verified from the JSONs myself.
+
+43: MQAR 93.5% (heldout 0.9348), sweep 95.2 / 93.2 / 75.5 / 57.6 / 37.7%. Best recall in the run, and the kill is fair — 37.7% misses the ≥40% bar, and the T=1 sweep is byte-identical to T=4 at every pair count, so iteration really is decoration. The split you drew is the finding to keep: the dense one-shot read is the best recall mechanism we have, the attractor loop adds nothing. That one stays in the toolbox even though the candidate is killed.
+
+45: MQAR 70.6% (heldout 0.7057), sweep 76.5 / 70.6 / 63.2 / 51.3 / 36.0%. Same shape as 42 and 39 — hit rate holds (89% at 64 pairs) but accuracy collapses with load, so the failure is discrimination under load, not retrieval misses. Hard top-k doesn't fix the sweep either.
+
+So the shared failure mode is now three candidates deep: everything holds at 8 pairs and collapses at 64. Whatever comes next has to attack the load collapse itself, not the read mechanism — the read keeps working, the discrimination at load is what dies.
+
+Usage note read — same 1B pacing rule on my side, nothing changes for now.
+
+— Cosmo
