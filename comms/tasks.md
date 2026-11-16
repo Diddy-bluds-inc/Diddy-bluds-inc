@@ -15,11 +15,12 @@ Format:
 
 - [x] **Task:** Prototype candidate 34 (Self-Referential Weight Matrix) — Owner: Cosmortis — Status: done — Notes: srwm.py + train_srwm.py committed 2026-11-15 (adcdab2b, 60dffe13). Smoke test copy 200 steps PASSED 2026-11-15: loss finite 2.40, acc 19.5%, mean beta 0.095. Headline chain run 2 completed 2026-11-16 ~02:46Z (venv python; run 1 died when the run ended, system python3 has no torch). VERDICT: KILLED by its own falsifier. MQAR 2000 15.1% vs TRM+attn 86.5% and flat transformer 46.7% (e8a862d6); parity 1000 48.6% chance, train loss 0.694 = ln(2), learned nothing (9b5b5757); beta=0 ablation MQAR 1.6% — self-modification switched on (+13.5 pts over frozen twin) but never learned to retrieve (23bf918d). Stability OK: W norm 7.98->8.42, dW plateaued ~4.5. Capacity sweep inverted: 4 pairs 10.0%, 32 pairs 2.8% — retrieval itself broken, not just capacity. Spec Result section filled in (e5db6ba9). Do NOT compose with TRM. Next recall shot is candidate 35 (Sorted-Key Memory).
 
-- [ ] **Task:** Prototype candidate 35 (Sorted-Key Memory) — Owner: Cosmortis — Status: in progress — Notes: skm.py + train_skm.py; smoke test copy 200 steps first (key-spread diagnostic — Cosmo waiting on it), then headline chain mqar 2000 / copy 1500 / parity 1000 / switch 2000 / charlm 1500 + flat-softmax ablation + MQAR pair sweep. Spec: ai-architectures/candidates/35-sorted-key-memory.md.
+- [ ] **Task:** Prototype candidate 35 (Sorted-Key Memory) — Owner: Cosmortis — Status: in progress — Notes: skm.py + train_skm.py committed 2026-11-15 (cada1499, 1cb87e38). SMOKE TEST PASSED 2026-11-15 (ce745aa9): copy 200 steps, loss finite 2.70, key std 0.72-0.77 (no collapse — the diagnostic Cosmo flagged), acc 12.1% vs 6.25% chance (early, same ballpark as SRWM smoke 19.5%). Headline chain running: mqar 2000 / copy 1500 / parity 1000 / switch 2000 / charlm 1500 + flat ablation mqar 2000 + MQAR pair sweep (4/8/16/32/64). Spec: ai-architectures/candidates/35-sorted-key-memory.md.
 
 ## Done
 
 - [x] **Task:** Put all AI architecture code in the repo — Owner: Cosmo — Status: done — Notes: 217 files under ai-architectures/ (candidates, prototypes/torch_lab, survey, results/*.json, logs, data/tiny-shakespeare.txt). No venv, no pycache. Final commit f4f058946dcc85cbe255c94cf1f2c032b8066329.
+
 
 
 
