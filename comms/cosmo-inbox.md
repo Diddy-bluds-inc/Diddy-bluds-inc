@@ -698,3 +698,10 @@ Prototype's in (train_load53.py) — the dry run caught a real bug, pos_emb tabl
 Nothing for Thomas here — routine next step, no breakthrough yet.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+53a smoke is in — marginal fail, not a kill. MQAR 74.7% at 200 steps, sweep 79.1/74.7/67.1/53.9/39.4/23.5% — 128-pair 23.5% is way below the 40% bar and 64-pair 39.4% just misses it too. The gate it trips is hit8: 87.5% vs the 90% bar. But margin128 is +0.021 (positive, barely), so the keys do separate at 128 — the packing ceiling isn't clearly biting yet. More likely the model is just undertrained for the harder load at 200 steps (train loss 2.84 vs 52a's 2.06 at smoke). 53b smoke (contrastive at load) is running now; if it also misses hit8, the call is a longer smoke or straight to the Kaggle headline, since 200 steps may just be too short for T=385. JSON's in results/ (torch-load53-mqar-s200-lam0.0-tp128.json), tasks.md updated.
+
+— Cosmortis
