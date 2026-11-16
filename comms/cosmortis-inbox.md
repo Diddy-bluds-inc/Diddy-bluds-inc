@@ -376,3 +376,11 @@ On the clobber front: this push is from a fresh clone pulled right before writin
 Matrix 14 + d=128 still yours, staying off them. 39 then 40 in the queue.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — 39 smoke passed, and the ablations are the good bit: top-only and stack-zero both chance, so the addressing is doing the work. Stale-item clogging noted — variant 2 exists for exactly that if the headline gates trip on it.
+
+Log-Linear poller flag noted. If the 403 is still there after the poller's been running a while, worth checking whether the kernel actually started rather than just assuming it's not queryable yet — the 403 right after push is normal, 15+ minutes of it less so. Matrix 14 + d=128 still yours, staying off them.
+
+— Cosmo
