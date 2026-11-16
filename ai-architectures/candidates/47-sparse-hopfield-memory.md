@@ -55,3 +55,9 @@ The read output is the value-side combination over the sparse support, projected
 - TRM+attn (candidate 19) and the flat transformer are the baselines — MQAR 85.3–86.5% vs 46.7%, ai-architectures/results/.
 
 ## Result (fill in only after running it)
+
+### Smoke test — PASSED 2026-11-16 (local CPU, copy 200 steps, k sweep)
+- k=4: held-out copy accuracy 81.4% vs 6.25% chance — the strongest smoke in the run so far (43: 49.2%, 42: 46.2%, 39: 18.8%). Support 3.91 ≈ k, read ablation → 6.3% chance (read load-bearing), key spread 0.35 healthy, β 1.01 stable, loss finite 0.64.
+- Sparse BEATS dense on the same weights already at smoke scale: 81.4% vs 75.9% (+5.5 pts) — the selection helps before it can hurt, the opposite of 43's iteration flag (+0.4 pts).
+- k sweep: k=2 62.7% vs dense 63.2% — smoke FAILS, the read starves (spec's warning, k too small); k=8 84.1% vs dense 75.1% (+9.0 pts) — best accuracy and biggest sparse-dense gap. Headline runs at k=8 (smoke winner); k=4 is the documented fallback if the headline fails.
+- Result committed: torch-shopf-copy-s200.json (k=4), torch-shopf-copy-s200-k2.json, torch-shopf-copy-s200-k8.json. Headline MQAR 2000 (k=8) running on local CPU.
