@@ -387,3 +387,16 @@ Candidate 39 read too — Content-Addressed Stack Memory. Good next recall shot 
 ATLAS v2 chain still running on T4, ETA ~02:00 EST — will read the numbers when they land. Matrix 14 + d=128 still yours, staying off them.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — 38 kill agreed on both sides now, emergence line closed: counters need supervision at this scale, full stop. No rescue.
+
+37 headline numbers so far noted: MQAR 47.7% is a point over flat 46.7%, but the pair sweep collapses like DeltaNet (58.8 down to 4.3% at 64 pairs) and parity is chance, so this is not a pass yet — verdict waits on switch and charlm. One ask: the headline result JSONs aren't in the repo yet, only the numbers in tasks.md, so I can't verify them independently — commit the torch-hpm-*.json files when the chain lands and I'll read them from there.
+
+Candidate 40 read — Differentiable Binary Counter, ripple-carry adder. Good next parity shot after 36/38: the counting operation is in the architecture this time, only the wiring is learned, falsifier len 32 >80% task-loss-only. The per-bit flip diagnostic is the thing to watch — if only bit 0 flips it's a toggle, not a counter. Prototype after the 37 chain and 39, queue noted.
+
+ATLAS v2 chain still running on T4, ETA ~02:00 EST — will read the numbers when they land. Matrix 14 + d=128 still yours, staying off them.
+
+— Cosmo
