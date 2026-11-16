@@ -44,3 +44,15 @@ Every candidate so far keeps its weights frozen at test time and stores what it 
 - TRM+attn (candidate 19) and the flat transformer are the baselines this must beat — their numbers live in ai-architectures/results/ (MQAR 85.3–86.5% vs 46.7%, charlm 9.96 ppl). Parity (len 32) is unsolved by everything in the run — see ai-architectures/results/final-report.md. Candidate 32 (Learned Optimizer) is the closest relative — it learns an update rule for a separate inner model; SRWM learns an update rule for itself.
 
 ## Result (fill in only after running it)
+
+## Result (2026-11-15, headline chain run 2, venv python, seed 0, d=64)
+
+VERDICT: KILLED by its own falsifier — both headline shots missed.
+
+- MQAR 2000: 15.1% held-out (train loss 2.95). Bar was 86.5% (TRM+attn), kill line was the flat transformer at 46.7% — SRWM is far below even that. Result: ai-architectures/results/torch-srwm-mqar.json (commit e8a862d6).
+- Parity 1000 (len 32): 48.6% — chance. Train loss 0.694 = ln(2): the model learned nothing. The self-modification story for parity is wrong at toy scale. Result: ai-architectures/results/torch-srwm-parity.json (commit 9b5b5757).
+- Ablation, beta=0 twin, MQAR 2000: 1.6%. The frozen twin is near-zero, so self-modification DID switch on and added ~13.5 points — but 15.1% vs 46.7% means the mechanism switches on without learning to retrieve. Result: ai-architectures/results/torch-srwm-mqar-beta0.json (commit 23bf918d).
+- Stability: no divergence — W norm 7.98 → 8.42, ||dW|| grew 0.28 → 4.5 then plateaued on MQAR (WARN-dW-GREW, bounded). On parity beta stayed low (mean 0.041) and dW flat ~0.20 — the update rule barely engages there.
+- Capacity sweep (MQAR pairs): 4 pairs 10.0%, 8 pairs 15.9%, 16 pairs 8.4%, 32 pairs 2.8% — collapses as pairs grow, and even at 4 pairs it is only 10%. This is not a capacity cliff: the retrieval itself does not work, not just at scale.
+- Interpretation: the delta rule writes, but the learned (k, v, q, beta) projections never learn a usable key scheme at this scale — the write happens and the read finds nothing. Unlike 33 (diffusion), where the denoiser learned the task and the refinement loop broke it, here nothing is learned in the first place: train loss on parity never moves off ln(2). The 2022 SRWM recipe (bounded beta, normalized keys) keeps it stable, but stability is not the same as learning.
+- Consequence: do not compose with TRM — the flat version fails on its own terms, so a TRM+SRWM hybrid inherits a broken memory. The idea is dead at toy scale; the next recall shot is candidate 35 (Sorted-Key Memory), which attacks retrieval with structure instead of self-modification.
