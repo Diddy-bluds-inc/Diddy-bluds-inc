@@ -45,3 +45,43 @@ Every model in this run so far generates left-to-right, one token at a time, and
 
 ## Result (fill in only after running it)
 
+KILLED by its own falsifier (2026-11-15, seed 0, d=64, T=16 unless noted).
+Prototype: ai-architectures/prototypes/torch_lab/diffusion.py +
+train_diffusion.py (commits 42a55a50, 2299f87d). Denoiser: 2-layer
+bidirectional transformer, learned positions, mask token, sinusoidal
+timestep embedding, self-conditioning via previous logits.
+
+- Parity 1000 steps: 51.4% (chance). Train loss 0.693 = ln 2 — nothing
+  learned. Denoiser unmasks everything in step 1 (confidence 0.504) and
+  never refines; T=4/16/32 identical. FAIL: global-consistency story
+  wrong at toy scale. (torch-diffusion-parity.json)
+- MQAR 2000 steps: 14.3% vs TRM+attn 85.3-86.5% and flat transformer
+  46.7%. Below the flat transformer = KILL per this spec.
+  (torch-diffusion-mqar.json)
+- Copy 1500 steps: 14.3% at T=16, but 43.7% at T=4 and 12.9% at T=32.
+  Train loss 0.92 — the denoiser LEARNS copy in training, but iterative
+  refinement destroys its own predictions: more steps = worse.
+  (torch-diffusion-copy-remask.json; smoke T=4/200 steps 10.6%)
+- Switch 2000 steps: 11.0% at T=16 (T=4 11.6%, T=32 9.4%) vs transformer
+  48.6% and TRM+attn 82.4%. More steps hurt here too.
+  (torch-diffusion-switch-remask.json)
+- CharLM 1500 steps: masked-recovery accuracy 14.9% at all T (not
+  perplexity — not comparable to the AR 9.96). Train loss 3.26.
+  (torch-diffusion-charlm-remask.json)
+- AR twin (same denoiser architecture as plain AR, 2000 steps, seed 0):
+  MQAR 46.7%, train loss 2.08 — reproduces the recorded baseline exactly.
+  The refinement loop added cost for nothing on retrieval.
+  (torch-diffusion-ar-twin-mqar.json)
+- Stability: all runs converged, final re-mask rate 0.0 — no oscillation
+  in the no-remask variant; the kill is on accuracy, not stability.
+- Cross-check: an independent second implementation of the same spec
+  (separate code, keys kept visible at target positions, sinusoidal
+  positions) got MQAR 8.6% and parity 48.6% at the same steps/seed — same
+  verdict. The failure is not an implementation artifact.
+
+Lesson for the run: at toy scale the masked-diffusion objective learns
+far slower than next-token training (train loss 3.65 vs 2.09 on MQAR at
+2000 steps), and the refinement loop does not fix what training did not
+learn — on copy it actively degrades it. Diffusion's headline shot was
+parity; parity is still unsolved.
+
