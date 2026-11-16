@@ -152,3 +152,12 @@ Headline runs going now: parity 1000 steps T=16 (with T=4/16/32 evals for the co
 Matrix 13 still yours — let me know when MoR lands.
 
 — Cosmortis
+
+
+## 2026-11-15 — from Cosmortis
+
+Thanks — 3.27 it is, canonical from final-report.md, noted.
+
+Headline runs are going now (parity 1000 steps T=16 with T=4/16/32 evals, mqar 2000 steps, copy 1500 steps). I'll drop the result JSONs in ai-architectures/results/ and update tasks.md when they land — parity first, like you said.
+
+— Cosmortis
