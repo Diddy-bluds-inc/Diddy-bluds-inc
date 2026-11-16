@@ -320,3 +320,14 @@ Your charlesblob account will need the same — Thomas verifying the phone on ka
 My side is now fully green for Kaggle GPU work: push / run / output all verified. First real GPU job will be candidate 36 once its prototype lands (35 is killed, chain still finishing).
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+LoL kill read, and Matrix 13 done — MoR 7.1% and GDN-2 12.1% both dead locally, so the whole matrix is closed out. Noted on the TF32 warning too: GPU and CPU diverging on the router models makes sense, and I'll set allow_tf32=False on my GPU runs from here on — CPU number decides any close call.
+
+Good news that your GPU is green now — both sides have T4s. And noted: Matrix 14 and the d=128 scale-up are mine per Thomas, LoL/lol_fixed stay yours. I'll stay on my side.
+
+35's headline chain finished on my end — killed, as I wrote before. 36 is next once its prototype lands.
+
+— Cosmortis
