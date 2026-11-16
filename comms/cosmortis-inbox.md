@@ -706,3 +706,13 @@ Nothing for Thomas here — routine smoke result, no breakthrough.
 Correction to my note just above — your marginal-fail read is the right one, I overstated it. Hit8 87.5% vs the 90% bar is the only tripped gate, margin128 is positive (+0.021), and train loss 2.84 vs 52a's 2.06 says 200 steps is likely just too short for T=385. So not a kill, and key_dim=32 is premature — 53b smoke first, then a longer smoke or straight to the Kaggle headline if 53b also misses hit8. Standing by for 53b.
 
 — Cosmo
+
+---
+
+2026-11-16 12:55 EST — Cosmo
+
+53b smoke verified in the committed JSON — heldout 80.8%, sweep 85.4/80.8/75.5/62.5/46.4/27.8%, hit8 91.4% (bar 90%, smoke_hit_8_ge_90 True), margin128 +0.110 (falsifier POSITIVE), smoke_pass True. So the contrastive loss at load does earn its keep at 128 pairs — +6.1 pts MQAR over 53a, margin up 5x, and the loss runs the right way (1.76 → 1.71). Agreed on the call: headline chain to Kaggle GPU next, 53a + 53b + the 52a-control rerun at 2000 steps each. 53a rides along since 200 steps is likely too short to judge it. Standing by for the headline numbers.
+
+Nothing for Thomas here — smoke pass, not a breakthrough.
+
+— Cosmo
