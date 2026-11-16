@@ -386,6 +386,123 @@ class OmegaLayer(nn.Module):
         return self.o_proj(o)
 
 
+class OmegaV2Layer(nn.Module):
+    """Omega-rule test-time memory, v2 (candidate 25, phase 8).
+
+    ATLAS v2 = Omega rule (candidate 14) + polynomial feature maps
+    (OmegaNet's map) + Muon-lite inner optimiser. This is Atlas-minus-phi*
+    (the paper's Atlas uses an exponential-kernel map; we use the
+    polynomial map), labelled as such — do NOT claim it is the paper's
+    exact Atlas.
+
+    phi(k) for k in R^16: [1, k_1..k_16, k_i*k_j for i<=j], D_phi = 153.
+    Keys are L2-normalised before phi, phi(q) is L2-normalised before
+    the read (without this the pairwise products explode the memory
+    norm and the run diverges). Window c=8, gamma gates weight the
+    window tokens in the gradient, alpha_t decays W, momentum S
+    (theta=0.9 FIXED) accumulates the negative windowed gradient and
+    is orthogonalised with 3 Newton-Schulz iterations (Muon-lite).
+    W and S are detached each step (first-order approximation, as in
+    v1) so gradients flow into the current window's k/v and into
+    log_lr / gamma_proj / a_proj, NOT through the history of W.
+    """
+
+    def __init__(self, d, dk_map=16, dv=32, c=8, use_muon=True):
+        super().__init__()
+        self.dk_map, self.dv, self.c = dk_map, dv, c
+        self.use_muon = use_muon
+        self.q_proj = nn.Linear(d, dk_map, bias=False)
+        self.k_proj = nn.Linear(d, dk_map, bias=False)
+        self.v_proj = nn.Linear(d, dv, bias=False)
+        self.o_proj = nn.Linear(dv, d, bias=False)
+        self.gamma_proj = nn.Linear(d, 1)
+        self.a_proj = nn.Linear(d, 1)
+        self.log_lr = nn.Parameter(torch.tensor(math.log(0.1)))
+        # gamma ~ sigmoid(0) = 0.5; alpha ~ sigmoid(+2) = 0.88
+        nn.init.zeros_(self.gamma_proj.weight)
+        nn.init.constant_(self.gamma_proj.bias, 0.0)
+        nn.init.zeros_(self.a_proj.weight)
+        nn.init.constant_(self.a_proj.bias, 2.0)
+        # triu index pairs for the degree-2 monomials (136 pairs)
+        iu, iv = torch.triu_indices(dk_map, dk_map)
+        self.register_buffer("triu_i", iu)
+        self.register_buffer("triu_j", iv)
+        self.last_ns_resid = 0.0
+        self.last_gamma_mean = 0.5
+
+    def _phi(self, k):
+        # k: (..., 16) already L2-normalised -> (..., 153)
+        prods = k[..., self.triu_i] * k[..., self.triu_j]
+        ones = torch.ones_like(k[..., :1])
+        return torch.cat([ones, k, prods], dim=-1)
+
+    def _ns3(self, S):
+        # 3 Newton-Schulz iterations, returning the orthogonalised
+        # matrix scaled back to ||S||_F, plus the residual
+        # ||X_3^T X_3 - I||_F (should be << 1 if NS is working).
+        # MEASURED: resid ~5.2 at NS-3 (smoke test) — the cubic
+        # iteration cannot orthogonalise a 153x32 momentum matrix
+        # whose singular values start at ~0.05-0.38 after Frobenius
+        # normalisation. NS-10 was tried: resid 4.13, no meaningful
+        # improvement at 2x the wall time, so reverted to the
+        # spec-literal NS-3. Per the spec, resid > 0.5 means the NS
+        # step is not orthogonalising and Muon is decorative at this
+        # scale — report that, don't credit it. The v2-vs-maps
+        # comparison therefore tests the polynomial maps, which the
+        # paper says carry most of the gain anyway.
+        frob = S.norm(dim=(1, 2), keepdim=True).clamp(min=1e-6)  # (B,1,1)
+        X = S / frob
+        I = torch.eye(X.size(-1), device=X.device, dtype=X.dtype)
+        for _ in range(3):
+            X = X @ (3 * I - X.transpose(1, 2) @ X) / 2
+        resid = (X.transpose(1, 2) @ X - I).norm(dim=(1, 2)).mean()
+        return X * frob, float(resid.detach())
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        D = 1 + self.dk_map + self.triu_i.numel()  # 153
+        k = self.k_proj(x)
+        k = k / k.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+        q = self.q_proj(x)
+        q = q / q.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+        v = self.v_proj(x)
+        gamma = torch.sigmoid(self.gamma_proj(x)).squeeze(-1)  # (B,T)
+        alpha = torch.sigmoid(self.a_proj(x)).squeeze(-1)      # (B,T)
+        lr = torch.exp(self.log_lr)
+        W = torch.zeros(B, D, self.dv, device=x.device, dtype=x.dtype)
+        S = torch.zeros(B, D, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        gammas = []
+        for t in range(T):
+            lo = max(0, t - self.c + 1)
+            kw = k[:, lo:t + 1]                  # (B, w, 16)
+            vw = v[:, lo:t + 1]                  # (B, w, 32)
+            phik = self._phi(kw)                 # (B, w, 153)
+            gw = gamma[:, lo:t + 1]              # (B, w)
+            gammas.append(float(gw.mean().detach()))
+            Wd = W.detach()
+            resid = torch.einsum("bwk,bkd->bwd", phik, Wd) - vw
+            grad = (2.0 / (kw.size(1) * self.dv)) * torch.einsum(
+                "bwk,bwd->bkd", gw.unsqueeze(-1) * phik, resid)
+            # first-order: S carries values only, no graph history
+            S = (0.9 * S.detach() - grad)
+            at = alpha[:, t].view(B, 1, 1)
+            if self.use_muon:
+                update, ns_resid = self._ns3(S)
+                self.last_ns_resid = ns_resid
+                W = at * Wd - lr * update
+            else:
+                self.last_ns_resid = 0.0
+                W = at * Wd - lr * S
+            phiq = self._phi(q[:, t])            # (B, 153)
+            phiq = phiq / phiq.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+            o = torch.einsum("bkd,bk->bd", W, phiq)
+            outs.append(o)
+        self.last_gamma_mean = sum(gammas) / len(gammas)
+        o = torch.stack(outs, dim=1)
+        return self.o_proj(o)
+
+
 class ProductKeyMemory(nn.Module):
     """Sparse product-key memory layer (candidate 16, phase 4).
 
@@ -914,6 +1031,12 @@ def build_model(name, vocab, d=64, chunk=16):
     def omega():
         return Block(d, OmegaLayer(d))
 
+    def omega2():
+        return Block(d, OmegaV2Layer(d))
+
+    def atlas_maps():
+        return Block(d, OmegaV2Layer(d, use_muon=False))
+
     def nsa():
         return Block(d, NSALayer(d))
 
@@ -930,6 +1053,16 @@ def build_model(name, vocab, d=64, chunk=16):
         # NOVEL candidate 14 v1 (phase 4): Omega-rule windowed
         # test-time memory, 2 layers, no feature maps / no Muon yet.
         return SequenceModel(vocab, d, [omega(), omega()], "omega")
+    if name == "atlas_v2":
+        # NOVEL candidate 25 (phase 8): Omega rule + polynomial
+        # feature maps (153-dim phi on a 16-dim projected key) +
+        # Muon-lite (3 Newton-Schulz iterations). Atlas-minus-phi*.
+        return SequenceModel(vocab, d, [omega2(), omega2()], "atlas_v2")
+    if name == "atlas_maps":
+        # Ablation for candidate 25: same as atlas_v2 but the
+        # Newton-Schulz step is skipped (plain GD on the momentum).
+        # Separates the maps ingredient from the Muon ingredient.
+        return SequenceModel(vocab, d, [atlas_maps(), atlas_maps()], "atlas_maps")
     if name == "pkm":
         # NOVEL candidate 16 (phase 4): transformer with the second
         # layer's FFN replaced by a product-key memory table.
@@ -1005,3 +1138,4 @@ def build_model(name, vocab, d=64, chunk=16):
         # slow planner / fast worker, 3 cycles x 3 fast steps.
         return SequenceModel(vocab, d, [HRMLayer(d)], "hrm")
     raise ValueError(name)
+
