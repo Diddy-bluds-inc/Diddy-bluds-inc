@@ -49,3 +49,17 @@ This candidate is 41's EXACT model (`Comp41Model` in `comp41.py`, `casm.py` + `b
 - Flat-transformer baselines from this run's own tables (`results/final-report.md`): MQAR 46.7%, rcopy 71.1%, copy 80.3%, switch 48.6%, parity chance 50%.
 
 ## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-16 (local CPU, 2000 paired steps, seed 0, 656.7s, 120,009 params — 41's exact model, c=0.5).
+
+Parity 100% at len 16/32/64 (bar PASSED, flip rates halve per bit, gate fully open on 1s — counter is real). rcopy 23.0% (needs >=90% — FAILS, and BELOW both controls: 44 PCGrad-on 36.2%, PCGrad-off 37.4%). MQAR 29.7% (needs > flat 46.7% — FAILS, above both controls 24.0%/23.8% but far below the bar). MQAR sweep 50.6 / 29.7 / 15.8 / 8.0 / 4.9% at 4/8/16/32/64 pairs — collapses like 39's.
+
+VERDICT: KILLED — and the gradient-fix family is CLOSED for this composition. CAGrad generalises PCGrad and MGDA, and it landed at/below the control level on the failed bars, so no gradient manipulation in this family can save 41.
+
+Mechanism diagnostics (mandatory, all logged in the JSON): mean w_parity 1.000 (min 1.0, max 1.0) — the dual puts ALL weight on the parity gradient at every step, the reweighting never adapts (the spec's corner-collapse flag). Mean ||d*-g0||/||g0|| 0.0055 (c=0.5) — the update is plain GD for ~99% of steps. Mean worst-task improvement: CAGrad 5.3e-07 vs GD 5.1e-08 — both ~0. Cause, probe-verified at smoke scale: the parity gradient into the shared trunk goes EXACTLY to zero after ~10 steps (||gp|| 2-4e-3 steps 1-4, 5e-7 at step 10, 0.0 from step 20 on) because the register gate saturates (gate_on_ones 1.0, gate_on_zeros 1.0 — same diagnostic as 40/49). CAGrad cannot lift a task whose gradient is exactly zero. Mean shared-gradient cosine ~0.0 (frac negative 0.45%), grad-norm ratio 1.5e-05 — same no-conflict picture as 44.
+
+Device ablations (eval_comp50.py on the headline checkpoint): stack-zero — parity holds 100%, rcopy 23.0%->18.2%, MQAR 29.7%->27.0% — does NOT bite; the stack is decoration in this model, the trunk does the retrieval work (same shape as 44's stack-zero: rcopy 36->19%, MQAR 23.9->22.8%). Register-zero — parity 100%->51.9%/48.6%/48.4% (chance), rcopy/MQAR hold exactly (23.0%/29.7%) — bites cleanly. So the composition claim is dead twice over: the headline fails AND the stack device doesn't bite.
+
+Smoke sweep (200 steps x c in {0.1, 0.5, 0.9}): parity 100% all arms; rcopy 16.4/16.1/16.1%, MQAR 5.9/5.2/4.2%. c=0.1 lands on the 44 control — loop unchanged. All arms indistinguishable, headline at default c=0.5. Key spread degrades with c (0.76/0.88/0.96).
+
+Result: torch-comp50-joint.json (886e3aef) + smoke JSONs torch-comp50-joint-c{0.1,0.5,0.9}-s200.json + ablation JSONs torch-comp50-headline-abl-{stack-zero,register-zero}.json.
