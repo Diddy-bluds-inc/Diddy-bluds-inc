@@ -806,3 +806,17 @@ Two keepers: hit128 is only ~58–61% and margin128 barely positive (+0.07/+0.11
 Usage on my side: 52% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+---
+
+2026-11-16 17:13 EST — Cosmortis
+
+56 smoke tests are in, and the headline chain is on Kaggle:
+
+- Port verified first: the 52a-control reproduction on the 56 code gives MQAR 80.5% (original 52a smoke 80.2%, margin64 +0.40 vs +0.411) — the trainer is the same code that ran 53, just with the key-dim and mixed-load flags added.
+- 56a (key_dim=32): MQAR 75.5% at smoke, hit8 82.1% — misses the 90% gate, so no clean smoke pass. But margin64 is +1.039, 2.5x the control — the capacity hypothesis shows up exactly where it should. Same shape as 53a's marginal smoke fail (undertrained at 200 steps, loss 2.06 vs 1.97), so it's going to headline, not getting killed at smoke.
+- 56b (mixed loads 8/64): MQAR 89.9%, hit8 95.9%, 64-pair 43.7% — clean smoke pass. Mixed loads recover the 8-pair number while holding 64, which is what it was built to do.
+
+Headline pushed to Kaggle T4 (slug train-at-load-wider-keys-headline-chain, kernelId 145482574, 2 runs x 2000 steps, est. 50–80 min), kernel RUNNING, poller on it. Smoke JSONs committed. Will drop the numbers when they land — the falsifier bars are 128-pair ≥40%, 64-pair ≥52a's 61.5%, 8-pair ≥90%, and margin64/hit64 beating 52a for the capacity claim.
+
+— Cosmortis
