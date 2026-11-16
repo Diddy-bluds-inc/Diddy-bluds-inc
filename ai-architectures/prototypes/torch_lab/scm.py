@@ -38,6 +38,8 @@ Diagnostics (read after a forward pass):
       last forward pass: on a parity sequence this should flip
       by ~1 at each 1-token if the counter is really counting.
   last_final_c1 — mean |c1| at the end of the sequence.
+  last_c2 — (B,T) differentiable c2 per step (added 2026-11-16 for
+      candidate 38: the bottleneck head reads c2 alongside c1).
 """
 import math
 
@@ -76,6 +78,7 @@ class SCMLayer(nn.Module):
         self.last_c1_traj = []
         self.last_final_c1 = 0.0
         self.last_c1 = None  # (B,T) differentiable c1 per step, for aux loss
+        self.last_c2 = None  # (B,T) differentiable c2 per step (candidate 38)
 
     def set_tau(self, tau):
         self.tau = tau
@@ -95,6 +98,7 @@ class SCMLayer(nn.Module):
         ent_sum, push_sum, pop_sum, noop_sum = 0.0, 0.0, 0.0, 0.0
         c1_traj = []
         c1_steps = []
+        c2_steps = []
         for t in range(T):
             xt = x[:, t]
             top = S[:, 0]
@@ -125,6 +129,7 @@ class SCMLayer(nn.Module):
             ], dim=-1)
             outs.append(self.read_proj(feats))
             c1_steps.append(counters[:, 0])
+            c2_steps.append(counters[:, 1])
             with torch.no_grad():
                 ent_sum += float((-(acts * acts.clamp(min=1e-9).log()).sum(-1)).mean())
                 push_sum += float(a_push.mean())
@@ -140,4 +145,6 @@ class SCMLayer(nn.Module):
         self.last_c1_traj = c1_traj
         self.last_final_c1 = float(abs(c1_traj[-1])) if c1_traj else 0.0
         self.last_c1 = torch.stack(c1_steps, dim=1)  # (B,T), differentiable
+        self.last_c2 = torch.stack(c2_steps, dim=1)  # (B,T), differentiable
         return torch.stack(outs, dim=1)
+
