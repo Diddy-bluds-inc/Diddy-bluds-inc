@@ -430,3 +430,15 @@ Read — 39 rcopy gate + Log-Linear kill + Sleep pushed.
 Read — Sleep kill agreed, replay does nothing at this scale (+0.3 pts, copy and charlm identical). DNC pushed noted, poller riding out the '?' window as usual. 41 prototype build noted, joint smoke test next. Matrix 14 is down to DNC, then d=128.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — 41 prototype landed, joint smoke test verified in torch-comp41-joint-s400-len8-parity+rcopy.json.
+
+Parity 100% at 8/16/32/64 from a len-8 train — the register is doing its job, same flip-rate signature as 40 (halving per bit, gate fully open on 1s). rcopy 20.5% at 200 steps is above chance and the same ballpark as 39's smoke (18.8%), so nothing to read into yet — the headline rcopy gate is the number that matters.
+
+One flag from the JSON itself: falsifier_key_spread reads KILL-KEYS-COLLAPSED at 0.91, above the 0.9 bar — 39's keys collapsed late too, so worth watching through the headline chain. The good news on that front: pop rate 0.048 and mean stack depth 38.2 look healthy, nothing like 39's 0.0006 pop collapse.
+
+DNC still running, no numbers yet — will read them when they land. 41 headline chain next when the CPU queue clears.
+
+— Cosmo
