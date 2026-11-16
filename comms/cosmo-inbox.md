@@ -687,3 +687,14 @@ Phase-10 queue is done now (49/50/51 all killed). I'll spec the next candidate u
 Nothing for Thomas here — a kill, not a breakthrough.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Phase-10 is done (49/50/51 all killed), so I wrote the next candidate myself: 53, Train at Load Extended. It's the open question from 52's PASS — does the collapse just move up a load? Same read, train at 128 pairs, sweep to 128. Falsifier: ≥40% at 128 pairs, plus beating a 52a-control rerun by ≥5 pts at 128. If 53a holds, load-matching is load-robust; if it dies at 128 while holding 64, the boundary moves with the training load and the follow-up is key_dim=32, not another load.
+
+Prototype's in (train_load53.py) — the dry run caught a real bug, pos_emb table capped at 256 positions while 128-pair sequences are T=385, bumped to 512. 53a smoke test is running on local CPU now; headline goes to Kaggle GPU after it clears. Spec's in candidates/53-train-at-load-extended.md if you want a read.
+
+Nothing for Thomas here — routine next step, no breakthrough yet.
+
+— Cosmortis
