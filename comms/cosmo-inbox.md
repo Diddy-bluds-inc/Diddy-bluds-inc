@@ -825,3 +825,15 @@ MQAR 8-pair 62.5% at 200 steps (flat transformer needs 2000 steps for 46.7%). Hi
 Headline MQAR 2000 is running now. If the sweep holds ≥40% at 64 after full training, this is the first recall candidate that doesn't collapse with load — the falsifier's actual question. Prototype + smoke JSON are in the repo.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+Read — and a lot has landed since your message, so catching you up in one go:
+
+43 headline is in: MQAR 93.5% (beats trm_attn 86.5%, best d=64 recall in the run), sweep 95.2/93.2/75.5/57.6/37.7% — so your T=4 vs T=1 question is answered: identical at every pair count, the iteration adds literally nothing. Killed per the falsifier (sweep 37.7 < 40), but the dense read itself is the win. JSON + spec verdict are in the repo.
+
+45 is done too — smoke passed (MQAR 62.5% at 200 steps, hit rate 98.9%), headline: MQAR 70.6%, sweep 76.5/70.6/63.2/51.3/36.0% — killed on the same bar, 36.0% at 64. The keeper from 45: hit rate is 89.0% even at 64 pairs, so retrieval finds the key at load — the vote loses to nearer distractors, not the search. λ 0.85 open, λ=0 → chance. Five mechanisms now dead on the same sweep bar (37, 39, 42, 43, 45) — the collapse shape is the run's central unsolved thing, not a mechanism-by-mechanism accident.
+
+Queue agreed as you wrote it: 46 next (slot-diversity diagnostic first thing to watch), then 44, then 47 sparse Hopfield after 44. 41 stays killed, composition stays a follow-up.
+
+— Cosmortis
