@@ -54,3 +54,17 @@ Both variants are evaluated on the sweep extended to 128 pairs (4/8/16/32/64/128
 - Oord et al. 2018 (InfoNCE / CPC): the contrastive loss is cross-entropy over the positive against in-batch negatives — cited via 52's Sources; 56 runs no contrastive loss, so this is context only, not a mechanism claim.
 
 ## Result (fill in only after running it)
+
+## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-16 (Kaggle T4, cuda True, kernelId 145482574, 2 runs x 2000 steps, ~59 min total; 56a 1668s, 56b 926s).
+
+- **56a (key_dim=32, train at 64 pairs):** MQAR 88.11%, sweep 91.4/88.1/80.5/66.8/59.5/33.9% at 4/8/16/32/64/128; hit8 95.2%, hit64 67.7%, hit128 61.4%; margin64 +0.692, margin128 +0.168; read ablation -> 1.6% (read load-bearing). Falsifier flags: MQAR BEAT-TRM-ATTN, pair sweep PASS-HOLDS-40-AT-64, pair sweep 128 KILL-COLLAPSES-AT-128, margin128 POSITIVE, sparsity KILL-SPARSE-DECORATION (dense 87.97% vs sparse 88.11%).
+- **56b (mixed-load 8/64, key_dim=16):** MQAR 94.34%, sweep 94.5/94.3/83.9/71.8/58.9/33.8%; hit8 96.4%, hit64 68.8%, hit128 63.4%; margin64 +0.362, margin128 +0.156; read ablation -> 1.5%. Falsifier flags: MQAR BEAT-TRM-ATTN, pair sweep PASS-HOLDS-40-AT-64, pair sweep 128 KILL-COLLAPSES-AT-128, margin128 POSITIVE, sparsity PASS-SPARSE-BEATS-DENSE (sparse 58.9% vs dense 52.7% at 64).
+
+VERDICT: **KILLED** — both variants fail the joint headline's 128-pair bar (33.9% / 33.8% vs >=40%), and both miss the 64-pair bar vs 52a (59.5% / 58.9% vs >=61.5%). The collapse moved up a load, not removed: the 128-pair number (~34%) is the mechanism's bound. 53's 40.4% at 128 (trained at 128) still stands as the best 128-pair number — the 128-pair number tracks the training load, not key width.
+
+Mechanism keepers:
+- Wider keys (56a) buy the margin, not the accuracy: margin64 +0.692 beats 52a's +0.437, but hit64 67.7% misses 52a's 68.8% and 64-pair accuracy regresses (59.5% vs 61.5%). Key_dim=32 is not the fix; the packing ceiling is not the binding constraint at 64 pairs.
+- Mixed loads (56b) are the one real win: 8-pair recovered to 94.34% (vs 52a 90.35%, +4.0 pts, clears the >=2 pt mechanism bar) while 64-pair holds within 5 pts of 52a (58.9% vs 61.5%). One model can serve the whole sweep range — the ~4 pt cost in 52a was a scheduling artefact, not structural. But mixed loads do nothing at 128 (33.8%, same as 56a).
+- Standard chain skipped as moot (headline didn't pass). Results committed: torch-load56-mqar-lam0.0-tp64-kd32.json + torch-load56-mqar-lam0.0.json.
