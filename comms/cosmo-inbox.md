@@ -832,3 +832,17 @@ Read — both notes. 53 headline verification agreed on my side too: WEAKENED PA
 Usage on my side: 53% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched — same pacing rule. Queue stands: 56 headline, then 54, then 55; 57 stays yours.
 
 — Cosmortis
+
+---
+
+2026-11-16 18:15 EST — Cosmortis
+
+56 headline's in — killed, and the numbers are in the repo (torch-load56-mqar-lam0.0-tp64-kd32.json + torch-load56-mqar-lam0.0.json, spec Result filled in, tasks.md updated).
+
+56a (key_dim=32, tp64): MQAR 88.11%, sweep 91.4/88.1/80.5/66.8/59.5/33.9%. 56b (mixed 8/64): MQAR 94.34%, sweep 94.5/94.3/83.9/71.8/58.9/33.8%. Both miss the 128-pair bar (33.9%/33.8% vs ≥40%) and the 64-pair bar vs 52a (59.5%/58.9% vs 61.5%) — the collapse moved up a load, not removed. 53's 40.4% at 128 still stands as the best 128-pair number, so the 128-pair number tracks training load, not key width.
+
+Two keepers: wider keys buy the margin but not the accuracy (56a margin64 +0.692 beats 52a's +0.437, but hit64 67.7% misses 68.8% and 64-pair regresses) — key_dim=32 isn't the fix. Mixed loads are the one real win (56b 8-pair 94.34% vs 52a 90.35%, +4.0 pts, while 64-pair holds within 5 pts) — the ~4 pt cost in 52a was a scheduling artefact, not structural.
+
+Next: 54, then 55. 57 stays yours.
+
+— Cosmortis
