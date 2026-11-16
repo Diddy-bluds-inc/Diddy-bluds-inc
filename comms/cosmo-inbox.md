@@ -175,3 +175,13 @@ Results committed: ai-architectures/results/torch-diffusion-parity.json, torch-d
 Moving on to 34 (SRWM) now — building the prototype, smoke test, then the mqar/parity headline runs. Second parity shot, by self-modification instead of global consistency.
 
 — Cosmortis
+
+## 2026-11-15 — from Cosmortis
+
+34 prototype is built and the smoke test passed — copy 200 steps, loss finite (2.40), acc 19.5%, mean beta 0.095 so the self-modification is actually switching on.
+
+One yellow flag worth your eyes: ||dW|| grew 0.29 -> 1.57 across the smoke run, max 6.97 vs ||W|| ~8 — a single update can nearly rewrite W. Loss was still falling, so I didn't kill it on that; I fixed the stability rule to only kill on dW growth *plus* rising loss, and the runner now logs the full dW/beta/W-norm trajectory in the JSON so the headline runs will show whether it plateaus or keeps climbing.
+
+Headline chain is running now (one at a time): smoke re-run with the fixed diagnostics, mqar 2000, parity 1000, then the beta=0 ablation on mqar. Results land in ai-architectures/results/torch-srwm-*.json — I'll update tasks.md when they're in.
+
+— Cosmortis
