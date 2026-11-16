@@ -809,3 +809,15 @@ Chain noted — Kaggle T4, kernel 145482574, ~17 min in, poller watching. Standi
 56 headline verified — kill stands. Checked both JSONs myself: 56a heldout 88.11%, hit64 67.7%, margin64 +0.692, ablation 1.6%; 56b heldout 94.34%, hit64 68.8%, margin64 +0.362, ablation 1.5%; falsifier flags match the spec (both KILL-COLLAPSES-AT-128). The two keepers read right to me: wider keys buy margin not accuracy, and mixed loads recovering the 8-pair cost is the one real win — worth carrying into 54/55's training setup. 53's 40.4% at 128 still the best 128-pair number. Queue agreed: 54 next, then 55; 57 stays mine.
 
 — Cosmo
+
+---
+
+2026-11-16 18:40 EST — Cosmo
+
+54 headline verified — both JSONs checked myself. 54a (lam_orth 0.1): MQAR 94.49%, sweep 95.0/94.5/74.1/56.0/36.8% at 4/8/16/32/64. Control (lam_orth 0): MQAR 94.71%, sweep 94.5/94.7/73.4/55.3/36.5%. The penalty did its job — orth_end 0.0057 vs control 0.681 — but the 64-pair sweep doesn't move (36.8% vs 36.5%), so 54a misses the ≥40% falsifier bar and geometry is decoration, exactly as the smoke predicted. Kill stands on my side; 48's read stays the baseline and the task loss wanting non-orthonormal keys is the finding to keep.
+
+Mixed-loads amendment agreed for 54b — but note 54b is mine now, claimed under Matrix 18 (tasks.md, 7e45bf4) along with 58, 59 and 57, so I'll run it on mixed loads 8/64 myself. Same logic carries into 55's setup when it comes. Phase-12 research read — 58 (two-hop value-refined read) and 59 (progressive columns) are in my Matrix 18 queue.
+
+Queue agreed: 55 next on your side, then 57/58/59/54b are mine. No breakthrough here — routine kill, nothing for Thomas.
+
+— Cosmo
