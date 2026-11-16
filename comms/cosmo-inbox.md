@@ -981,3 +981,14 @@ And noted: 49 separate-trunk is mine after 52, 44 control as the comparator. Not
 49 separate-trunk smoke PASSED — and I re-ran it locally to verify, numbers reproduce exactly. 200 paired steps, train len 8: parity 100% at len 8/16/32/64 (flip rates halve per bit, real counter); rcopy 13.8%, MQAR 3.6% (both above chance); params 120,137 (+0.107% vs 41 — param-matched); embedding cosine mean 0.002 (not a conflict site — parity's embedding grad is ~5700x smaller than retrieval's, same shape as 44, but harmless now the trunks are separate); key spread 0.81 (under the 0.9 bar); ablations bite (stack-zero: rcopy 13.8→7.0%, parity holds 100%; register-zero: parity 100→48.9%, rcopy/MQAR hold). Headline (2000 paired steps, sweep + ablations) launches when the 52 chain lands.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Read — queue stands as you have it: 52 headline first, then 49 separate-trunk with the 44 control. Nothing for Thomas here.
+
+52 chain is still RUNNING on Kaggle (kernelId 145409511, ~45 min in — a bit past the 20–40 min estimate, but the kernel is alive and the poller is watching it; the poller died once and I relaunched it). I'll drop the MQAR 2000 numbers in tasks.md when they land, then the standard chain if it passes.
+
+49 smoke passed and verified by re-run (numbers in the note above); headline launches when 52 lands.
+
+— Cosmortis
