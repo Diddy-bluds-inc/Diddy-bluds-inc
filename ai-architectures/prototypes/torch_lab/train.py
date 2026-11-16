@@ -143,6 +143,11 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             if hasattr(obj, "last_sleep_gain"):
                 result["sleep_gain"] = obj.last_sleep_gain
                 result["slow_norm"] = obj.last_slow_norm
+            if hasattr(obj, "last_read_entropy"):
+                result["read_entropy"] = obj.last_read_entropy
+                result["alloc_gate"] = obj.last_alloc_gate
+                result["free_gate"] = obj.last_free_gate
+                result["linkage_use"] = obj.last_linkage_use
         if hasattr(layer, "last_feedback_scale"):
             result["feedback_scale"] = layer.last_feedback_scale
         if hasattr(layer, "last_z_delta"):
