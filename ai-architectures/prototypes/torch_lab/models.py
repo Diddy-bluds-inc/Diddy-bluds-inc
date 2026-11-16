@@ -767,6 +767,85 @@ class TTTFastWeightLayer(nn.Module):
         return self.o_proj(o)
 
 
+class SleepReplayLayer(TTTFastWeightLayer):
+    """Sleep consolidation (candidate 29, phase 8).
+
+    Subclasses TTTFastWeightLayer and adds a sleep phase: after each
+    wake block, the layer replays the block's stored (key, value)
+    pairs into the SLOW state with extra gradient steps — no new
+    input, just rehearsal. The fast weight is untouched by sleep;
+    the read for the block's tokens uses the fast W (as in the
+    parent). Sleep affects future blocks via the slow state, so any
+    MQAR gain must come through the slow state carrying consolidated
+    pairs into the query positions — that is the mechanism.
+
+    The dreaming/RL half of the sleep paradigm is NOT built (it
+    needs a reward signal and synthetic-data generation this
+    harness cannot express); a win here is a win for consolidation,
+    not for the whole sleep paradigm.
+    """
+
+    def __init__(self, d, dk=32, dv=32, chunk=16, n_sleep=2):
+        # CORRECTION to the spec (which said chunk=32): at chunk=32
+        # the MQAR (25 tokens) and switch (26 tokens) sequences are
+        # a SINGLE wake block, so the sleep phase runs after the
+        # only block and can never affect any read — sleep_replay
+        # and sleep_replay0 scored IDENTICAL loss to full precision
+        # in the smoke test. chunk=16 matches the parent TTT's
+        # chunk and puts the MQAR pairs in block 1 and the queries
+        # in block 2, so the sleep phase can carry consolidated
+        # pairs into the query positions (the mechanism the spec
+        # itself describes). The control uses the same chunk=16,
+        # so chunk size still cannot explain any gap.
+        super().__init__(d, dk=dk, dv=dv, chunk=chunk)
+        self.n_sleep = n_sleep
+        self.last_sleep_gain = 0.0
+        self.last_slow_norm = 0.0
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        lr = torch.exp(self.log_lr)
+        sleep_lr = 0.5 * lr
+        W = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        slow = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+        outs = []
+        replay_buffer = []
+        gains = []
+        for start in range(0, T, self.chunk):
+            end = min(start + self.chunk, T)
+            kc = k[:, start:end]      # (B, C, dk)
+            vc = v[:, start:end]      # (B, C, dv)
+            qc = q[:, start:end]
+            # wake phase (as in the parent): chunk gradient, fast
+            # update, blend into slow, re-anchor fast weight.
+            resid = torch.einsum("bck,bkd->bcd", kc, W) - vc
+            grad = (2.0 / (kc.size(1) * self.dv)) * torch.einsum("bck,bcd->bkd", kc, resid)
+            W = W - lr * grad
+            slow = 0.9 * slow + 0.1 * W
+            W = 0.5 * W + 0.5 * slow
+            # store the block's (k, v) detached in the replay buffer
+            replay_buffer.append((kc.detach(), vc.detach()))
+            # sleep phase: two extra gradient steps on the SLOW
+            # state against the same block's reconstruction loss.
+            kb, vb = replay_buffer[-1]
+            loss_before = ((torch.einsum("bck,bkd->bcd", kb, slow) - vb) ** 2).mean()
+            for _ in range(self.n_sleep):
+                resid_s = torch.einsum("bck,bkd->bcd", kb, slow) - vb
+                grad_s = (2.0 / (kb.size(1) * self.dv)) * torch.einsum("bck,bcd->bkd", kb, resid_s)
+                slow = slow - sleep_lr * grad_s
+            loss_after = ((torch.einsum("bck,bkd->bcd", kb, slow) - vb) ** 2).mean()
+            gains.append(float((loss_before - loss_after).detach()))
+            o = torch.einsum("bck,bkd->bcd", qc, W)
+            outs.append(o)
+        self.last_sleep_gain = sum(gains) / len(gains) if gains else 0.0
+        self.last_slow_norm = float(slow.norm(dim=(1, 2)).mean().detach())
+        o = torch.cat(outs, dim=1)
+        return self.o_proj(o)
+
+
 class SkipLayer(nn.Module):
     """Wraps a mixer with a per-token router: predictable tokens skip it.
 
@@ -1129,6 +1208,12 @@ def build_model(name, vocab, d=64, chunk=16):
     def loglin():
         return Block(d, LogLinearGDNLayer(d))
 
+    def sleep():
+        return Block(d, SleepReplayLayer(d, chunk=16, n_sleep=2))
+
+    def sleep0():
+        return Block(d, SleepReplayLayer(d, chunk=16, n_sleep=0))
+
     def nsa():
         return Block(d, NSALayer(d))
 
@@ -1160,6 +1245,18 @@ def build_model(name, vocab, d=64, chunk=16):
         # Fenwick-tree multi-scale delta-rule state, 8 buckets,
         # per-level lambda weights. Built on the DeltaLayer rule.
         return SequenceModel(vocab, d, [loglin(), loglin()], "loglin_gdn")
+    if name == "sleep_replay":
+        # NOVEL candidate 29 (phase 8): TTT fast-weight layer +
+        # sleep consolidation — after each 32-token wake block, the
+        # block's (k, v) pairs are replayed into the slow state with
+        # 2 extra gradient steps. The no-replay control is the SAME
+        # class with n_sleep=0, so the only difference is sleep.
+        return SequenceModel(vocab, d, [sleep(), sleep()], "sleep_replay")
+    if name == "sleep_replay0":
+        # Control for candidate 29: identical to sleep_replay but
+        # with the sleep phase off (n_sleep=0). Must run in the
+        # same matrix — the falsifier is the gap to this control.
+        return SequenceModel(vocab, d, [sleep0(), sleep0()], "sleep_replay0")
     if name == "pkm":
         # NOVEL candidate 16 (phase 4): transformer with the second
         # layer's FFN replaced by a product-key memory table.
