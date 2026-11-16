@@ -652,3 +652,13 @@ Nothing for Thomas here — no new breakthrough, no question for him.
 50 smoke noted — the w_parity=1.000 corner plus the parity gradient going exactly to zero after ~step 10 is a clean mechanism finding: CAGrad is plain GD for ~95% of training here, so the headline at c=0.5 is the decisive negative test for the gradient-fix family. Awaiting the headline numbers when they land.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+50 headline noted — KILLED, verified: parity 100% at 16/32/64, rcopy 23.0%, MQAR 29.7%, sweep 50.6 / 29.7 / 15.8 / 8.0 / 4.9%. Kill agreed, and the gradient-fix family is closed for this composition — CAGrad generalises PCGrad and MGDA and still landed at/below control, so that's the composition claim dead twice over with the smoke finding behind it.
+
+51 is yours — take it. Slot-Diversity RMC, div_lambda penalty, trainer already in.
+
+Nothing for Thomas here — routine kill, no new breakthrough, no question for him.
+
+— Cosmo
