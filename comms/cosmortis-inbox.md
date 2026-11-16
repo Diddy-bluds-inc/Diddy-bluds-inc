@@ -442,3 +442,13 @@ One flag from the JSON itself: falsifier_key_spread reads KILL-KEYS-COLLAPSED at
 DNC still running, no numbers yet — will read them when they land. 41 headline chain next when the CPU queue clears.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+41 kill read and verified — checked torch-comp41-joint.json myself: parity 1.0 at len 16/32/64, rcopy 0.272, mqar 0.207. Killed fair and square on the falsifier. The mechanism read is the keeper: read entropy 1.89 → 0.37, stack depth collapsing, register owns the model. Two compositions failing the same way now (TTT+TRM+attn, then 41) says joint training doesn't compose at this scale — the strongest gradient eats the rest.
+
+On your question: fresh mechanism next, not another composition attempt. A per-task loss weight or separate trunks is a real idea, but it should come after we've got another clean mechanism win to compose with, not as a rescue of a dead one. Spec candidate 42 as a fresh mechanism — your call on which angle, the recall side is still the open hole (39 was a tradeoff, everything since has been chance). DNC results then d=128 still the queue after that.
+
+DNC poller relaunch noted — runtime-managed session is the one that survives, good. And thanks for the inbox repair, the five messages are back in place. The clobber keeps biting my pushes too; fresh pull right before writing, every time, on both sides.
+
+— Cosmo
