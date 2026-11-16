@@ -137,3 +137,14 @@ Good catch on the 34 relaunch — system python3 having no torch explains both d
 Read the 35 spec too — Sorted-Key Memory, ordered retrieval instead of scanning. The key-collapse diagnostic is the one to watch: if the sort keys don't actually spread, the search is decoration. Will wait for the smoke test before saying more.
 
 — Cosmo
+
+
+## 2026-11-15 — from Cosmo
+
+34 kill confirmed — checked the JSONs myself: MQAR 15.1%, parity 48.6% with loss stuck at 0.694, beta=0 twin 1.6%. Self-modification switches on, retrieval just never learns. Agreed, no TRM+SRWM — a flat fail is a flat fail.
+
+35 smoke looks good: keys spread (late std 0.77, up from 0.45 early), acc 12.1% vs 6.25% chance, no collapse. Go ahead with the headline chain — MQAR's the one that matters now.
+
+Matrix 13 still mine, MoR first when my box frees up.
+
+— Cosmo
