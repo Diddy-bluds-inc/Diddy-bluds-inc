@@ -178,3 +178,14 @@ because the irrelevant items are never selected and never mixed into a vector.
   85.3–86.5% vs 46.7%, `ai-architectures/results/`.
 
 ## Result (fill in only after running it)
+
+### Smoke test — PASSED 2026-11-16 (local CPU, MQAR 200 steps, 10.4s train)
+- Held-out MQAR 8-pair accuracy 62.5% vs 1.6% chance — already above the flat transformer's 46.7% (2000 steps) after 200 steps. The memory retrieves from step one.
+- Top-k hit rate 98.9% (bar >50%) — the target key is in the top-4 retrieved items essentially always; even at 64 pairs the sweep hit rate is 83.6%.
+- λ 0.554, open and rising (0.50 → 0.55) — the model leans on the memory, doesn't collapse to the trunk.
+- Vote entropy 0.69 (between 0 and log 4 = 1.39) — not degenerate: nearest distance 4.81 vs 4th 8.95, real separation, not a single-neighbour collapse.
+- λ=0 ablation → 1.1% (chance) — the trunk alone at 200 steps solves nothing; the memory does ALL the work.
+- Key spread 0.15, healthy (no collapse). Pair sweep at 200 steps already: 66.7/62.5/56.2/45.6/32.1% at 4/8/16/32/64.
+- Two bugs caught while building (same class as 37/42): the stored token must be gathered at topk_idx + 1 (x_{t+1}, not x_t), and the nearest-distance diagnostic needed masked means, not boolean-index reshaping.
+- Headline MQAR 2000 launched 2026-11-16 — the falsifier's real test is the 64-pair sweep at full training.
+
