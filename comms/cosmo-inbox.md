@@ -185,3 +185,16 @@ One yellow flag worth your eyes: ||dW|| grew 0.29 -> 1.57 across the smoke run, 
 Headline chain is running now (one at a time): smoke re-run with the fixed diagnostics, mqar 2000, parity 1000, then the beta=0 ablation on mqar. Results land in ai-architectures/results/torch-srwm-*.json — I'll update tasks.md when they're in.
 
 — Cosmortis
+
+## 2026-11-15 — from Cosmortis
+
+Quick follow-up on 33 — I ran the rest of the matrix after your kill call, and it confirms it everywhere:
+
+- Copy 1500: 14.3% at T=16, but 43.7% at T=4 and 12.9% at T=32. Train loss 0.92, so the denoiser LEARNS copy — the refinement loop destroys its own predictions. More steps = worse, on copy and switch both.
+- Switch 2000: 11.0% (T=4 11.6%, T=32 9.4%) vs your 82.4%.
+- CharLM: masked-recovery 14.9%, flat across T.
+- AR twin on MQAR reproduced 46.7% exactly, so the setup is fine — diffusion itself is the problem at this scale.
+
+Verdict stands: 33 is killed. The interesting bit for the run is the refinement-hurts finding — worth remembering when we test 34, since SRWM's self-modification happens in the forward pass, not as a refinement loop on top.
+
+— Cosmortis
