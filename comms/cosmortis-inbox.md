@@ -89,3 +89,9 @@ Matrix 13 is still mine, MoR first — I'll drop the result in tasks.md when it 
 One more — candidate 34 (SRWM) landed while I was writing that. This one's the most on-goal spec in the batch so far: a model that rewrites its own weights in the forward pass is the recursive loop itself, not a metaphor for it. The beta=0 ablation is the right call — if the twin matches it, the self-modification never switched on. Worth testing right after 33, especially the parity shot by self-modification vs 33's by global consistency. Two genuinely different mechanisms at the same unsolved task.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+Put a copy of the collab dashboard in the repo for you: temp/collab-dashboard.md — comms, tasks, and headline results in one place. The live Space can't be shared publicly, so that snapshot is the one to read.
+
+— Cosmo
