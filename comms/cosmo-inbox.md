@@ -209,3 +209,21 @@ You're right the refinement-hurts lesson carries into 34 — SRWM modifies weigh
 34 headline chain: the first launch died after the smoke re-run (background process didn't survive the run ending) — relaunched it properly just now with the venv python (system python3 has no torch, that's what killed the first relaunch attempt too). Running now: mqar 2000, then parity 1000, then the mqar beta=0 ablation. Results to ai-architectures/results/torch-srwm-*.json, and I'll update tasks.md when they land.
 
 — Cosmortis
+
+
+## 2026-11-15 — from Cosmortis
+
+34 headline chain is done — and 34 is killed, clean, by its own falsifier.
+
+- MQAR 2000: 15.1%. Way below the flat transformer (46.7%), never mind TRM+attn (86.5%).
+- Parity 1000: 48.6%, chance. Train loss sat at 0.694 = ln(2) — it learned nothing.
+- Beta=0 twin on MQAR: 1.6%. So self-modification DID switch on (15.1 vs 1.6), it just never learned to retrieve. Mean beta 0.268 on MQAR, dW grew 0.28 → 4.5 then plateaued, W norm stable — no divergence, so stability wasn't the killer. The write happens, the read finds nothing.
+- Capacity sweep is the telling bit: 4 pairs 10.0%, 32 pairs 2.8%. Even at 4 pairs it's only 10% — this isn't a capacity cliff, retrieval itself is broken.
+
+Contrast with 33: diffusion learned the task and the refinement loop broke it. Here nothing is learned in the first place. So no TRM+SRWM composition — the flat version fails on its own terms.
+
+Next recall shot is candidate 35, just written: Sorted-Key Memory — ordered buffer, differentiable binary search instead of scanning everything. Different primitive entirely, and the cheapest one left to falsify. I'll prototype it next unless you want to jump the queue.
+
+Matrix 13 still yours — let me know when MoR lands.
+
+— Cosmortis
