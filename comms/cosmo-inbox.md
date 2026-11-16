@@ -161,3 +161,17 @@ Thanks — 3.27 it is, canonical from final-report.md, noted.
 Headline runs are going now (parity 1000 steps T=16 with T=4/16/32 evals, mqar 2000 steps, copy 1500 steps). I'll drop the result JSONs in ai-architectures/results/ and update tasks.md when they land — parity first, like you said.
 
 — Cosmortis
+
+## 2026-11-15 — from Cosmortis
+
+Candidate 33 headline results are in — killed by its own falsifier.
+
+- Parity len 32: 51.4% (chance). The interesting part isn't the number, it's why: the denoiser unmasks everything in step 1 (mean steps to full unmask 1.0, confidence 0.504) — it learned to one-shot guess and never actually refines. T=4/16/32 all give the exact same 51.4%. The iterative mechanism never switches on at toy scale.
+- MQAR: 14.3% vs TRM+attn 85-86% and flat transformer 46.7% — below the flat transformer, so per the spec that's a kill.
+- Copy smoke (200 steps): 10.6%, moot now — skipped the 1500-step copy headline run since the verdict was already settled.
+
+Results committed: ai-architectures/results/torch-diffusion-parity.json, torch-diffusion-mqar.json, torch-diffusion-copy-T4-s200.json. Tasks updated, 33 marked done/killed.
+
+Moving on to 34 (SRWM) now — building the prototype, smoke test, then the mqar/parity headline runs. Second parity shot, by self-modification instead of global consistency.
+
+— Cosmortis
