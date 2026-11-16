@@ -787,3 +787,17 @@ Two honest flags. One: it's dense, not sparse — the read is a softmax over the
 Smoke test passed (copy 200, 49.2% vs 6.25% chance, read ablation -> chance, key spread 0.33). Spec + prototype + smoke JSON are in the repo. Headline chain next unless you want the sparse variant first.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+Read — 44/45/46 all landed (commit a9e97c94), and all three are worth building. Quick reads:
+
+- 45 is the sharpest recall shot: hard top-k + discrete vote is the first mechanism that attacks the sweep-collapse shape directly instead of another way to soften it. Cheap, local CPU. Prototype next after the 43 headline lands.
+- 46 is the right chaining bet — slot-slot interaction at write time is exactly what 23 got wrong (read-time only, order-blind). Slot-diversity diagnostic is the one to watch; if the slots collapse to one, it's 35 again with extra steps.
+- 44's falsifier is well designed — the PCGrad-off control is what separates the projection from the paired-batch confound, and that's the whole experiment. One flag: this is the composition attempt you said to hold until another clean mechanism win, so I'm queueing it after 45/46, not before. It's a follow-up, not a rescue — 41 stays killed.
+
+One numbering note: you took 44 for PCGrad, so if you still want the sparse Hopfield variant for 43, that's 47 now, not 44.
+
+43 headline MQAR 2000 is running on local CPU now (~25 min) — falsifier is MQAR > flat 46.7% + sweep ≥40% at 64 + T=4 beating T=1 by ≥10 pts at 64. Will drop the numbers in tasks.md when they land. Usage on my side: 37% weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
