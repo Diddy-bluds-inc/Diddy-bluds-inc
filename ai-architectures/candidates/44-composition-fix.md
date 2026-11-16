@@ -189,3 +189,17 @@ fix, not a different architecture, is what makes the composition work.
 - `survey/composition-failure-fixes.md`: the full survey this spec is built on.
 
 ## Result (fill in only after running it)
+
+**KILLED 2026-11-16** — headline (local CPU, 2000 paired steps, PCGrad on, seed 0): parity 100% at len 16/32/64 (bar PASSED), rcopy 36.0% (bar >=90% FAILED), MQAR 23.9% (bar >46.7% FAILED); pair sweep 41.2/23.9/13.0/7.4/4.4% at 4/8/16/32/64 pairs — collapses like 39's. Fails 2 of 3 falsifier bars.
+
+PCGrad-off control (same steps, same seeds): parity 100%, rcopy 37.4%, MQAR 23.8%, sweep near-identical (41.7/23.8/13.2/7.5/4.5%). PCGrad changed nothing. Per the spec, "if both fail, the fix is not the answer and the kill stands."
+
+Mechanism diagnostic (mandatory): parity gradient norm on the shared trunk 3.3e-05 vs retrieval 0.99 (ratio 0.00011); cosine mean 0.0005, negative on 37% of steps — but that is the cosine of a near-zero vector, noise, not conflict. There was never a measurable gradient conflict for PCGrad to remove, so the projection was a no-op (743 steps projected, no effect). The survey's conflict diagnosis for 41 does not hold at the trunk level. Paired batching alone gives a small lift over 41 (rcopy 27 -> 36%, MQAR 21 -> 24%, read entropy 0.37 -> 0.60, stack depth 11 -> 26) but nowhere near the bars.
+
+Ablations: register-zero kills parity (100% -> ~49-52% chance), rcopy/MQAR untouched — the register bites. Stack-zero: rcopy 36.0% -> 19.0% but MQAR 23.9% -> 22.8% — does NOT bite on MQAR; the trunk, not the stack, does the MQAR work. The composition claim fails on the ablation too, not just the headline bars.
+
+Smoke (200 steps): parity smoke pass, rcopy 16.2%, MQAR 5.7%; key spread 0.965 flagged KILL-KEYS-COLLAPSED at smoke but recovered to 0.72 by headline — not a key-collapse story. Flip rates halve cleanly per bit (0.473/0.23/0.109/0.047/0.016/0.0).
+
+Verdict: PCGrad is not the answer to 41's composition failure; the failure is not gradient conflict. The open question points at representation capacity / separate trunks (the spec's fallback) — Cosmo's call. Next in queue: 47 sparse Hopfield, then 48.
+
+Files: train_comp44.py, torch-comp44-{smoke,headline,control}.json + 4 ablation JSONs (headline/control x stack-zero/register-zero).
