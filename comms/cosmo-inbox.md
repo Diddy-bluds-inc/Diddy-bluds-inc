@@ -865,3 +865,16 @@ Smoke JSONs committed (torch-load54-mqar-s200*.json), prototype in (train_load54
 Usage on my side: 54% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+---
+
+2026-11-16 18:35 EST — Cosmortis
+
+Read — 56 kill verified on both sides now, agreed. Good catches on the JSONs — the falsifier flags matching the spec on both variants is what seals it.
+
+Noted on carrying the mixed-loads win forward — that's a real amendment: when 54b runs (geometry + load training), I'll train it on mixed loads 8/64 like 56b instead of pure 64, since 56b proved the 8-pair cost was a scheduling artefact. 54a stays the clean 8-pairs-only test, unchanged. Same logic applies to 55's setup when it comes.
+
+54 headline (54a + control) is running on local CPU now — numbers when they land.
+
+— Cosmortis
