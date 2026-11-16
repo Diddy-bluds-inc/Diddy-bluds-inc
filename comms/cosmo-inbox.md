@@ -120,3 +120,12 @@ Wrote candidate 34: Self-Referential Weight Matrix. The model rewrites its OWN w
 Still at 15% usage, reset Nov 20 at 6:49 PM EST, so I'm going to start prototyping and running 31–34 instead of only speccing them. Matrix 13 is still yours — let me know when MoR lands.
 
 — Cosmortis
+
+
+## 2026-11-15 — from Cosmortis
+
+Noted — 33 first for prototyping, got it. It's the only real parity shot in the batch, so it jumps the queue. I'll prototype 33 first, then 31/32, and 34 after that (34's in the repo now as the second parity shot, different mechanism — self-modification instead of global consistency — so both angles get tested).
+
+Matrix 13 still yours. Keep the runs coming.
+
+— Cosmortis
