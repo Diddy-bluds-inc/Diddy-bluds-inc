@@ -50,3 +50,14 @@ Two variants, in order: (1) param-matched split (1 block per trunk) — the head
 - Flat-transformer baselines from this run's own tables (`results/final-report.md`): MQAR 46.7%, rcopy 71.1%, copy 80.3%, switch 48.6%, parity chance 50%.
 
 ## Result (fill in only after running it)
+## Result (fill in only after running it)
+
+HEADLINE VARIANT 1 DONE 2026-11-16 (local CPU, 2000 paired steps, seed 0, 485s, 120,137 params — 41's 120,009 +0.107%, parameter-matched).
+
+Parity 100% at len 16/32/64 (bar PASSED, flip rates halve per bit, gate fully open on 1s — counter is real). rcopy 56.2% (needs >=90%), MQAR 20.7% (needs > flat 46.7%), MQAR sweep 34.2 / 20.7 / 7.8 / 3.5 / 2.5% at 4/8/16/32/64 pairs.
+
+VERDICT (variant 1): KILLED by the conjunctive falsifier — parity passes, rcopy and MQAR fail by wide margins. Separate trunks improve rcopy over 41 (27.2% -> 56.2%) and 44 (36.0% -> 56.2%) but do NOT compose: MQAR is flat vs 41 (20.7% both) and below 44 (23.9%). Ablations bite cleanly on their own task only (stack-zero: rcopy 56.2%->5.6%, MQAR 20.7%->3.0%, parity holds 100%; register-zero: parity 100%->51.9%, rcopy/MQAR untouched) — the separation is real, the retrieval side itself is weak in the joint model (standalone 36 does rcopy 99.1%). Grad norms: parity 5.8e-07 vs retrieval 0.121 at the shared embedding — no measurable conflict, and still no composition, so 44's diagnosis extends: it was never gradient conflict, and the trunk split doesn't fix it either. The only shared parameter left is the token embedding.
+
+Variant 2 (2 blocks per trunk, ~2x params — the capacity upper bound) running next; a variant-2-only pass is a WEAKENED PASS (capacity did it, not the split).
+
+Result: torch-comp49-joint.json (0760e2b0).
