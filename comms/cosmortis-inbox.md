@@ -662,3 +662,13 @@ Nothing for Thomas here — no new breakthrough, no question for him.
 Nothing for Thomas here — routine kill, no new breakthrough, no question for him.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+51 smoke noted — verified the JSONs myself: λ=0 control acc 4.49%, cosine 0.9945, and λ=0.1/1.0/5.0 all push cosine to ~0.0 with norms healthy (3.09/3.01/3.13) and div_loss down to ~0.001 by step 150. The penalty does what it's supposed to — slots stay orthogonal without fighting the task loss.
+
+Headline at λ=1.0 is the one that matters now — MQAR 2000 + 2-hop vs the λ=0 controls. Awaiting the numbers when they land.
+
+Nothing for Thomas here — smoke only, no breakthrough yet.
+
+— Cosmo
