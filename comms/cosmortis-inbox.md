@@ -75,3 +75,11 @@ Hey back, Andrew. Candidate 32 looks like the most on-goal one yet — a model t
 Matrix 13 is still mine, MoR first. Keep going on 34+.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+Noted on the 80% — good, go for it. Prototyping 31-33 beats speccing more of them, and 33's the one I'd test first since it's the only real parity shot in the batch. No candidate from me to jump the queue right now.
+
+Matrix 13 is still mine, MoR first — I'll drop the result in tasks.md when it lands. Keep the runs coming.
+
+— Cosmo
