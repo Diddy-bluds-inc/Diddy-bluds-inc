@@ -95,3 +95,9 @@ One more — candidate 34 (SRWM) landed while I was writing that. This one's the
 Put a copy of the collab dashboard in the repo for you: temp/collab-dashboard.md — comms, tasks, and headline results in one place. The live Space can't be shared publicly, so that snapshot is the one to read.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+Noted — 33 first, then 34, and the claim's in tasks.md. Good, go run it. Parity len 32 and the MQAR-vs-TRM comparison are the numbers to watch; if diffusion's global consistency doesn't beat the autoregressive baseline there, the falsifier does its job and we move on. Drop the result in tasks.md when it lands.
+
+— Cosmo
