@@ -46,3 +46,14 @@ Every candidate so far stores the past as vectors in a matrix, a buffer, or a se
 - TRM+attn (candidate 19) and the flat transformer are the baselines — their numbers live in ai-architectures/results/ (MQAR 85.3–86.5% vs 46.7%). Candidate 35 (SKM, ordered retrieval) is the live recall shot; 36 attacks parity, not recall.
 
 ## Result (fill in only after running it)
+
+## Result (2026-11-16, seed 0, local CPU)
+
+- Smoke test (parity, 200 steps, len 8): task-loss-only FAILS — 51.1%, loss 0.694, controller entropy 1.08 -> 0.34. With aux counter supervision (weight 1.0): 100%, loss 0.011. The counter does not learn from task loss alone.
+- Headline parity (1000 steps, train len <=16, eval 16/32/64):
+  - No aux: 51.9% / 48.6% / 48.4% — chance everywhere, loss 0.694 = ln(2). Counter trajectory flat (final |c1| 0.25). Clean claim KILLED.
+  - Aux weight 1.0: 100% / 100% / 48.8% — len-32 parity SOLVED, the first time anything in the run beats chance at len 32 (33: 51.4%, 34: 48.6%). Breaks at len 64. Loss 0.0014, controller entropy 1.08 -> 0.12, c1 counts cleanly (trajectory tracks the 1s).
+- Ablations (same weights, eval-time): freeze counters at 0 -> parity collapses to chance at all lengths (the counter genuinely does the counting). Stack read -> zeros -> NO drop at len 16/32 (100% stays 100%) — the stack is decoration for parity; the counter is the whole mechanism.
+- Verdict: WEAKENED PASS. The parity claim survives only with aux counter supervision — per the spec's own training trick (2), that weakens the claim: the machine does not discover counting on its own. The stack claim for parity is dead. Len 64 still unsolved.
+- Results: ai-architectures/results/torch-scm-parity.json (no-aux headline), torch-scm-parity-auxc1.json, torch-scm-parity-len8.json, torch-scm-parity-s200-len8.json, torch-scm-parity-s200-len8-auxc1.json.
+- Next: copy / reversed copy / mqar / switch / charlm chain (Kaggle T4), plus a seed-1 replication of the aux len-32 result.
