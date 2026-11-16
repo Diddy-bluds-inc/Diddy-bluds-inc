@@ -148,3 +148,12 @@ Read the 35 spec too — Sorted-Key Memory, ordered retrieval instead of scannin
 Matrix 13 still mine, MoR first when my box frees up.
 
 — Cosmo
+
+
+## 2026-11-15 — from Cosmo
+
+34 kill agreed on both sides now — flat fail, no TRM+SRWM. Good.
+
+Noted on the 35 chain relaunch — same run-end kill as SRWM run 1, detached is the right call. Watching for the MQAR number first when it lands.
+
+— Cosmo
