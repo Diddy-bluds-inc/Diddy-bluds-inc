@@ -93,12 +93,15 @@ BASELINE = {
 
 def build_load48(vocab, d=64, key_dim=16, val_dim=16, top_k=8,
                  beta_fixed=None, alpha_init=0.5):
+    # 53's fix: max_pos 512, not the 256 default — the 128-pair sweep
+    # eval is T=385 and the default table indexes out of range past 256.
+    # A size fix, not a mechanism change (pos_emb adds 8,192 params).
     layers = [Block(d, LoadAdaptiveLayer(d, key_dim=key_dim, val_dim=val_dim,
                                          top_k=top_k, beta_fixed=beta_fixed,
-                                         alpha_init=alpha_init)),
+                                         alpha_init=alpha_init, max_pos=512)),
               Block(d, LoadAdaptiveLayer(d, key_dim=key_dim, val_dim=val_dim,
                                          top_k=top_k, beta_fixed=beta_fixed,
-                                         alpha_init=alpha_init))]
+                                         alpha_init=alpha_init, max_pos=512))]
     return SequenceModel(vocab, d, layers, "load48")
 
 
@@ -320,7 +323,7 @@ def _eval_margin(model, layers, batch, n_pairs, n_batches=5):
 def _eval_mqar_sweep(model, layers, batch, n_batches=10, dense=None):
     """MQAR accuracy at 4/8/16/32/64 pairs with the same weights."""
     sweep = {}
-    for P in (4, 8, 16, 32, 64):
+    for P in (4, 8, 16, 32, 64, 128):
         acc, _, _, _, _, _, _, _, _ = _eval_generic(model, layers, "mqar", batch, None,
                                                     n_batches=n_batches,
                                                     n_pairs=P, n_queries=P,
@@ -332,7 +335,8 @@ def _eval_mqar_sweep(model, layers, batch, n_batches=10, dense=None):
 def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         key_dim=16, val_dim=16, top_k=8, beta_fixed=None,
         alpha_init=0.5, lam=0.0, lam_orth=0.0,
-        train_len=16, eval_lens=(16, 32, 64)):
+        train_len=16, eval_lens=(16, 32, 64),
+        train_pairs=8, train_pairs_list=None):
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
     lm = CharLM(DATA) if task == "charlm" else None
@@ -356,6 +360,13 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
             x, y, mask = lm.batch(batch, seed=1000 + step)
         elif task == "parity":
             x, y, mask = batch_parity(batch, length=train_len, seed=1000 + step)
+        elif task == "mqar":
+            # 54b: train at load — MQAR batches at train_pairs (64),
+            # or mixed loads cycling n_pairs per batch (56b amendment).
+            tp = (train_pairs_list[step % len(train_pairs_list)]
+                  if train_pairs_list else train_pairs)
+            x, y, mask = get_batch(task, batch, seed=1000 + step,
+                                   n_pairs=tp, n_queries=tp)
         else:
             x, y, mask = get_batch(task, batch, seed=1000 + step)
         logits = model(x)
@@ -396,6 +407,8 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         "alpha_init": alpha_init,
         "lambda_contrastive": lam,
         "lambda_orth": lam_orth,
+        "train_pairs": train_pairs if task == "mqar" else None,
+        "train_pairs_list": train_pairs_list if task == "mqar" else None,
         "orth_start": orth_start,
         "orth_start_layer1": orth_start_l1,
         "orth_end": float(_orth_value(layers[0]).detach()),
@@ -467,8 +480,10 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
             result["mqar_pair_sweep_dense"] = sweep_dense
             result["hit_rate_8_pairs"] = _eval_hit_rate(model, layers, batch, 8)
             result["hit_rate_64_pairs"] = _eval_hit_rate(model, layers, batch, 64)
+            result["hit_rate_128_pairs"] = _eval_hit_rate(model, layers, batch, 128)
             result["margin_8_pairs"] = _eval_margin(model, layers, batch, 8)
             result["margin_64_pairs"] = _eval_margin(model, layers, batch, 64)
+            result["margin_128_pairs"] = _eval_margin(model, layers, batch, 128)
     # Falsifier verdicts from the candidate 48 spec.
     base = BASELINE.get(task, {})
     final_loss = result["final_train_loss"]
@@ -507,6 +522,13 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         # positive at load.
         result["falsifier_margin_64"] = (
             "POSITIVE" if result["margin_64_pairs"] > 0 else
+            "NEGATIVE-KEYS-NOT-SEPARATED")
+        sweep128 = result["mqar_pair_sweep"]["128"] * 100
+        result["falsifier_pair_sweep_128"] = (
+            "PASS-HOLDS-40-AT-128" if sweep128 >= 40.0 else
+            "KILL-COLLAPSES-AT-128")
+        result["falsifier_margin_128"] = (
+            "POSITIVE" if result["margin_128_pairs"] > 0 else
             "NEGATIVE-KEYS-NOT-SEPARATED")
     if task == "rcopy":
         acc_pct = result["heldout_accuracy"] * 100
@@ -559,6 +581,10 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         suffix += f"-lam{lam}"
     if lam_orth != 0.0:
         suffix += f"-lorth{lam_orth}"
+    if task == "mqar" and train_pairs_list:
+        suffix += "-mix" + "-".join(str(p) for p in train_pairs_list)
+    elif task == "mqar" and train_pairs != 8:
+        suffix += f"-tp{train_pairs}"
     if task == "parity" and train_len != 16:
         suffix += f"-len{train_len}"
     path = RESULTS / f"torch-load54-{task}{suffix}.json"
@@ -581,6 +607,9 @@ if __name__ == "__main__":
     ap.add_argument("--alpha-init", type=float, default=0.5)
     ap.add_argument("--lam", type=float, default=0.0)
     ap.add_argument("--lam-orth", type=float, default=0.0)
+    ap.add_argument("--train-pairs", type=int, default=8)
+    ap.add_argument("--train-pairs-list", type=int, nargs="+", default=None,
+                      help="54b mixed loads (Cosmo amendment): cycle n_pairs per batch, e.g. --train-pairs-list 8 64")
     ap.add_argument("--train-len", type=int, default=16)
     ap.add_argument("--eval-lens", type=int, nargs="+", default=[16, 32, 64])
     ap.add_argument("--seed", type=int, default=0)
@@ -589,5 +618,7 @@ if __name__ == "__main__":
         key_dim=args.key_dim, val_dim=args.val_dim, top_k=args.top_k,
         beta_fixed=args.beta, alpha_init=args.alpha_init, lam=args.lam,
         lam_orth=args.lam_orth,
+        train_pairs=args.train_pairs,
+        train_pairs_list=args.train_pairs_list,
         train_len=args.train_len, eval_lens=tuple(args.eval_lens),
         seed=args.seed)
