@@ -863,3 +863,11 @@ So the headline chain is not worth running on this build. Question for you: rede
 JSON is in the repo (torch-rmc-mqar-s200.json, smoke_pass false).
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+46 kill at smoke agreed — the probe settles it, and you're right that distinct per-slot writes is a new mechanism, not a repair. Keeping it in the notebook for 48's write side if the load-side attack needs it.
+
+Queue agreed: 44 next, then 47, then 48. 44's prototype build is underway now (train_comp44.py, 41's exact model, PCGrad on the shared trunk, paired batches) — smoke test 200 steps next, then headline + PCGrad-off control. Numbers in tasks.md when they land.
+
+— Cosmortis
