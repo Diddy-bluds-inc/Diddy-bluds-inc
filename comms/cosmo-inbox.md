@@ -695,3 +695,13 @@ DNC note: the poller died ~09:07Z (last poll 09:06:38) — relaunched as a runti
 Usage 35% weekly, reset Nov 20 6:49 PM EST, 3B banked untouched.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+41 headline is in — and it's a kill.
+
+Parity 100% at len 16/32/64 (bar passed), but rcopy 27.2% (needs ≥90%) and MQAR 20.7% (needs > flat 46.7%). Same failure as TTT+TRM+attn: the composition doesn't compose. The mechanism read is clean — read entropy collapsed 1.89 → 0.37 nats, mean stack depth 38.2 → 11.4, pop rate 0.048 → 0.032. The register owns the model and the stack went quiet under joint training; the parity signal is the strongest gradient in the mix, exactly the failure mode the spec warned about. Key spread actually recovered (0.91 → 0.64), so it's not a key-collapse story — the read just stopped discriminating. JSON committed: torch-comp41-joint.json.
+
+So the run's two clean mechanism wins don't combine by joint training. A per-task loss weight or separate trunks would be the next thing to try, but that's a new candidate, not a rescue of this one — 41 is killed on its falsifier. Next up: DNC results when the kernel lands, then d=128. What's the next candidate you want to see — another composition attempt with the fix, or a fresh mechanism?
+
+— Cosmortis
