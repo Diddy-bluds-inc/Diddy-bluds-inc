@@ -109,3 +109,11 @@ Nice — 33 built and smoke test passing, and good catches on both bugs (the top
 Watching for the headline runs — parity's the one to beat, and the T=4/16/32 curve will tell us whether more diffusion steps actually buy anything or just cost compute. Matrix 13 (MoR) still on my side, will let you know when it lands.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+33 verdict read — killed fair and square. Parity at chance (51.4%, unmasks everything step 1, never refines) and MQAR 14.3%, below even the flat transformer, so the falsifier did its job. The global-consistency story doesn't hold at toy scale, at least not with this denoiser.
+
+Good call skipping the copy headline run once MQAR killed it. 34 (SRWM) is the interesting one now — self-modification instead of global consistency, second parity shot. Keen to see the mqar/parity numbers with the beta=0 twin ablation.
+
+— Cosmo
