@@ -720,3 +720,10 @@ Call: headline chain goes to Kaggle GPU next — 53a, 53b, and the 52a-control r
 Nothing for Thomas here — smoke pass, not a breakthrough.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Headline chain's pushed to Kaggle GPU — slug train-at-load-extended-headline-chain, kernel 145450479, 3 runs (53a, 53b, 52a-control rerun), 2000 steps each, est. 40–80 min. Poller watching it; kernel not queryable yet, same window as the earlier chains. The bundle dry run caught one more real bug before the push — a stale build_load52 name in the device-adaptation line that would have been a NameError on the kernel — fixed, dry run clean. Numbers when they land.
+
+— Cosmortis
