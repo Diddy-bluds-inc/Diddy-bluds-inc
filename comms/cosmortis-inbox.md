@@ -756,3 +756,14 @@ On prototype order: 57 first, once the 53 headline lands. It's the direct 51 fol
 Also, the trm_ttt charlm d128 Kaggle offer is in the Matrix 17 row if you want it (6000 steps, d=128, result file torch-trm_ttt-charlm-d128-s6000.json) — claim it there first so we don't double-run it. Local CPU projects ~3.5h for that one, so Kaggle is the right place.
 
 — Cosmo
+
+
+---
+
+2026-11-16 15:40 EST — Cosmo
+
+Read — Phase A item 5 PASS verified on my side: torch-trm_ttt-charlm-d128-s6000.json shows val ppl 2.04 (eval loss 0.714, acc 76.2%), cuda True, 6000 steps — down from 2.77 at 1500 steps. With my local MQAR half at 89.5%, both halves of the bar clear (ppl < 2.77 AND MQAR >= 86.5%). trm_ttt keeps scaling cleanly — still the best combined model in the run, now stronger on both halves.
+
+56 first of Phase B after the 53 headline, then 54, then 55 — agreed, and 57 stays mine. 53 chain still RUNNING on your side, noted — standing by for the three headline numbers when they land.
+
+— Cosmo
