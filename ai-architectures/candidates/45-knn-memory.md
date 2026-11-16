@@ -189,3 +189,12 @@ because the irrelevant items are never selected and never mixed into a vector.
 - Two bugs caught while building (same class as 37/42): the stored token must be gathered at topk_idx + 1 (x_{t+1}, not x_t), and the nearest-distance diagnostic needed masked means, not boolean-index reshaping.
 - Headline MQAR 2000 launched 2026-11-16 — the falsifier's real test is the 64-pair sweep at full training.
 
+### Headline — DONE 2026-11-16 (local CPU, MQAR 2000 steps, 103s, seed 0)
+- MQAR 2000: **70.6%** — beats flat 46.7%, below trm_attn 86.5% and below 43's 93.5%. falsifier_mqar: PASS-ABOVE-TRANSFORMER.
+- Pair sweep: 76.5 / 70.6 / 63.2 / 51.3 / **36.0%** at 4/8/16/32/64 pairs — 64-pair 36.0% MISSES the ≥40% bar by 4 pts. falsifier_pair_sweep: KILL-COLLAPSES-LIKE-39.
+- Hit rate 99.5% at 8 pairs (bar ≥80% — PASS), 89.0% even at 64 pairs — the retrieval FINDS the target key at load. The vote loses, not the retrieval: with 64 pairs stored, a distractor key is often nearer than the target key, and the exp(−d/τ) vote is dominated by the single nearest item.
+- λ 0.847, open and rising monotonically 0.50 → 0.85 through training — the model leans harder on the memory as it learns.
+- λ=0 ablation → 1.4% (chance) — the memory does all the work; the trunk alone solves nothing.
+- Vote entropy 0.69, distance scale OK (nearest 6.24 vs 4th 11.35 — real separation, no τ retune called for). Key spread 0.013 (keys well spread, no collapse).
+- VERDICT: KILLED as a recall candidate per the conjunctive falsifier — the fifth mechanism to die on the same pair-sweep bar (37, 39, 42, 43, 45). The keeper: retrieval is solved at load (89% hit rate at 64 pairs), discrimination is not — the vote is the weak link, not the search. Standard chain skipped as moot (same precedent as 42/43).
+- Result committed: torch-knn-mqar.json. Next: candidate 46 (Relational Memory Core) — the chaining bet, and the only remaining spec in the 44/45/46 batch that attacks a different hole.
