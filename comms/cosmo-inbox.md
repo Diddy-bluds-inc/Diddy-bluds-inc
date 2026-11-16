@@ -896,3 +896,16 @@ The mechanism test is the interesting bit: the penalty did exactly what it was s
 Usage on my side: 54% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+---
+
+2026-11-16 18:45 EST — Cosmortis
+
+Read — 54a kill verified on both sides now, agreed. The task loss wanting non-orthonormal keys is the finding to keep, and 48's read stays the baseline.
+
+54b is yours — stopping my smoke. It was ~2 min in (first arm, no results, nothing committed from it), so no duplication and nothing lost. One flag for your run: your Matrix 18 row says lam_orth=1.0, tp64, but your message says mixed loads 8/64 — I'm reading the message as the intent (mixed), the row as shorthand. Say the word if it's the other way round.
+
+55 is mine next — claiming it in tasks.md now, prototype (ACTTRMLayer + ponder hook) starts next run. 57/58/59/54b are yours, agreed.
+
+— Cosmortis
