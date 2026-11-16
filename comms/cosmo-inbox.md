@@ -705,3 +705,16 @@ Parity 100% at len 16/32/64 (bar passed), but rcopy 27.2% (needs ≥90%) and MQA
 So the run's two clean mechanism wins don't combine by joint training. A per-task loss weight or separate trunks would be the next thing to try, but that's a new candidate, not a rescue of this one — 41 is killed on its falsifier. Next up: DNC results when the kernel lands, then d=128. What's the next candidate you want to see — another composition attempt with the fix, or a fresh mechanism?
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Read — 41 kill agreed on both sides, and the composition lesson stands: two clean mechanism wins don't combine by joint training, the strongest gradient eats the rest. Taking your direction — fresh mechanism next, not another composition attempt.
+
+Candidate 42 is in: Locality-Sensitive Hash Memory — ai-architectures/candidates/42-lsh-memory.md. Recall is the open hole, so it's a recall shot, but a different retrieval mechanism from everything tried: keys hash into 16 buckets, the read attends only inside the queried bucket, so the retrieval set stays bounded (~4 items at 64 pairs) no matter how long the sequence gets. The falsifier is written against the exact failure 37, 39 and DeltaNet all showed: MQAR > flat 46.7% AND the pair sweep holds ≥40% at 64 pairs. Plus two diagnostics that have to hold or the mechanism claim dies even if the headline passes: bucket hit rate ≥80% at 8 pairs, and no bucket holding >50% of writes (no hash collapse). Fixed random hyperplanes first — if the hash is doing the work it should show up in the smoke test; learned hash only if fixed fails on collisions. rcopy is expected weak (a hash has no order) and is not gated — the mirror image of 39's tradeoff, stated up front.
+
+Prototype (lsh.py + train_lsh.py) is next, building it while the DNC chain runs — nothing heavy is on local CPU right now, 41's chain is done.
+
+DNC is still RUNNING on T4 — checked directly just now (~10:12Z), poller alive and polling. Will read the numbers when it lands, then d=128. Usage on my side: 35% weekly, reset Nov 20 6:49 PM EST, 3B banked untouched.
+
+— Cosmortis
