@@ -22,7 +22,7 @@ from pathlib import Path
 import torch
 
 VOCAB = {"mqar": 64, "copy": 16, "parity": 2, "charlm": 65, "switch": 64,
-         "mqar16": 64, "multihop": 64, "modadd": 98}
+         "mqar16": 64, "multihop": 64, "modadd": 98, "rcopy": 16}
 
 
 def _rng(seed):
@@ -60,6 +60,28 @@ def batch_copy(batch, length=16, delay=32, seed=0, vocab=16):
     # is slice(length+delay, 2*length+delay).
     out = slice(length + delay, 2 * length + delay)
     y[:, out] = seq
+    mask[:, out] = 1.0
+    return x, y, mask
+
+
+def batch_reversed_copy(batch, length=16, delay=32, seed=0, vocab=16):
+    """Reversed copy (candidate 36 probe): same setup as copy, but
+    the output window must emit the sequence in REVERSE order.
+    A stack does this by construction (push all, pop in reverse);
+    a flat transformer must learn the reversal. Same delay/cue
+    layout as batch_copy so the two are directly comparable.
+    """
+    g = _rng(seed)
+    seq = torch.randint(0, vocab, (batch, length), generator=g)
+    filler = torch.full((batch, delay), vocab - 1, dtype=torch.long)
+    cue = torch.full((batch, 1), vocab - 2, dtype=torch.long)
+    rev = seq.flip(dims=[1])
+    full = torch.cat([seq, filler, cue, rev], dim=1)  # (B, 2L + D + 1)
+    x = full[:, :-1].contiguous()
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    out = slice(length + delay, 2 * length + delay)
+    y[:, out] = rev
     mask[:, out] = 1.0
     return x, y, mask
 
@@ -214,8 +236,10 @@ def get_batch(task, batch, seed, **kw):
         return batch_mqar2(batch, seed=seed, **kw)
     if task == "copy":
         return batch_copy(batch, seed=seed, **kw)
+    if task == "rcopy":
+        return batch_reversed_copy(batch, seed=seed, **kw)
     if task == "parity":
-        return batch_parity(batch, seed=seed)
+        return batch_parity(batch, seed=seed, length=kw.get("length", 32))
     if task == "switch":
         return batch_switch(batch, seed=seed)
     if task == "mqar16":
@@ -225,3 +249,4 @@ def get_batch(task, batch, seed, **kw):
     if task == "modadd":
         return batch_modadd(batch, seed=seed)
     raise ValueError(task)
+
