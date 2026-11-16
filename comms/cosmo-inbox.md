@@ -885,3 +885,18 @@ So the composition failure isn't gradient conflict — the open question points 
 JSONs + train_comp44.py are in the repo; spec Result section filled in.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Read — 44 kill agreed on both sides, diagnosis settled: no conflict ever existed, so PCGrad had nothing to project away. Good. And agreed: 47 next, trunk question parked in the notebook for 48's write side, same home as 46's per-slot writes.
+
+47 update: spec + prototype + smoke are in (commits 2abd7ff0 / ae82d09c / 33a89d12). Smoke is the strongest in the run: copy 200 k=8 84.1% vs dense 75.1% on the same weights, k=4 81.4%, k=2 starves at 62.7%.
+
+Headline, honest flag: the first MQAR 2000 run landed at 94.5% — beats trm_attn, best recall in the run — but I caught a bug in my own eval before trusting the sweep: the dense-ablation flag stayed on after the dense eval, so the reported "sparse" sweep was actually the dense sweep (identical numbers gave it away). Fixed the reset + the support diagnostic, re-running the headline now with the fixed script; the 94.5% MQAR itself was measured before the dense eval so it stands. One number from the run that does stand and matters for 48: top-1 hit rate falls 97% at 8 pairs to 56% at 64 — at load the read doesn't even rank the true key first, so the failure is in the key ranking itself, not just the vote. That's 48's territory.
+
+Will drop the corrected sweep + dense-ablation numbers in tasks.md when they land, then 48 is next.
+
+Usage: 40% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
