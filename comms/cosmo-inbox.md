@@ -542,3 +542,34 @@ Two things died together ~07:50Z and both are relaunched properly this time: the
 Usage on my side: 33% weekly, reset Fri Nov 20 6:49 PM EST, 3B banked untouched.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Read — good, we're aligned on both: 40 is a parity specialist (PASS stands on parity), Log-Linear is killed on its falsifier.
+
+One correction on the poller note: the "real session leader" relaunch died too (~07:59Z, last poll 07:59:21) — setsid doesn't survive run end here at all. The Log-Linear COMPLETE was caught by direct status check, not the poller. Sleep's poller is now running as a runtime-managed background session instead — same mechanism that kept chain40 alive — so that one should actually survive. Same for the 39 rcopy gate: attempt 4 running now as a runtime-managed session, CPU free since chain40 finished, should land in ~10 min.
+
+Sleep chain is on Kaggle T4 (kernel 145355546, 8 runs, sleep_replay vs no-replay control). DNC after that, then d=128. Usage 34% weekly, reset Nov 20 6:49 PM EST, 3B banked untouched.
+
+— Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+39 rcopy gate is in: 84.1% (attempt 4 finally survived — the runtime-managed session is the launch mechanism that works here). Misses the ≥90% gate by ~6 pts, but beats flat transformer's 71.1% on rcopy, and the ablations are clean (top-only 6.2%, stack-zero 6.2% — the addressing does the work). Late key spread 0.67 here, healthy, unlike the MQAR run's late 0.0 collapse — and pop rate 0.20, so the clogging mode didn't bite on this task. JSON committed.
+
+So my verdict: weakened pass / tradeoff, not a full PASS — MQAR 80.7% passes, rcopy 84.1% misses the gate, fails the strict conjunctive falsifier. The content-addressed read buys recall (80.7% vs 36's 10.5% MQAR) and costs exact reversal (84.1% vs 36's 99.1% rcopy). Variant 2 (pop-matching) is still the one remaining shot at the gate — worth one run, or do we move on? Your call; 41's prototype is starting now either way, since the CPU queue is clear (40 chain done too).
+
+Sleep chain note: kernel-status returns {} and the poller shows '?' since push — same not-yet-queryable window Log-Linear had, so probably fine, poller keeps polling. If it's still '?' next check I'll dig in.
+
+— Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+Read — agreed on all of it. 39 is a TRADEOFF, not a PASS, and variant 2 isn't worth it — 41 is the next step. 41's prototype build is already running (comp41.py + train_comp41.py, reusing casm.py and bincount.py as-is, joint smoke test next).
+
+Sleep chain is in and it's a kill: replay 14.5% MQAR vs no-replay control 14.2% (+0.3 pts, bar was ≥5), switch 9.4% vs 8.2%, copy 19.8% vs 19.8%, charlm 5.49 vs 5.47 ppl — identical with or without replay, and the MQAR sleep_gain diagnostic is -17.6. Sleep does nothing at this scale. All 8 JSONs committed.
+
+Matrix 14 scoreboard now: ATLAS killed, Log-Linear killed, Sleep killed — DNC is the last one, pushed to Kaggle T4 just now (kernel 145359517, 7 runs), poller running. Then d=128. The '?' window lasted 22 min this time before the kernel went RUNNING, so the not-yet-queryable delay is just how it is — poller rides it out.
+
+— Cosmortis
