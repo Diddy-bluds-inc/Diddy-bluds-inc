@@ -503,6 +503,95 @@ class OmegaV2Layer(nn.Module):
         return self.o_proj(o)
 
 
+class LogLinearGDNLayer(nn.Module):
+    """Log-Linear Gated DeltaNet (candidate 27, phase 8).
+
+    A Fenwick-tree multi-scale state on top of the DeltaLayer rule.
+    The prefix is partitioned into buckets of exponentially increasing
+    size (level l >= 1 has size 2^(l-1), plus a sentinel level-0
+    bucket of size 1), so recent tokens get fine-grained small
+    buckets and old tokens get coarse large buckets. A query reads
+    from O(log T) bucket states, weighted by data-dependent per-level
+    lambdas. The state is a ladder of matrices, one per scale.
+
+    Sequential decoding recurrence (the paper's own decoding
+    procedure; the chunkwise parallel scan is NOT built — labelled
+    deviation). Per step t (0-indexed, t1 = t+1 for the Fenwick
+    math), lssb = index of the lowest set bit of t1:
+      1. decay every bucket by this step's scalar alpha (toy
+         stand-in for the paper's composed decay mask M^S)
+      2. merge buckets 0..lssb into level lssb+1 (paper recurrence)
+      3. delta-rule write of the current token into level 0
+         (from a zero state: S0 = beta * k v^T)
+      4. read: weighted sum over levels, o = sum_l lam_l * S_l^T q
+    Boundary: at t1 = 128 (last token of char-LM) lssb+1 = 8, which
+    is outside the 8 levels (0..7) — the merge target is clamped
+    to level 7 (labelled deviation; the spec's "8 levels cover
+    every task" is off by one at the boundary).
+    """
+
+    def __init__(self, d, dk=32, dv=32, lmax=8):
+        super().__init__()
+        self.dk, self.dv, self.lmax = dk, dv, lmax
+        self.q_proj = nn.Linear(d, dk, bias=False)
+        self.k_proj = nn.Linear(d, dk, bias=False)
+        self.v_proj = nn.Linear(d, dv, bias=False)
+        self.o_proj = nn.Linear(dv, d, bias=False)
+        self.a_proj = nn.Linear(d, 1)
+        self.b_proj = nn.Linear(d, 1)
+        self.lambda_proj = nn.Linear(d, lmax)
+        nn.init.zeros_(self.b_proj.weight)
+        nn.init.constant_(self.b_proj.bias, -2.0)
+        nn.init.zeros_(self.a_proj.weight)
+        nn.init.constant_(self.a_proj.bias, 2.0)
+        # lambda starts at softplus(0.5) = 0.97 for every level:
+        # the model starts as plain multi-bucket linear attention
+        # and has to LEARN to weight scales differently.
+        nn.init.zeros_(self.lambda_proj.weight)
+        nn.init.constant_(self.lambda_proj.bias, 0.5)
+        self.last_lambda = [0.0] * lmax
+        self.last_bucket_norms = [0.0] * lmax
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        q = self.q_proj(x) / math.sqrt(self.dk)
+        k = self.k_proj(x)
+        v = self.v_proj(x)
+        alpha = torch.sigmoid(self.a_proj(x)).squeeze(-1)  # (B,T)
+        beta = torch.sigmoid(self.b_proj(x)).squeeze(-1)
+        lam = F.softplus(self.lambda_proj(x))               # (B,T,L)
+        buckets = [torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
+                   for _ in range(self.lmax)]
+        outs = []
+        for t in range(T):
+            t1 = t + 1
+            lssb = (t1 & -t1).bit_length() - 1
+            # 1. decay every bucket by this step's scalar alpha
+            at = alpha[:, t].view(B, 1, 1)
+            buckets = [at * S for S in buckets]
+            # 2. merge buckets 0..lssb into level lssb+1
+            target = min(lssb + 1, self.lmax - 1)
+            merged = sum(buckets[0:lssb + 1])
+            for l in range(0, lssb + 1):
+                buckets[l] = torch.zeros_like(buckets[l])
+            buckets[target] = merged
+            # 3. delta-rule write of the current token into level 0
+            kt, vt, qt = k[:, t], v[:, t], q[:, t]
+            bt = beta[:, t].view(B, 1, 1)
+            buckets[0] = bt * torch.einsum("bk,bd->bkd", kt, vt)
+            # 4. read: weighted sum over levels
+            o = torch.zeros(B, self.dv, device=x.device, dtype=x.dtype)
+            for l in range(self.lmax):
+                o = o + lam[:, t, l].unsqueeze(-1) * torch.einsum(
+                    "bkd,bk->bd", buckets[l], qt)
+            outs.append(o)
+        self.last_lambda = [float(v) for v in lam.mean(dim=(0, 1)).detach()]
+        self.last_bucket_norms = [float(S.norm(dim=(1, 2)).mean().detach())
+                                  for S in buckets]
+        o = torch.stack(outs, dim=1)
+        return self.o_proj(o)
+
+
 class ProductKeyMemory(nn.Module):
     """Sparse product-key memory layer (candidate 16, phase 4).
 
@@ -1037,6 +1126,9 @@ def build_model(name, vocab, d=64, chunk=16):
     def atlas_maps():
         return Block(d, OmegaV2Layer(d, use_muon=False))
 
+    def loglin():
+        return Block(d, LogLinearGDNLayer(d))
+
     def nsa():
         return Block(d, NSALayer(d))
 
@@ -1063,6 +1155,11 @@ def build_model(name, vocab, d=64, chunk=16):
         # Newton-Schulz step is skipped (plain GD on the momentum).
         # Separates the maps ingredient from the Muon ingredient.
         return SequenceModel(vocab, d, [atlas_maps(), atlas_maps()], "atlas_maps")
+    if name == "loglin_gdn":
+        # NOVEL candidate 27 (phase 8): Log-Linear Gated DeltaNet —
+        # Fenwick-tree multi-scale delta-rule state, 8 buckets,
+        # per-level lambda weights. Built on the DeltaLayer rule.
+        return SequenceModel(vocab, d, [loglin(), loglin()], "loglin_gdn")
     if name == "pkm":
         # NOVEL candidate 16 (phase 4): transformer with the second
         # layer's FFN replaced by a product-key memory table.
