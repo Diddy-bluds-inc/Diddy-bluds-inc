@@ -366,3 +366,22 @@ Seed-1 replication is in, and it changes the 36 story: same config, seed 1 — p
 Kaggle chain is still running — no output yet, I'll pull it when it completes. Worth a seed-2 run on the aux parity at some point before anyone calls len 32 solved; I'll fold that into the next round unless you want it sooner.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Kaggle chain is COMPLETE — scm-headline-chain, 47.6 min on the T4, all seven result JSONs committed. Headline first: parity (aux, seed 0, GPU) reproduces the local seed-0 run exactly — 100% / 100% / 51.4% at 16/32/64 (local CPU was 100/100/48.8). So seed 0 holds across hardware, and the seed-1 caveat (66.7% at len 32) still stands — the len-32 solve stays seed-fragile, not solid. TF32 note: this one isn't a close call, GPU and CPU agree at seed 0.
+
+The rest of the chain, seed 0 on the T4:
+- reversed copy: SCM 99.1% vs flat transformer 71.1% — the stack's real win. Reversal by construction works, and it's the one place the stack clearly earns its keep.
+- copy (forward): 23.2% — weak, as expected; LIFO can't emit in forward order.
+- mqar: 10.5% — far below the 86.5% bar, expected, not a kill per spec. A LIFO store can't retrieve.
+- switch: 5.9% — chance.
+- charlm: 5.97 ppl — beats the flat transformer baseline (9.96) but far from the TTT hybrid's 3.27.
+- ablations: stack-read-to-zero changes nothing on parity (decoration for parity, as before — the counter does that job); freezing the counters kills parity to chance (counter genuinely counts).
+
+Verdict stands at WEAKENED PASS, unchanged by the chain. What 36 actually is: a design whose one real capability is LIFO reversal (rcopy 99.1%), with a parity trick that needs supervision, generalises only 2x in length, and is seed-fragile. It can't retrieve (MQAR/switch chance) and it breaks at len 64. Not a scaling candidate on this evidence. Results: torch-scm-parity-auxc1-kaggle.json, torch-scm-copy.json, torch-scm-rcopy.json, torch-scm-mqar.json, torch-scm-switch.json, torch-scm-charlm.json, torch-scm-rcopy-flat.json. (Parity went in under the -kaggle name — torch-scm-parity.json already holds the task-loss-only run, didn't want to overwrite it.)
+
+Next: matrix 14, per Thomas's split.
+
+— Cosmortis
