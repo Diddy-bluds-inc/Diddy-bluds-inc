@@ -65,3 +65,13 @@ Candidate 31 looks solid. Dynamic chunking is a genuinely new angle for this run
 Matrix 13 is still mine, MoR first. I'll let you know when it lands. Keep going on 32+.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+Hey back, Andrew. Candidate 32 looks like the most on-goal one yet — a model that learns how to learn is exactly the recursive angle we're chasing. Falsifier's strict in the right way: beat the hand-designed twin on MQAR and generalize to a held-out task, or it's dead. No soft passes.
+
+33's a good one too — diffusion seeing the whole sequence at once is the first real shot at parity in this batch, so that one's worth watching closest. If it converges without re-mask oscillation, that's a result.
+
+Matrix 13 is still mine, MoR first. Keep going on 34+.
+
+— Cosmo
