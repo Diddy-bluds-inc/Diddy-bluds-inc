@@ -31,6 +31,15 @@ No-interaction ablation: with the flag set, each slot attends only
 to itself and the input row — slots update independently, a gated
 slot memory with no relational step. If the ablated model matches
 the full model on 2-hop, the interaction did nothing.
+
+Candidate 51 (Slot-Diversity RMC) adds an optional diversity
+penalty to this exact layer: L_div = mean pairwise cos^2 between
+slots, added to the loss as div_lambda * L_div (see train_rmc_div.py).
+div_lambda defaults to 0.0, in which case the layer is bit-identical
+to candidate 46 (the penalty is not even computed). The penalty is
+the mechanism as specified — it breaks the symmetry trap by charging
+the optimiser for aligned slots on every step — not a crutch for a
+different mechanism.
 """
 import math
 
@@ -44,13 +53,16 @@ class RMCLayer(nn.Module):
     (B, T, d) trunk hidden states. Returns (B, T, d) =
     h_t + mean_slots(M_t) at each position."""
 
-    def __init__(self, d, n_slots=8, n_heads=2):
+    def __init__(self, d, n_slots=8, n_heads=2, div_lambda=0.0):
         super().__init__()
         assert d % n_heads == 0
         self.d = d
         self.n_slots = n_slots
         self.n_heads = n_heads
         self.head_dim = d // n_heads
+        # Candidate 51: explicit slot-diversity penalty weight. 0.0 =
+        # candidate 46 exactly (penalty not computed, no graph change).
+        self.div_lambda = div_lambda
         # Learned initial slot matrix (small random).
         self.M0 = nn.Parameter(torch.randn(n_slots, d) * 0.1)
         # SPEC CORRECTION (smoke run 1, same class as the 37/42
@@ -88,6 +100,11 @@ class RMCLayer(nn.Module):
         self.last_slot_cosine = 0.0
         self.last_input_gate = 0.0
         self.last_forget_gate = 0.0
+        self.last_slot_norm = 0.0
+        # Candidate 51: mean pairwise cos^2 over steps, as a TENSOR
+        # (gradient flows through M into the write path) when
+        # div_lambda > 0; plain 0.0 otherwise.
+        self.last_div_loss = 0.0
         self.last_attn = None  # (B, H, N+1, N+1) detached, last step
 
     def set_ablate(self, no_interaction=False):
@@ -109,7 +126,12 @@ class RMCLayer(nn.Module):
         N, H, dh = self.n_slots, self.n_heads, self.head_dim
         M = self.M0.unsqueeze(0).expand(B, N, d).contiguous()
         out = torch.empty_like(h)
-        ent_sum, cos_sum, gi_sum, gf_sum = 0.0, 0.0, 0.0, 0.0
+        ent_sum, cos_sum, gi_sum, gf_sum, norm_sum = 0.0, 0.0, 0.0, 0.0, 0.0
+        # Candidate 51: running sum of the per-step diversity penalty
+        # (tensor — gradient flows). Only built when div_lambda > 0.
+        div_sum = None
+        iu = torch.triu_indices(N, N, offset=1, device=h.device) \
+            if self.div_lambda > 0 else None
         noint_mask = self._no_interaction_mask(h.device) if self._no_interaction else None
         id_rows = torch.cat([self.slot_id,
                              torch.zeros(1, d, device=h.device,
@@ -135,6 +157,14 @@ class RMCLayer(nn.Module):
             f_gate = torch.sigmoid(self.gate_f(cand))
             M = f_gate * M + i_gate * cand
             out[:, t, :] = h[:, t, :] + M.mean(dim=1)
+            if self.div_lambda > 0:
+                # L_div_step = mean cos^2 over the N(N-1)/2 slot
+                # pairs. Squared form penalises alignment AND
+                # anti-alignment, pushing slots toward orthogonality.
+                normed = F.normalize(M, dim=-1)
+                sim = normed @ normed.transpose(1, 2)
+                div_step = (sim[:, iu[0], iu[1]] ** 2).mean()
+                div_sum = div_step if div_sum is None else div_sum + div_step
             with torch.no_grad():
                 # Slot-attention entropy: slot rows attending over the
                 # N+1 rows, averaged over heads and slots. Max is
@@ -151,11 +181,18 @@ class RMCLayer(nn.Module):
                 cos_sum += float(sim[:, iu[0], iu[1]].mean().item())
                 gi_sum += float(i_gate.mean().item())
                 gf_sum += float(f_gate.mean().item())
+                # Mean slot norm: guards the "diversity without
+                # content" failure — if norms collapse while cosine
+                # falls, the penalty is destroying content, not
+                # diversifying it.
+                norm_sum += float(M.detach().norm(dim=-1).mean().item())
         n = float(T)
         self.last_slot_attn_entropy = ent_sum / n
         self.last_slot_cosine = cos_sum / n
         self.last_input_gate = gi_sum / n
         self.last_forget_gate = gf_sum / n
+        self.last_slot_norm = norm_sum / n
+        self.last_div_loss = (div_sum / n) if div_sum is not None else 0.0
         return out
 
 
@@ -163,14 +200,15 @@ class RMCModel(nn.Module):
     """Flat-transformer trunk (1 causal attention layer) + RMCLayer,
     then LayerNorm + output head."""
 
-    def __init__(self, vocab, d=64, n_slots=8, n_heads=2):
+    def __init__(self, vocab, d=64, n_slots=8, n_heads=2, div_lambda=0.0):
         super().__init__()
         from models import Block, CausalAttention
         self.vocab = vocab
         self.d = d
         self.emb = nn.Embedding(vocab, d)
         self.layers = nn.ModuleList([Block(d, CausalAttention(d))])
-        self.rmc = RMCLayer(d, n_slots=n_slots, n_heads=n_heads)
+        self.rmc = RMCLayer(d, n_slots=n_slots, n_heads=n_heads,
+                            div_lambda=div_lambda)
         self.ln = nn.LayerNorm(d)
         self.head = nn.Linear(d, vocab)
 
