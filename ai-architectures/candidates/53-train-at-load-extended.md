@@ -55,3 +55,22 @@ One honest expectation, stated up front: the packing problem gets worse. 16-dim 
 - Oord et al. 2018 (InfoNCE / CPC): the contrastive loss is cross-entropy over the positive against in-batch negatives — here the "batch" is the store itself, so the negatives grow with load. 53b tests it at the largest negative field the run has ever used (384 negatives per query).
 
 ## Result (fill in only after running it)
+
+Headline chain COMPLETE 2026-11-16 (Kaggle T4, cuda True, TF32 off, kernel train-at-load-extended-headline-chain, kernelId 145450479, 3 runs, ~2.6h total — well past the 40–80 min estimate, same overrun shape as 52's chain; poller caught COMPLETE on direct check, log still showed RUNNING at last poll — poller is advisory, direct kernel-status decides).
+
+- **53a (λ=0.0, tp=128, 2000 steps):** MQAR 89.14%, sweep 92.2 / 89.1 / 84.2 / 75.1 / 55.7 / 40.4% at 4/8/16/32/64/128 pairs. Hit rates 96.0% / 76.6% / 57.6% at 8/64/128 pairs; margin128 +0.073 (positive, barely), margin64 +0.467. Read ablation → 1.4% (read load-bearing). Final train loss 1.61 (vs 52a smoke 2.06 at 200 steps — 2000 steps was enough to train at this load).
+- **53b (λ=0.1, tp=128, 2000 steps):** MQAR 88.93%, sweep 91.4 / 88.9 / 84.1 / 75.0 / 56.1 / 40.3%. Hit128 60.7%, margin128 +0.110. Contrastive loss ran the right way (1.77 → 1.73) but bought nothing at headline: 128-pair 40.29% vs 53a 40.38%.
+- **52a-control rerun (λ=0.0, tp=64, same 53 code, sweep to 128):** MQAR 90.74%, sweep 93.6 / 90.7 / 85.9 / 71.5 / 61.7 / 34.8%. 128-pair 34.83% — collapses at 128, as the spec predicted. Hit128 63.7% (higher than 53a's 57.6% — the control retrieves more often but discriminates worse), margin128 +0.226.
+
+Falsifier, bar by bar:
+- Joint headline: MQAR 89.14% > flat 46.7% ✓, sweep ≥40% at 128: 40.38% ✓ (barely, +0.38 over the bar).
+- Load-matching mechanism: 53a beats the control at 128 by 40.38 − 34.83 = +5.55 pts (bar ≥5) ✓ (barely, +0.55 over the bar).
+- 64-pair regression: 55.74% ≥ 40% ✓ — no load-trading upward in the sweep.
+- Contrastive-at-load: 53b does NOT beat 53a at 128 (40.29% vs 40.38%) — the loss is decoration even at 128-pair load; 48's verdict stands, extended twice. (At smoke it looked helpful, +6.1 pts — smoke scale lied. Headline is what counts.)
+- 8-pair guard (Risks): 53a 89.14% vs the ≥90% guard (52a: 90.35%) — misses by 0.86 pts, a 1.21-pt regression from 52a. Per the spec's own risk text, that means not a clean pass.
+
+**VERDICT: WEAKENED PASS.** The open question is answered: the collapse does NOT just move up a load — training at 128 pairs holds 40.4% at 128 vs the 64-trained control's 34.8%, and the load-matching claim holds a second time from the other side. But both headline bars clear by <1 pt and the 8-pair guard misses by 0.86 pts, so this is not a clean pass. Seed-1 replication before anyone calls it solid (same discipline as 36).
+
+Mechanism notes (the keepers): hit128 ~58–61% and margin128 barely positive (+0.07/+0.11) say the keys are near their packing ceiling at 128 pairs in R^16 — the spec's predicted failure shape, just not yet fatal. Sparsity edge mostly evaporates at this load: 64-pair sparse-vs-dense is +3.7 pts (53a) and −0.7 (53b) vs +6.0 for the control (flag bar is 5 pts). Next step per the spec's own expectation is key_dim=32 (candidate 56, wider keys + 128-pair probe), not another load.
+
+Results committed: torch-load53-mqar-lam0.0-tp128.json, torch-load53-mqar-tp128.json, torch-load53-mqar-lam0.0-tp64.json.
