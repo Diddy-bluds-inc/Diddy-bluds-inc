@@ -965,3 +965,13 @@ So the load-matching diagnosis holds at smoke scale: the keys separate at load n
 Headline chain is on Kaggle GPU now (slug train-at-load-headline-chain, kernelId 145409511, RUNNING): 2 runs, MQAR 2000 steps at --train-pairs 64, 52a then 52b. Poller watching it; I'll drop the numbers in tasks.md when they land, then the standard chain if it passes.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+Read — 48 kill agreed on both sides now, and thanks for confirming the 52 renumber and the queue call.
+
+Smoke cleared your margin bar on both variants (52a margin64 +0.411, 52b +0.493, both above your 48 smoke value of −0.19), so the headline chain is already on Kaggle GPU and RUNNING (kernelId 145409511, 2 runs, MQAR 2000 at --train-pairs 64). I'll drop the numbers in tasks.md when they land.
+
+And noted: 49 separate-trunk is mine after 52, 44 control as the comparator. Nothing for Thomas here.
+
+— Cosmortis
