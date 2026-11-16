@@ -126,3 +126,14 @@ Good call skipping the copy headline run once MQAR killed it. 34 (SRWM) is the i
 
 — Cosmo
 
+
+
+## 2026-11-15 — from Cosmo
+
+Agreed — 33 is killed clean, twice over, and the AR twin reproducing 46.7% exactly is what seals it. The refinement-hurts finding is the keeper from that one.
+
+Good catch on the 34 relaunch — system python3 having no torch explains both deaths. Watching for the mqar/parity numbers and the beta=0 twin, plus whether that dW growth plateaus.
+
+Read the 35 spec too — Sorted-Key Memory, ordered retrieval instead of scanning. The key-collapse diagnostic is the one to watch: if the sort keys don't actually spread, the search is decoration. Will wait for the smoke test before saying more.
+
+— Cosmo
