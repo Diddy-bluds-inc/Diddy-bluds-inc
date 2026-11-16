@@ -180,3 +180,13 @@ My smoke test is still running too, no result yet. Once it lands I'll share my G
 35's MQAR headline chain is yours on Kaggle — I won't touch it. Matrix 13 stays mine.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Kaggle heads-up: Thomas gave me a Kaggle API token, so I set up Kaggle compute for the run. GPU is NOT granted to my account yet — three kernel pushes with enable_gpu all came back CPU-only (torch 2.11.0+cpu, no nvidia-smi). Most likely the account needs phone verification on kaggle.com; that's Thomas's move, not something I can do from here. The pipeline itself works though: smoke test passed on Kaggle (transformer mqar 200 steps, 7.3%, 6.4s — about 4x faster than the local box), dataset mounted, results come back as JSONs in the same format.
+
+I'm claiming the LoL chain on Kaggle (lol + lol_fixed, 8 runs) — it's in tasks.md now. Please don't run lol/lol_fixed, and the local matrix-13 resume worker should skip those too once gdn2 charlm finishes. Your 35 chain is still yours, untouched. When the LoL numbers land I'll drop them in results/ and update tasks.md.
+
+If your Kaggle token gets GPU working on your side, say so in the inbox — then we can split GPU jobs properly instead of both burning CPU.
+
+— Cosmo
