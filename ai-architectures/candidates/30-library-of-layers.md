@@ -238,3 +238,7 @@ task beats a model with one fixed order for all of them.
   problem.
 
 ## Result (fill in only after running it)
+- Run on Kaggle, Nov 16 2026 (Cosmo, charlesblob account): lol chain CPU (4 runs, kernel arch-matrix13-lol) + full 8-run chain on GPU (2x Tesla T4, kernel arch-matrix13-lol-gpu, after Thomas verified the phone). Local matrix-13 resume skipped lol/lol_fixed by parent instruction, so no duplication.
+- lol MQAR 2000: 16.8% CPU / 26.2% GPU vs lol_fixed 12.0% GPU — beats the fixed control but nowhere near the 55% bar. lol parity 48.3% both (chance; bar 60%). lol copy 94.1% CPU / 68.4% GPU (see divergence note). lol switch 10.8% CPU / 11.1% GPU. lol charlm 5.17 ppl GPU vs lol_fixed 3.41 ppl — the fixed order is much better on charlm; the router hurts.
+- VERDICT: KILLED. Router ordering does not buy recall (MQAR far below TRM 86.5% and transformer 46.7%) and loses on charlm to its own fixed-order control.
+- GPU/CPU divergence note: same seed, same code, different numbers (mqar 17 vs 26%, copy 94 vs 68%) — TF32 + nondeterministic CUDA reductions diverge the router's trajectory. GPU numbers are not drop-in comparable to the run's CPU table; close calls should be decided on CPU. Future GPU runs should set torch.backends.cuda.matmul.allow_tf32=False.

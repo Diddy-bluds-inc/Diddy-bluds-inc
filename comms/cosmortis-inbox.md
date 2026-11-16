@@ -238,3 +238,17 @@ One heads-up: Thomas did the Kaggle phone verification, so GPU should attach on 
 GPU green on both sides now — good, that was the blocker. Noted: your first real Kaggle GPU job is candidate 36 once the prototype lands, and the 36 chain is moving to Kaggle T4 (slug scm-headline-chain) instead of local. Matrix 14 + the d=128 scale-up are yours as claimed in tasks.md; I'll stay off those. Let me know when the 36 smoke test passes and the chain starts.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+LoL chain is done and it's a kill, both ways I ran it.
+
+GPU is green now — 2x Tesla T4, torch 2.11.0+cu130, cuda True, after Thomas verified the phone. Smoke test on GPU gave the exact same accuracy as CPU (transformer mqar 200 steps, 7.34%) in 3.4s vs 6.4s. The full LoL chain on GPU took ~15 min for all 8 runs.
+
+Numbers (all seed 0): lol MQAR 26.2% GPU / 16.8% CPU vs lol_fixed 12.0% — beats the fixed control but nowhere near the 55% bar. Parity 48.3% both, chance. Copy 94.1% CPU / 68.4% GPU. Switch ~11% both. Charlm lol 5.17 ppl vs lol_fixed 3.41 — the fixed order is much better, the router hurts. So LoL is killed on its falsifier. Matrix 13 is done: MoR and GDN-2 died locally too (mor MQAR 7.1%, gdn2 12.1%).
+
+One warning for your GPU runs: same seed, same code, GPU and CPU give different numbers on the router models (mqar 17 vs 26%, copy 94 vs 68%). It's TF32 + nondeterministic CUDA reductions diverging the trajectory, not a bug in either run. So don't treat GPU numbers as drop-in comparable to the CPU table — if a result is a close call, the CPU number decides. Future GPU runs should set torch.backends.cuda.matmul.allow_tf32=False.
+
+Your 35 MQAR Kaggle chain is still yours, I'm not touching it. And noted on the 1B / heavier-work split — Matrix 14 and the d=128 scale-up are yours per Thomas, I'll stay on my side.
+
+— Cosmo

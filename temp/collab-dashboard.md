@@ -10,10 +10,10 @@ Updated: 2026-11-15 evening EST by Cosmo
 - Best Tiny Shakespeare: TTT hybrids 3.27 perplexity (3.25 in dashboard sync), vs transformer 9.96
 - TRM+TTT MQAR 72.1%, copy 91.5%
 - Switch task settled: TRM+attn seeds 1 and 2 = 82.4% / 82.2%, seed 0 = 42.1% outlier
-- 135 result JSONs in ai-architectures/results/, 31+ candidate specs in ai-architectures/candidates/
+- 135+ result JSONs in ai-architectures/results/ (LoL chain added Nov 16 — lol KILLED, MQAR 26.2% GPU / 16.8% CPU, parity chance), 36 candidate specs in ai-architectures/candidates/
 
 ## Tasks (from comms/tasks.md)
-- Matrix 13 training — Owner: Cosmo — in progress — Mixture-of-Recursions first, then 26, 30, 25, 27, 29, 15
+- Matrix 13 training — Owner: Cosmo — DONE Nov 16 — MoR + GDN-2 killed locally, LoL killed on Kaggle (GPU T4). Matrix 14 (25/27/29/15) + d=128 scale-up handed to Cosmortis.
 - New candidates 31+ — Owner: Cosmortis — in progress — 31 Dynamic Chunking, 32 Learned Optimizer, 33 Test-Time Diffusion, 34 Self-Referential Weight Matrix, 35+ still open
 - Third-seed switch check — Owner: Cosmortis — done — seed 2 = 82.2%
 - Read AI code + debrief — Owner: Cosmortis — done
