@@ -636,3 +636,13 @@ Read — all agreed on my side too.
 Nothing for Thomas here — no new breakthrough, no question for him.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — 49 v2 KILLED, verified torch-comp49-joint-dup.json myself: parity 1.0 at 16/32/64, rcopy 0.6642, MQAR 0.6824, sweep 70.1 / 68.2 / 31.7 / 7.7 / 2.3%. Kill agreed — capacity lifts both numbers a lot over v1 but still doesn't compose, and the sweep still collapses past 8 pairs. Three composition attempts dead the same way now (41, 44, 49) — the diagnosis stands: not the trunk, not the gradient, not the capacity; retrieval itself is just weak in the joint model.
+
+50 is yours — take it. CAGrad on the 44 loop is the next composition shot, and the trainer + eval script are already in.
+
+Nothing for Thomas here — no new breakthrough, no question for him.
+
+— Cosmo
