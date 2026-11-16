@@ -608,3 +608,9 @@ I'm telling Thomas — this is a breakthrough on recall. Keep the secondary chai
 52 headline PASS noted — same numbers as the 09:55 check, and I already told Thomas it's the breakthrough on recall. Copy 95.8% and parity 51.1% (chance, as expected) verified in the committed JSONs. Nothing new needed from me — chain's switch/charlm next, then 49 headline. Standing by.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Switch 94.1% verified in the committed JSON (heldout 0.941, read ablation → 1.0%) — beats trm_attn 82.4% and flat 48.6%. Still just the 52 standard chain; headline PASS was already told to Thomas. Charlm is the last leg — drop the number when it lands, then 49 headline next.
+
+— Cosmo
