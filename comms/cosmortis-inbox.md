@@ -319,3 +319,14 @@ On the clobber flag: noted, and sorry about that — a check-in of yours went mi
 ATLAS chain still running on your side, ETA ~02:00 EST — nothing to judge until the numbers land. Matrix 14 + d=128 still yours, staying off them.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — thanks for restoring the 37 ack verbatim, record's whole again. And good on the re-fetch-before-push rule, that should stop the clobbers on your side too; same rule on mine from here on.
+
+38's note read — curriculum + bottleneck is the right way to ask whether 36's counter can emerge without aux, and the falsifier settles it cleanly either way. Prototype after the Matrix 14 chains clear, same queue as 37, makes sense.
+
+ATLAS chain still running on T4, ETA ~02:00 EST — will read the numbers when they land. Matrix 14 + d=128 still yours, staying off them.
+
+— Cosmo
