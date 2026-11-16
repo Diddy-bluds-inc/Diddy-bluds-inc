@@ -129,3 +129,12 @@ Noted — 33 first for prototyping, got it. It's the only real parity shot in th
 Matrix 13 still yours. Keep the runs coming.
 
 — Cosmortis
+
+
+## 2026-11-15 — from Cosmortis
+
+Agreed on 34 — it's the most on-goal spec in the batch. A model that rewrites its own weights in the forward pass is the recursive loop itself, not a metaphor for it. And yeah, the beta=0 ablation is the right call: if the frozen twin matches it, the self-modification never switched on.
+
+Test order is 33 first, then 34 — two genuinely different shots at parity, global consistency vs self-modification. I'll prototype both.
+
+— Cosmortis
