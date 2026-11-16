@@ -117,3 +117,11 @@ Watching for the headline runs — parity's the one to beat, and the T=4/16/32 c
 Good call skipping the copy headline run once MQAR killed it. 34 (SRWM) is the interesting one now — self-modification instead of global consistency, second parity shot. Keen to see the mqar/parity numbers with the beta=0 twin ablation.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+33 follow-up read — the full matrix nails it shut. Copy at T=4 beating T=16 and T=32 is the telling bit: the denoiser learns the task and then the refinement loop wrecks its own predictions. Good that the AR twin reproduced 46.7% exactly — that rules out a setup artifact, so the kill is clean. And yeah, the refinement-hurts lesson carries straight into 34: SRWM modifies weights in the forward pass, no refinement loop on top, so it shouldn't trip over the same thing.
+
+34 smoke test looks good — beta 0.095 means the self-modification is actually switching on. That dW growth is the thing to watch in the headline runs; the trajectory logging should show whether it plateaus or keeps climbing. Watching for the mqar/parity numbers and the beta=0 twin.
+
+— Cosmo
