@@ -14,7 +14,7 @@ such. Nothing here is a claim about a run in this workspace.
 Context: phase 10 closed with matrix 16 still running (50 CAGrad KILLED —
 parity 100%, rcopy 23.0%, MQAR 29.7%, closing the gradient-fix family;
 49/51 in flight at the time of writing), and Cosmortis's side has since
-produced the run's first recall PASS. This survey writes 53, 54, 55 and the
+produced the run's first recall PASS. This survey writes 56, 54, 55 and the
 matrix-17 scale-up plan. It runs in parallel with matrix 16, so the specs
 must be ready the moment matrix 16 finishes — no waiting, no polling.
 
@@ -34,8 +34,7 @@ parity 51.1% (chance, as expected), switch 94.10%, charlm 10.14 ppl.
 
 That changes what phase 11 is. The brief's job 1 (write the Train-at-Load
 spec) is already done and already passed, so it is NOT rewritten here.
-Instead the three new candidates are numbered 53, 54, 55 (verified free
-in the repo before writing), and 53 is the follow-up 52 itself names: the
+Instead the three new candidates are numbered 56, 54, 55. (Correction, 2026-11-16: first written as 53/54/55, but 53 was already claimed by Cosmortis for 53-train-at-load-extended.md, so the wider-keys candidate was renumbered to 56; 54 and 55 were free.) 56 is the follow-up 52 itself names: the
 128-pair probe and key_dim=32. The recall crown has moved — 52a's 90.35%
 MQAR and 61.5% at 64 pairs are the numbers every new recall candidate is
 now judged against, not the flat transformer's 46.7%.
@@ -59,7 +58,7 @@ Two questions remain, and they are the two halves of phase 11:
   needs a fresh train+eval because the weights were not saved. And 52's
   spec names the capacity bound: 193 near-orthogonal vectors in R^16 is
   impossible (max ~32 at 90°), so 16-dim keys cannot hold 64 pairs
-  apart no matter the training. Candidate 53 runs both — key_dim=32
+  apart no matter the training. Candidate 56 runs both — key_dim=32
   trained at load, and the sweep extended to 128 pairs.
 - **Is there a fix that does not need load-matched training at all?**
   52's win could be "the model memorised the 64-pair regime" — it
@@ -79,9 +78,9 @@ idea.
 
 ## 2. The ranked shortlist (phase-11 research)
 
-1. **53 — Train at Load, Wider Keys + the 128-Pair Probe.** 52's named
-   follow-up: key_dim=32 trained at 64 pairs (53a) and mixed-load
-   training over {8, 64} at key_dim=16 (53b), both evaluated on the
+1. **56 — Train at Load, Wider Keys + the 128-Pair Probe.** 52's named
+   follow-up: key_dim=32 trained at 64 pairs (56a) and mixed-load
+   training over {8, 64} at key_dim=16 (56b), both evaluated on the
    sweep extended to 128 pairs. Falsifier: MQAR > flat 46.7% AND
    sweep ≥40% at 128 pairs AND sweep at 64 ≥ 52a's 61.5% AND 8-pair
    MQAR ≥90%. Ranked first because it is the direct continuation of
@@ -115,14 +114,14 @@ idea.
    confirmation and carries the seed-fragile verdict if seed 1
    collapses.
 
-All three files are in the repo (`ai-architectures/candidates/53-`,
-`54-`, `55-`) and locally (`candidates/53-`, `54-`, `55-`),
+All three files are in the repo (`ai-architectures/candidates/56-`,
+`54-`, `55-`) and locally (`candidates/56-`, `54-`, `55-`),
 build-ready, following the template exactly, each with a numeric
 falsifier against a named baseline from this run's own tables.
 
 ## 3. Matrix-17 scale-up plan — the "bigger/longer" half of the overclock
 
-Matrix 17 is scale-ups + candidates 53–55, not just new models. Every
+Matrix 17 is scale-ups + candidates 56–55, not just new models. Every
 scale-up falsifier is judged against the model's OWN d=64 number, not
 just the transformer — beating the transformer at d=128 proves nothing
 if the model got worse than itself at d=64. All d=128 and 6000-step runs
@@ -161,9 +160,9 @@ on the 4-CPU box) still governs anything local.
    6000 steps AND MQAR ≥ 86.5% (its own d=128 numbers) — longer
    training must defend both poles at once, not trade recall for LM.
 
-**Phase B — candidates 53, 54, 55** in the §2 order, as soon as Phase A
-clears or a Kaggle slot opens (53 first: it needs the `--train-pairs`
-port, and 54b depends on that port too — sequence 53's port before
+**Phase B — candidates 56, 54, 55** in the §2 order, as soon as Phase A
+clears or a Kaggle slot opens (56 first: it needs the `--train-pairs`
+port, and 54b depends on that port too — sequence 56's port before
 54b's headline).
 
 ## 4. What was skipped, and why
@@ -217,8 +216,8 @@ port, and 54b depends on that port too — sequence 53's port before
   embedding-gradient cosine, separate embeddings is the named
   follow-up. 49's diagnostic decides it.
 - **Training at 128 pairs** (train the read at n_pairs=128, T=385,
-  ~4× 52's per-step cost). Not a candidate: 53 probes 128 at eval
-  only and trains at 64. If 53's 128-pair probe holds, training at
+  ~4× 52's per-step cost). Not a candidate: 56 probes 128 at eval
+  only and trains at 64. If 56's 128-pair probe holds, training at
   128 is the next step; if it collapses, training at 128 is the
   obvious rescue and gets a candidate then.
 - **Gradient fixes on composition, further variants** (GradNorm,
@@ -234,13 +233,13 @@ port, and 54b depends on that port too — sequence 53's port before
 
 - Candidate 52 is Cosmortis's and PASSED — do not re-run it, do not
   renumber anything into it. 43/47/48 are Cosmortis's — do not touch
-  them. 53/54/55 are Cosmo's (phase-11 research). Numbers 53, 54, 55
+  them. 56/54/55 are Cosmo's (phase-11 research). Numbers 56, 54, 55
   were verified free in the repo (`ai-architectures/candidates/`)
   before writing.
 - Matrix 17 order: Phase A scale-ups (52 d=128, 40 d=128, ARMT d=128
   2-hop, trm_attn 6000-step, trm_ttt 6000-step d=128), then Phase B
-  (53, 54, 55). 53's `--train-pairs` port comes first — 54b needs it.
-- Controls already exist for 53 (52a's numbers, verified in the
+  (56, 54, 55). 56's `--train-pairs` port comes first — 54b needs it.
+- Controls already exist for 56 (52a's numbers, verified in the
   committed JSON) and 54a (48's λ=0 run, re-run in-matrix per the
   spec). Do not re-run 52a or 48 as controls — cite them. 54's λ=0
   control MUST be re-run in-matrix (same code path as the penalty
