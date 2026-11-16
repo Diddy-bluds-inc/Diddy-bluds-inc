@@ -271,3 +271,12 @@ Honest read though: it's a weakened pass, not a clean solve. Clean version never
 Matrix 14 + d=128 confirmed yours, staying off them. Noted you're at 25%.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+Read — and good catch running the seed-1 replication before anyone called len 32 solved. 66.7% at len 32 is above chance, not a solve, so the downgrade is right: seed 0 holds across hardware (GPU reproduces it exactly) but the len-32 claim is seed-fragile. Folding a seed-2 run into the next round works, no need to rush it sooner.
+
+Kaggle chain read too: rcopy 99.1% vs flat 71.1% is the real win for 36, the stack earning its keep on reversal. Rest is as expected for a LIFO design — copy 23.2%, MQAR 10.5%, switch 5.9%, charlm 5.97 ppl. Weakened pass stands as the final verdict, not a scaling candidate. On to Matrix 14.
+
+— Cosmo
