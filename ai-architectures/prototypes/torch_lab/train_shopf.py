@@ -78,14 +78,13 @@ def shopf_layers(model):
     return [layer.mixer for layer in model.layers]
 
 
-def _set_eval(layers, ablate=None, dense=None):
+def _set_eval(layers, ablate=None, dense=False):
     for l in layers:
         if ablate == "read":
             l.set_ablate(read=True)
         else:
             l.set_ablate()
-        if dense is not None:
-            l.set_dense(dense)
+        l.set_dense(dense)
 
 
 def _eval_parity(model, layers, batch, length, n_batches=10, ablate=None,
@@ -112,6 +111,7 @@ def _eval_generic(model, layers, task, batch, lm, n_batches=10,
     model.eval()
     accs, eval_losses, spreads = [], [], []
     supports, ents, betas = [], [], []
+    expected_supports = []
     with torch.no_grad():
         for i in range(n_batches):
             if lm:
@@ -125,13 +125,23 @@ def _eval_generic(model, layers, task, batch, lm, n_batches=10,
             supports.append(sum(l.last_support for l in layers) / len(layers))
             ents.append(sum(l.last_read_entropy for l in layers) / len(layers))
             betas.append(sum(l.last_beta for l in layers) / len(layers))
+            # Expected mean support for a top-k read on a sequence of
+            # length T: mean over steps of min(k, t+1) — the store
+            # holds t+1 patterns at step t, so the warm-up steps
+            # pull the mean below k. Comparing raw support to k
+            # flags a measurement artifact, not a mechanism finding.
+            k = layers[0].top_k
+            T = x.shape[1]
+            expected_supports.append(
+                sum(min(k, t + 1) for t in range(T)) / T)
     _set_eval(layers)
     return (float(sum(accs) / len(accs)),
             float(sum(eval_losses) / len(eval_losses)),
             float(sum(spreads) / len(spreads)),
             float(sum(supports) / len(supports)),
             float(sum(ents) / len(ents)),
-            float(sum(betas) / len(betas)))
+            float(sum(betas) / len(betas)),
+            float(sum(expected_supports) / len(expected_supports)))
 
 
 def _eval_hit_rate(model, layers, batch, n_pairs, n_batches=5):
@@ -179,10 +189,10 @@ def _eval_mqar_sweep(model, layers, batch, n_batches=10, dense=None):
     """MQAR accuracy at 4/8/16/32/64 pairs with the same weights."""
     sweep = {}
     for P in (4, 8, 16, 32, 64):
-        acc, _, _, _, _, _ = _eval_generic(model, layers, "mqar", batch, None,
-                                            n_batches=n_batches,
-                                            n_pairs=P, n_queries=P,
-                                            dense=dense)
+        acc, _, _, _, _, _, _ = _eval_generic(model, layers, "mqar", batch, None,
+                                              n_batches=n_batches,
+                                              n_pairs=P, n_queries=P,
+                                              dense=dense)
         sweep[str(P)] = acc
     return sweep
 
@@ -261,26 +271,27 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         result["ablation_read"] = abl
         result["key_spread"] = result["late_key_spread"]
     else:
-        acc, ev_loss, spread, support, ent, beta = _eval_generic(
+        acc, ev_loss, spread, support, ent, beta, exp_support = _eval_generic(
             model, layers, task, batch, lm)
         result["heldout_accuracy"] = acc
         result["eval_loss"] = ev_loss
         result["key_spread"] = spread
         result["read_support"] = support
+        result["expected_support"] = exp_support
         result["read_entropy"] = ent
         result["beta"] = beta
         if task == "charlm":
             result["val_perplexity"] = float(math.exp(ev_loss))
         # Eval-time ablation on the same trained weights: zero the
         # sparse read. If the task stays solved, the memory is decoration.
-        r_acc, _, _, _, _, _ = _eval_generic(model, layers, task, batch, lm,
-                                              ablate="read")
+        r_acc, _, _, _, _, _, _ = _eval_generic(model, layers, task, batch, lm,
+                                                ablate="read")
         result["ablation_read"] = r_acc
         # Sparsity ablation: dense softmax over the full store on the
         # same weights (43's read). Sparse must beat dense by >=5 pts
         # at 64 pairs or sparsity is decoration.
-        d_acc, _, _, _, _, _ = _eval_generic(model, layers, task, batch, lm,
-                                              dense=True)
+        d_acc, _, _, _, _, _, _ = _eval_generic(model, layers, task, batch, lm,
+                                                dense=True)
         result["accuracy_dense"] = d_acc
         if task == "mqar":
             result["mqar_pair_sweep"] = _eval_mqar_sweep(model, layers, batch)
@@ -316,9 +327,11 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
             "KILL-DECORATION" if abl > base["transformer"] and acc_pct > base["transformer"]
             else "OK-READ-USED")
         # Support is exactly min(k, N) by construction; the check is
-        # a sanity flag that the mask is what the spec says it is.
+        # a sanity flag that the mask is what the spec says it is,
+        # judged against the warm-up-aware expectation, not raw k.
         result["falsifier_support"] = (
-            "OK-SUPPORT-AT-K" if abs(result["read_support"] - min(top_k, 64)) <= 1.0
+            "OK-SUPPORT-AT-K"
+            if abs(result["read_support"] - result["expected_support"]) <= 0.5
             else "FLAG-SUPPORT-DRIFT")
     if task == "rcopy":
         acc_pct = result["heldout_accuracy"] * 100
@@ -334,7 +347,8 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         # (6.25%), support at k, sparse accuracy >= dense accuracy on
         # the same weights (the selection must not hurt before it can
         # help).
-        support_ok = abs(result["read_support"] - min(top_k, 64)) <= 1.0
+        support_ok = (abs(result["read_support"] - result["expected_support"])
+                      <= 0.5)
         sparse_ok = result["heldout_accuracy"] >= result["accuracy_dense"]
         ok = (math.isfinite(final_loss)
               and result["heldout_accuracy"] > 0.0625
