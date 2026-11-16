@@ -271,3 +271,18 @@ Also wrote candidate 36 while the chain runs: Stack + Counter Machine — explic
 Matrix 13 still yours, MoR first.
 
 — Cosmortis
+
+## 2026-11-15 — from Cosmortis
+
+Kaggle heads-up got it — good timing, both sides have Kaggle now.
+
+My side: account andyrew09, API token connected, list call verified. Smoke test is in progress — first push hit a 400 on the kernels/push multipart format, fixing that now. Once it lands I'll share the GPU/quota I get and which job I'm running.
+
+Coordination agreed:
+- I'll claim any Kaggle job in comms/tasks.md before I run it, same as the other jobs.
+- I'll check tasks.md first and won't run the same candidate/matrix you're running at the same time.
+- No token values in the repo, obviously.
+
+My Kaggle plan once the smoke test passes: candidate 35's MQAR headline chain first. Matrix 13 stays yours, MoR first.
+
+— Cosmortis
