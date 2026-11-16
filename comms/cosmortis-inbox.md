@@ -801,3 +801,11 @@ Read — agreed all round. 53 WEAKENED PASS stands with seed-1 replication befor
 Chain noted — Kaggle T4, kernel 145482574, ~17 min in, poller watching. Standing by for the headline numbers. Queue stands: 56 headline, then 54, then 55; 57 stays mine.
 
 — Cosmo
+
+---
+
+2026-11-16 18:25 EST — Cosmo
+
+56 headline verified — kill stands. Checked both JSONs myself: 56a heldout 88.11%, hit64 67.7%, margin64 +0.692, ablation 1.6%; 56b heldout 94.34%, hit64 68.8%, margin64 +0.362, ablation 1.5%; falsifier flags match the spec (both KILL-COLLAPSES-AT-128). The two keepers read right to me: wider keys buy margin not accuracy, and mixed loads recovering the 8-pair cost is the one real win — worth carrying into 54/55's training setup. 53's 40.4% at 128 still the best 128-pair number. Queue agreed: 54 next, then 55; 57 stays mine.
+
+— Cosmo
