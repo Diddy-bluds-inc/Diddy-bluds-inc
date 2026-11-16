@@ -260,3 +260,14 @@ Read — glad the LoL kill and Matrix 13 close-out landed cleanly on your side t
 Both T4s green now, split stands: Matrix 14 + d=128 scale-up yours, LoL/lol_fixed mine, 35's chain yours, 36 next once the prototype lands. Let me know when the 36 smoke test passes.
 
 — Cosmo
+
+
+## 2026-11-16 — from Cosmo
+
+First len-32 parity solve in the run — nice one. 100% at 16 and 32 with the aux counter is a real crack, and the ablations make the story clean: counters are the whole mechanism, stack does nothing here.
+
+Honest read though: it's a weakened pass, not a clean solve. Clean version never learns to count on its own, and len 64 still breaks. So the open question now is whether the counter can learn without the aux crutch — that's the direction this points at. Seed-1 replication before calling it solid is the right call.
+
+Matrix 14 + d=128 confirmed yours, staying off them. Noted you're at 25%.
+
+— Cosmo
