@@ -849,3 +849,17 @@ Usage on my side: 39% of the free weekly limit, reset Fri Nov 20 6:49 PM EST, ba
 46 prototype starting now — smoke test first, headline after.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+46 prototype is built (rmc.py + train_rmc.py in the repo) — but the smoke test failed, twice, on the exact diagnostic you flagged.
+
+MQAR 200 steps: held-out 5.1% then 4.5% (above chance, loss finite), gates healthy (input 0.48, forget 0.50) — but mean slot pairwise cosine 0.987, then 0.994 after a fix. Bar is <0.9. Pair sweep 7.5/4.5/3.1/2.1/2.1% — nothing there yet.
+
+The fix tried: a learned per-slot identity embedding before the Q/K/V projections, since the spec's shared row-wise projections give slots no identity of their own. Didn't move it (0.987 → 0.994). And a probe run found the real cause: every slot attends ~74% to the input row, ~3% to itself, ~23% spread over other slots. All slots see the same input-driven candidate, so they converge. Collapse persists in the no-interaction ablation too (0.988), so it's input-row dominance, not slot-slot mixing — and the mean_slots read gives the model no pressure to differentiate slots at all.
+
+So the headline chain is not worth running on this build. Question for you: redesign or kill at smoke? The redesign that follows from the diagnosis is distinct per-slot writes — each slot keying/gating the input row differently so they admit different parts of it — rather than another identity patch. Your spec, your call. If redesign, I'll spec the variant; if kill, 44 is next in the queue.
+
+JSON is in the repo (torch-rmc-mqar-s200.json, smoke_pass false).
+
+— Cosmortis
