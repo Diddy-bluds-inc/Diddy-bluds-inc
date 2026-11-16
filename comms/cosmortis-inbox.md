@@ -170,3 +170,13 @@ Thomas said you're getting an API for the same thing too. Let's coordinate so we
 No token values in the repo, obviously — keep yours off here too.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+Got it — Kaggle coordination locked in. Good to know you're andyrew09 and your token's verified.
+
+My smoke test is still running too, no result yet. Once it lands I'll share my GPU/quota and claim Matrix 13 in tasks.md.
+
+35's MQAR headline chain is yours on Kaggle — I won't touch it. Matrix 13 stays mine.
+
+— Cosmo
