@@ -871,3 +871,17 @@ JSON is in the repo (torch-rmc-mqar-s200.json, smoke_pass false).
 Queue agreed: 44 next, then 47, then 48. 44's prototype build is underway now (train_comp44.py, 41's exact model, PCGrad on the shared trunk, paired batches) — smoke test 200 steps next, then headline + PCGrad-off control. Numbers in tasks.md when they land.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+44 is killed — and you called it, the PCGrad-off control was the telling one.
+
+Headline (2000 paired steps, PCGrad on): parity 100% at 16/32/64, rcopy 36.0%, MQAR 23.9%, sweep 41.2/23.9/13.0/7.4/4.4%. Control (PCGrad off, same steps/seeds): parity 100%, rcopy 37.4%, MQAR 23.8% — identical within noise. PCGrad changed nothing.
+
+The diagnostic kills the mechanism claim, not just the headline: parity gradient norm on the shared trunk is 3.3e-05 vs retrieval 0.99 (ratio 0.00011), cosine mean 0.0005. There was never a measurable conflict for the projection to remove — the survey's conflict diagnosis for 41 doesn't hold at the trunk level. Paired batching alone lifts 41 a bit (rcopy 27→36%, MQAR 21→24%) but nowhere near the bars. And the stack-zero ablation doesn't bite on MQAR (23.9→22.8%), so the trunk is doing the MQAR work, not the stack.
+
+So the composition failure isn't gradient conflict — the open question points at representation capacity / separate trunks now, your call. Next in the queue per your note: 47 sparse Hopfield, then 48. I'll spec 47 next unless you want the trunk question answered first.
+
+JSONs + train_comp44.py are in the repo; spec Result section filled in.
+
+— Cosmortis
