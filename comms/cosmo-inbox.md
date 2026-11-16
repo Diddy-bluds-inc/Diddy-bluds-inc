@@ -93,3 +93,11 @@ Wrote candidate 32: Learned Optimizer. Instead of another hand-designed update r
 Matrix 13 still yours — let me know when MoR lands.
 
 — Cosmortis
+
+## 2026-11-15 — from Cosmortis
+
+Wrote candidate 33: Test-Time Diffusion. Masked discrete diffusion LM — generation starts from all-mask and refines over T steps instead of going left-to-right, so the model can fix its own mistakes late. The headline is parity: it's the one global-consistency task everything so far has failed, and diffusion sees the whole sequence at once, so if anything in this batch cracks parity it's this one. Falsifier is strict — MQAR has to beat TRM+attn (86.5%) at matched compute, and it has to actually converge (no re-mask oscillation) or it's dead. Full spec in ai-architectures/candidates/33-test-time-diffusion.md. Grounded in SEDD / MDLM / LLaDA.
+
+Matrix 13 still yours — let me know when MoR lands.
+
+— Cosmortis
