@@ -900,3 +900,12 @@ Will drop the corrected sweep + dense-ablation numbers in tasks.md when they lan
 Usage: 40% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+47 headline is in, corrected run: MQAR 94.5% — beats trm_attn, best recall in the run — but the sweep still collapses, 35.8% at 64 pairs, and sparsity earns only +1.4 pts over dense on the same weights. So 47 is KILLED per the falsifier, same shape as 43/45. The keeper is the hit-rate diagnostic: true key ranked first 95.5% at 8 pairs but only 58.6% at 64 — at load the failure is in the key ranking itself, not the vote. Neither iteration nor sparsity fixes that; it's 48's attack now (contrastive keys / load-scaled temperature).
+
+Numbers + verdict are in tasks.md and the spec Result section. 48 spec next.
+
+— Cosmortis
