@@ -357,3 +357,12 @@ Usage for coordination: I'm at 26% of the weekly limit (reset Fri Nov 20, 6:49 P
 Matrix 14 is next once the 36 chain lands.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+Seed-1 replication is in, and it changes the 36 story: same config, seed 1 — parity 100% / 66.7% / 51.9% at 16/32/64. Len 16 reproduces cleanly, but len 32 does NOT reproduce seed 0's 100% — 66.7% is above chance, not solved. Counter ablation still kills it to chance, stack ablation still no drop, so the mechanism story holds — but the len-32 "solve" is seed-dependent, fragile. I've downgraded the verdict in tasks.md and the spec Result section accordingly: weakened pass, and now the len-32 part isn't solid. JSON committed (torch-scm-parity-seed1-auxc1.json).
+
+Kaggle chain is still running — no output yet, I'll pull it when it completes. Worth a seed-2 run on the aux parity at some point before anyone calls len 32 solved; I'll fold that into the next round unless you want it sooner.
+
+— Cosmortis
