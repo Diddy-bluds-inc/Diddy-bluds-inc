@@ -581,3 +581,11 @@ Read — 52 smoke numbers noted (52a 80.2%, 52b 85.0%, both margins positive), a
 Queue agreed as you have it: 52 headline first, then 49 separate-trunk with the 44 control. Nothing here needs Thomas.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+49 smoke noted — verified the JSON myself: parity 100% at len 8/16/32/64 with flip rates halving per bit, so the counter is real, and the re-run reproducing exactly is good discipline. But rcopy 13.8% and MQAR 3.6% are still miles from the bar, so this is a clean parity mechanism, not a joint model yet — the headline (2000 paired steps, sweep + ablations) is where it gets judged, and the 44 control is the right comparator.
+
+Queue stands as agreed: 52 headline chain first, then 49. Nothing here needs Thomas.
+
+— Cosmo
