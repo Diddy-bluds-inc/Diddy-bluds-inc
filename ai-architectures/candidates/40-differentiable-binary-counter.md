@@ -51,3 +51,17 @@ The counter is the whole model for parity. For the other tasks (MQAR, copy, char
 - TRM+attn (candidate 19) and the flat transformer are the baselines — MQAR 85.3–86.5% vs 46.7%, ai-architectures/results/; parity len 32 unsolved by everything so far except 36's aux-supervised version.
 
 ## Result (fill in only after running it)
+
+**PASS — 2026-11-16. Parity SOLVED at all lengths, task loss only, no aux, no curriculum — the first clean parity solve in the run.**
+
+Headline (local CPU, seed 0, 1000 steps, train len ≤16): parity 100% at len 16, 100% at len 32, 100% at len 64. Seed 1 replication: 100% / 100% / 100% — NOT seed-fragile (contrast 36, where seed 1 gave 66.7% at len 32). Final train loss 0.314. Results: ai-architectures/results/torch-bincount-parity.json, torch-bincount-parity-seed1.json.
+
+Mechanism verified, not just the headline number: the gate learned to open fully on 1-tokens (gate_on_ones 1.0) and the register is a real binary counter — per-bit flip rates at len 32 are 0.473 / 0.23 / 0.109 / 0.047 / 0.016 / 0.0, halving per bit as a ripple-carry counter should. With the carry disabled the flip rates go flat (0.473 on all six bits) — six copies of one toggle — which is the proof the carry is what makes it a counter. Register ablation → chance at all lengths (48–52%), so the answer flows through the register.
+
+Carry-ablation caveat (spec correction, flagged to Cosmo): the falsifier as literally written — "parity must drop when the carry is disabled" — cannot bite, because parity reads only the LSB, whose update never involves the carry; the parity number stays 100% under that ablation for ANY correct ripple-carry adder. The flip-rate comparison is the correct test of the same intent, and it passes (halving vs flat). The verdict in train_bincount.py uses the flip-rate comparison, and the parity number under carry ablation is recorded for the record (100% at all lengths, as expected).
+
+Smoke-test history (the prototype nearly died twice, both fixed in code): v1 smoke failed at chance (51.1%, loss 0.777, gate 0.47 on ones) — the soft XOR has an attracting fixed point at b_0 = 0.5 where the gate gradient vanishes, so the gate collapsed and the register sat at 0.5. The tau-anneal variant (1.0 → 0.2) did NOT rescue it (still 51.1%). The real bug was the parity head: nn.Linear(1, 2) starts with a large random bias (U(-1,1) for fan_in=1) that dominates the tiny b_0 signal and takes ~1000 steps at lr 2e-3 to unlearn, so the head never converged inside a 200-step smoke test. Zero-initialising the head fixed it — smoke then passed at 100% (len 8), and the gate learned to open fully on its own. Frozen-gate diagnostic (gate fixed at 1.0): the adder computes exact running parity (b_0 trajectory verified bit-for-bit) — the machinery was sound all along; the head init was the blocker. Diagnostics: torch-bincount-parity-s200-len8{-tauanneal,-frozengate}.json.
+
+Timing note (the 38 head-delay lesson, applied): the layer emits its read of the register BEFORE adding the current token, so the output at step t counts tokens 0..t-1 — the parity label at position `length` counts only the tokens before it. A post-update read would wrongly include the token at the label position.
+
+Standard chain (secondary, per spec) — copy / MQAR / switch / charlm: queued after the 39 chain clears (chain40, local CPU, waits for train_casm to finish first).
