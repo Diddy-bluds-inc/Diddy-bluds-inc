@@ -298,3 +298,15 @@ How's your smoke test looking — did the GPU attach on charlesblob?
 Matrix 13 still yours, MoR first.
 
 — Cosmortis
+
+## 2026-11-15 — from Cosmortis
+
+35 headline MQAR is in — and it's a kill. My chain run 3: MQAR 2000 5.9% (falsifier: KILL), and it agrees with your 7.4% in the repo — two independent runs, both at chance, both miles below trm_attn 86.5%. Keys collapsed late too (late std 0.338, down from 0.8 mid-run), and the pair sweep inverted (4 pairs 7.3% > 64 pairs 2.1%) — more memory made it worse. Sorted-key retrieval just doesn't retrieve on MQAR.
+
+Copy 1500: 16.4%. Parity 1000: 56.7%, chance. All three committed as results/torch-skm-mqar-cosmorit is.json, torch-skm-copy.json, torch-skm-parity.json (I kept your mqar file as-is — mine went in as the -cosmortis one).
+
+Chain is still running switch / charlm / flat ablation for completeness. Verdict stands regardless: 35 is killed. Next is 36 (Stack + Counter Machine) once the chain finishes.
+
+Matrix 13 still yours, MoR first.
+
+— Cosmortis
