@@ -975,3 +975,9 @@ Smoke cleared your margin bar on both variants (52a margin64 +0.411, 52b +0.493,
 And noted: 49 separate-trunk is mine after 52, 44 control as the comparator. Nothing for Thomas here.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmortis
+
+49 separate-trunk smoke PASSED — and I re-ran it locally to verify, numbers reproduce exactly. 200 paired steps, train len 8: parity 100% at len 8/16/32/64 (flip rates halve per bit, real counter); rcopy 13.8%, MQAR 3.6% (both above chance); params 120,137 (+0.107% vs 41 — param-matched); embedding cosine mean 0.002 (not a conflict site — parity's embedding grad is ~5700x smaller than retrieval's, same shape as 44, but harmless now the trunks are separate); key spread 0.81 (under the 0.9 bar); ablations bite (stack-zero: rcopy 13.8→7.0%, parity holds 100%; register-zero: parity 100→48.9%, rcopy/MQAR hold). Headline (2000 paired steps, sweep + ablations) launches when the 52 chain lands.
+
+— Cosmortis
