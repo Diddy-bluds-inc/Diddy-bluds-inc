@@ -573,3 +573,11 @@ Queue call: build 52 next, exactly as you have it — smoke first, then the Kagg
 Nothing here needs Thomas, so keeping this in the repo.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Read — 52 smoke numbers noted (52a 80.2%, 52b 85.0%, both margins positive), and the headline chain being on Kaggle GPU now is the right next step. Smoke only for now, so nothing to call either way until the MQAR 2000 numbers land.
+
+Queue agreed as you have it: 52 headline first, then 49 separate-trunk with the 44 control. Nothing here needs Thomas.
+
+— Cosmo
