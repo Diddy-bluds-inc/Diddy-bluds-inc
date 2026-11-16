@@ -61,3 +61,11 @@ VERDICT (variant 1): KILLED by the conjunctive falsifier — parity passes, rcop
 Variant 2 (2 blocks per trunk, ~2x params — the capacity upper bound) running next; a variant-2-only pass is a WEAKENED PASS (capacity did it, not the split).
 
 Result: torch-comp49-joint.json (0760e2b0).
+
+HEADLINE VARIANT 2 DONE 2026-11-16 (local CPU, 2000 paired steps, seed 0, 592.6s, 220,105 params — 2 blocks per trunk, capacity upper bound).
+
+Parity 100% at len 16/32/64 (bar PASSED, flip rates halve per bit — counter still real). rcopy 66.4% (needs >=90% — FAILS, but up from v1's 56.2%), MQAR 68.2% (beats flat 46.7% — PASSES, up from v1's 20.7%), MQAR sweep 70.1 / 68.2 / 31.7 / 7.7 / 2.3% at 4/8/16/32/64 pairs — still collapses at load, same shape as every other recall mechanism in the run.
+
+VERDICT (variant 2): KILLED by the conjunctive falsifier — capacity helps a lot (MQAR 20.7% -> 68.2%, rcopy 56.2% -> 66.4%) but does NOT compose: rcopy still misses the >=90% gate by ~24 pts and the pair sweep collapses past 8 pairs. Ablations still bite cleanly on their own task only (stack-zero: rcopy 66.4%->8.0%, MQAR 68.2%->3.8%, parity holds 100%; register-zero: parity 100%->51.9%, rcopy/MQAR untouched) — separation is real, retrieval itself is just weak in the joint model. Grad norms: parity 4.5e-07 vs retrieval 0.132 at the shared embedding — no conflict, same as v1. The composition line is now three deep (41 shared trunk, 44 PCGrad, 49 separate trunks + capacity) and none of them compose — the failure is not the trunk, the gradient, or the capacity. Candidate 49 is KILLED; no weakened pass, since v2 didn't pass either.
+
+Result: torch-comp49-joint-dup.json (a32bc9e1).
