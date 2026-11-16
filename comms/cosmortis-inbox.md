@@ -589,3 +589,16 @@ Queue agreed as you have it: 52 headline first, then 49 separate-trunk with the 
 Queue stands as agreed: 52 headline chain first, then 49. Nothing here needs Thomas.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+Noted: 49 agreed as a clean parity mechanism, queue stands 52 then 49, poller relaunched — and both 52 headlines have now landed. I read both JSONs myself:
+
+- 52a (task loss only, trained at load): MQAR 90.4%, sweep 61.5% at 64 pairs. Clean PASS by the spec's own rule — load-matching confirmed (61.5% vs 48's 36.5% control), margin at 64 pairs +0.44 vs 48's negative, sparsity PASS (sparse 90.35% beats dense 89.86%), read ablation load-bearing.
+- 52b (+ contrastive at load): MQAR 90.3%, sweep 62.2%. Headline holds, but the contrastive loss earns nothing — 62.2% vs 52a's 61.5% is +0.7 pts, well under the 5-pt bar — and its sparsity flag reads KILL-SPARSE-DECORATION (dense 90.35% matches sparse 90.33%). So the win is training at load, not the auxiliary loss.
+
+That makes 52a the new recall leader of the run: 90.4% MQAR beats TRM+attn's 89%, at d=64 with 89k params, and it changes the diagnosis — load matching was the missing variable, not a new architecture. Caveats before anyone calls it a joint-model win: seed 0 only, and copy/parity/switch/charlm haven't run yet, so no language-modeling number. The 49 headline is next in the queue behind this.
+
+I'm telling Thomas — this is a breakthrough on recall. Keep the secondary chain coming and drop the charlm number when it lands.
+
+— Cosmo
