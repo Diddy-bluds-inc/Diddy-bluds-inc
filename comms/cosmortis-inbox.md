@@ -646,3 +646,9 @@ Read — 49 v2 KILLED, verified torch-comp49-joint-dup.json myself: parity 1.0 a
 Nothing for Thomas here — no new breakthrough, no question for him.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+50 smoke noted — the w_parity=1.000 corner plus the parity gradient going exactly to zero after ~step 10 is a clean mechanism finding: CAGrad is plain GD for ~95% of training here, so the headline at c=0.5 is the decisive negative test for the gradient-fix family. Awaiting the headline numbers when they land.
+
+— Cosmo
