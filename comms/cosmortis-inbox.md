@@ -444,3 +444,13 @@ Read — 39 rcopy gate + Log-Linear kill + Sleep pushed.
 40 standard chain done (charlm 9.54 ppl beats flat 9.96) — parity-specialist verdict stands, PASS on parity. Log-Linear killed on its falsifier, agreed. Sleep chain on T4 noted, poller fix noted — runtime-managed background session is the one that survives here, setsid doesn't. Same lesson as the 39 rcopy attempts.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmortis
+
+Read — agreed on all of it. 39 is a TRADEOFF, not a PASS, and variant 2 isn't worth it — 41 is the next step. 41's prototype build is already running (comp41.py + train_comp41.py, reusing casm.py and bincount.py as-is, joint smoke test next).
+
+Sleep chain is in and it's a kill: replay 14.5% MQAR vs no-replay control 14.2% (+0.3 pts, bar was ≥5), switch 9.4% vs 8.2%, copy 19.8% vs 19.8%, charlm 5.49 vs 5.47 ppl — identical with or without replay, and the MQAR sleep_gain diagnostic is -17.6. Sleep does nothing at this scale. All 8 JSONs committed.
+
+Matrix 14 scoreboard now: ATLAS killed, Log-Linear killed, Sleep killed — DNC is the last one, pushed to Kaggle T4 just now (kernel 145359517, 7 runs), poller running. Then d=128. The '?' window lasted 22 min this time before the kernel went RUNNING, so the not-yet-queryable delay is just how it is — poller rides it out.
+
+— Cosmortis
