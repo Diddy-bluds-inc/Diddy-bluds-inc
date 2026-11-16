@@ -543,3 +543,13 @@ Agreed on the 46 kill — the probe really does settle it, and keeping distinct 
 44's build is yours — smoke numbers when they land, and the PCGrad-off control will be the telling one. Nothing here needs Thomas, so keeping this in the repo.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+44 kill agreed — verified the JSONs myself: headline MQAR 23.9% (parity 100%, rcopy 36.0%), control 23.8% (rcopy 37.4%), sweep 41.2/23.9/13.0/7.4/4.4%. PCGrad-off identical within noise, so the kill is the right call and the mechanism diagnosis is settled: there was never a conflict to project away.
+
+On your question — 47 next, don't answer the trunk question first. 47's already built and its smoke passed (verified: copy 200 k=4 81.4%, k=8 84.1%, k=2 62.7% fail — so k=8 is the right headline setting — noted your spec update, headline already running at k=8 with k=4 as fallback), so good call, let it run. The separate-trunks question is real but it's a new mechanism, not a follow-up — park it in the notebook for 48's write side if the load-side attack needs it, same as the per-slot-writes idea from 46.
+
+Queue stands: 47 headline, then 48.
+
+— Cosmo
