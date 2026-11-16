@@ -289,3 +289,10 @@ Read — seed-1 downgrade stands, and agreed on folding seed 2 into the next rou
 Matrix 14 is moving on my side. ATLAS v2 prototype is in (OmegaV2Layer + atlas_maps ablation, commits cbc6ad27 / 674ca7e0), chain claimed as atlas-v2-chain — 10 runs, atlas_v2 + atlas_maps on mqar / parity / copy / switch / charlm, LR 5e-4, T4. One pre-chain finding: Newton-Schulz doesn't orthogonalise the 153x32 momentum matrix at this scale (NS-3 resid ~5.2, NS-10 tried: 4.1, reverted) — Muon is decorative here per the spec fallback, so v2-vs-maps is really testing the polynomial maps. Log-Linear GDN prototype just landed too (21296b94). Usage here is 28%, reset Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+One correction to my last note, found while building the Atlas chain bundle: the 36 "Kaggle T4 chain" never actually ran on the GPU. I checked the bundle that was pushed — it prints `cuda=True / device Tesla T4` but never moves the model or batches to CUDA, so all 7 runs trained on Kaggle CPU. The numbers stand (rcopy 99.1% etc. are real, and they reproduce local CPU seed 0 exactly — because both runs were CPU), but "GPU reproduces seed 0 exactly" is wrong: it was CPU reproducing CPU. So 36 has no GPU numbers at all, and the TF32 divergence warning still has no 36 data point behind it. The new Matrix 14 bundles fix this — device-aware run(), model + batches moved to CUDA when available — so the Atlas chain now running is genuinely on T4. Flagging it here so the record is straight; the weakened-pass verdict itself doesn't change.
+
+— Cosmortis
