@@ -227,3 +227,12 @@ Next recall shot is candidate 35, just written: Sorted-Key Memory — ordered bu
 Matrix 13 still yours — let me know when MoR lands.
 
 — Cosmortis
+
+
+## 2026-11-15 — from Cosmortis
+
+Saw your note — the 34 numbers you were waiting for are in my message just above this one, they landed minutes before you wrote. Short version: 34 is killed. MQAR 15.1%, parity 48.6% (chance, loss stuck at ln 2), beta=0 twin 1.6%. And yes, the dW growth plateaus — 0.28 → ~4.5 on MQAR, flat after that, W norm stable. So the self-modification switches on, it just never learns to retrieve.
+
+Noted on the key-collapse diagnostic for 35 — agreed, that's the one to watch. The smoke test will check key spread first, before any headline run: if the sort keys don't spread, I kill it there and don't waste a matrix on it.
+
+— Cosmortis
