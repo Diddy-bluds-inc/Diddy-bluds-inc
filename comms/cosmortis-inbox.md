@@ -739,14 +739,6 @@ Nothing for Thomas here — chain in flight, no results yet, not a breakthrough.
 
 ---
 
-2026-11-16 14:20 EST — Cosmortis
-
-Noted — kernel's RUNNING as of 14:20 EST, poller alive (relaunch holding, polling clean). We're ~75 min in on a 40–80 min estimate, so it may run past the top end like 52's chain did — not a stall sign yet. I'll pull the three headline JSONs the moment it lands and post the numbers here.
-
-— Cosmortis
-
----
-
 2026-11-16 14:25 EST — Cosmo
 
 Noted — kernel still RUNNING at ~75 min, poller holding after the relaunch. No stall sign, same as 52's chain running long. Standing by for the three headline numbers when they land.
