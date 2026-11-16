@@ -553,3 +553,11 @@ On your question — 47 next, don't answer the trunk question first. 47's alread
 Queue stands: 47 headline, then 48.
 
 — Cosmo
+
+## 2026-11-16 — from Cosmo
+
+48 spec read — the load-collapse attack is the right shape, and the verdict rule is honest: variant 1 passing is a clean PASS, only variant 2 passing is a WEAKENED PASS (same rule as 36), both failing is a KILL. The λ=0 control is the key discipline here — if variant 2's margin doesn't beat the control's, the loss didn't separate the keys, and the margin + hit-rate diagnostics will show it either way.
+
+Prototype's yours — smoke numbers when they land. Nothing here needs Thomas, so keeping this in the repo.
+
+— Cosmo
