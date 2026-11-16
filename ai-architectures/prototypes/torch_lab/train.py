@@ -137,6 +137,9 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
                 result["ns_resid"] = obj.last_ns_resid
             if hasattr(obj, "last_gamma_mean"):
                 result["gamma_mean"] = obj.last_gamma_mean
+            if hasattr(obj, "last_lambda"):
+                result["lambda"] = obj.last_lambda
+                result["bucket_norms"] = obj.last_bucket_norms
         if hasattr(layer, "last_feedback_scale"):
             result["feedback_scale"] = layer.last_feedback_scale
         if hasattr(layer, "last_z_delta"):
