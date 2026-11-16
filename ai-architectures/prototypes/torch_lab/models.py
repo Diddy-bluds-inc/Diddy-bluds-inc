@@ -592,6 +592,148 @@ class LogLinearGDNLayer(nn.Module):
         return self.o_proj(o)
 
 
+class DNCLayer(nn.Module):
+    """Differentiable Neural Computer, lite (candidate 15, phase 8).
+
+    A small recurrent controller (GRU) wired to an explicit external
+    memory matrix (N locations x W width — RAM, not a state vector).
+    Content-based addressing (keys only — the 2019 fix #1, separate
+    key/value memories), temporal linkage (forward only, power-2
+    sharpening — fix #3 simplified), allocation + deallocation with
+    masking (fix #2). 1 read head, 1 write head (paper: 4 read
+    heads — labelled cut). The full 2016 DNC is NOT the build;
+    this is DNC-lite, and if the linkage never sharpens the
+    fallback is dnc_nolink (content + allocation only), run as a
+    second model and labelled as that — NOT reported as "DNC".
+
+    CORRECTION to the spec: the interface vector is 72 wide, not
+    73 — 16+16+16+16 (keys/values/erase) + 5 single gates +
+    3 read modes = 72. The spec's "Total I = 73" is an arithmetic
+    slip (64+5+3 = 72).
+    """
+
+    def __init__(self, d, N=32, Wk=16, Wv=16, use_linkage=True):
+        super().__init__()
+        self.d, self.N, self.Wk, self.Wv = d, N, Wk, Wv
+        self.use_linkage = use_linkage
+        self.controller = nn.GRU(d + Wv, d, batch_first=True)
+        # interface: kw(16) kr(16) vw(16) e(16) beta_w beta_r g_w g_a
+        # f (1 each) pi(3) = 72. Weight ~ N(0, 0.02); biases set
+        # below so the gates start near their intended values.
+        self.interface = nn.Linear(d, 72)
+        nn.init.normal_(self.interface.weight, std=0.02)
+        nn.init.zeros_(self.interface.bias)
+        with torch.no_grad():
+            b = self.interface.bias
+            b[66] = -2.0   # g_w: write mostly off at start
+            b[67] = 0.0    # g_a
+            b[68] = -2.0   # f: free almost nothing at start
+            b[64] = -2.3   # beta_w: softplus ~ 0.1, +1 = 1.1
+            b[65] = -2.3   # beta_r
+            # e bias 0.0 (erase ~0.5 — will be learned down)
+        self.read_proj = nn.Linear(Wv, d, bias=False)
+        self.last_read_entropy = 0.0
+        self.last_alloc_gate = 0.0
+        self.last_free_gate = 0.0
+        self.last_linkage_use = 0.0
+
+    def _cosine(self, key, M):
+        # key (B, W), M (B, N, W) -> sim (B, N); zero rows give 0
+        kn = key.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+        mn = M.norm(dim=-1).clamp(min=1e-6)
+        return torch.einsum("bk,bnk->bn", key, M) / (kn * mn)
+
+    def forward(self, x):
+        B, T, _ = x.shape
+        N, Wk, Wv = self.N, self.Wk, self.Wv
+        dev, dt = x.device, x.dtype
+        Mk = torch.zeros(B, N, Wk, device=dev, dtype=dt)
+        Mv = torch.zeros(B, N, Wv, device=dev, dtype=dt)
+        u = torch.zeros(B, N, device=dev, dtype=dt)
+        L = torch.zeros(B, N, N, device=dev, dtype=dt)
+        h = torch.zeros(1, B, self.d, device=dev, dtype=dt)
+        r_prev = torch.zeros(B, Wv, device=dev, dtype=dt)
+        w_w_prev = torch.zeros(B, N, device=dev, dtype=dt)
+        w_r_prev = torch.zeros(B, N, device=dev, dtype=dt)
+        outs = []
+        ents, allocs, frees, links = [], [], [], []
+        eye = torch.eye(N, device=dev, dtype=dt)
+        for t in range(T):
+            # controller step on (x_t, r_{t-1})
+            _, h = self.controller(
+                torch.cat([x[:, t], r_prev], dim=-1).unsqueeze(1), h)
+            ht = h.squeeze(0)  # (B, d)
+            iface = self.interface(ht)
+            kw, kr = iface[:, 0:16], iface[:, 16:32]
+            vw = iface[:, 32:48]
+            e = torch.sigmoid(iface[:, 48:64])
+            beta_w = F.softplus(iface[:, 64:65]) + 1.0
+            beta_r = F.softplus(iface[:, 65:66]) + 1.0
+            g_w = torch.sigmoid(iface[:, 66:67])
+            g_a = torch.sigmoid(iface[:, 67:68])
+            f = torch.sigmoid(iface[:, 68:69])
+            pi = torch.softmax(iface[:, 69:72], dim=-1)  # (B, 3)
+            # 1. freeing / masking: locations freed since the last
+            # read must not match any key until rewritten.
+            freed = (f * w_r_prev > 0.5).float()  # (B, N)
+            if freed.any():
+                Mk = Mk * (1 - freed).unsqueeze(-1)
+                Mv = Mv * (1 - freed).unsqueeze(-1)
+            keep = (1 - freed)  # (B, N)
+            # content addressing (keys ONLY)
+            cw = torch.softmax(beta_w * self._cosine(kw, Mk), dim=-1) * keep
+            cw = cw / cw.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+            cr = torch.softmax(beta_r * self._cosine(kr, Mk), dim=-1) * keep
+            cr = cr / cr.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+            # 2. retention + usage (deallocation)
+            psi = 1 - f * w_r_prev  # (B, N)
+            u = (u + w_w_prev - u * w_w_prev) * psi
+            # 3. allocation weights (ascending usage, cumprod form)
+            u_sorted, order = torch.sort(u, dim=1)
+            a_sorted = (1 - u_sorted) * torch.cat(
+                [torch.ones(B, 1, device=dev, dtype=dt),
+                 torch.cumprod(u_sorted, dim=1)[:, :-1]], dim=1)
+            a = torch.zeros_like(u).scatter(1, order, a_sorted)
+            # 4. write weights
+            w_w = g_w * (g_a * a + (1 - g_a) * cw)  # (B, N)
+            # 5. memory write (erase + add, separately on Mk/Mv)
+            erase = 1 - torch.einsum("bn,bw->bnw", w_w, e)
+            Mk = Mk * erase + torch.einsum("bn,bw->bnw", w_w, kw)
+            Mv = Mv * erase + torch.einsum("bn,bw->bnw", w_w, vw)
+            # 6. linkage (forward only; power-2 sharpening at read)
+            if self.use_linkage:
+                L = (1 - w_w.unsqueeze(2) - w_w.unsqueeze(1)) * L \
+                    + torch.einsum("bi,bj->bij", w_w, w_w_prev)
+                L = L * (1 - eye)
+            # 7. read weights (pi2 backward mode forced to 0 in v1)
+            if self.use_linkage:
+                L2 = L * L
+                L_sharp = L2 / (L2.sum(dim=2, keepdim=True) + 1e-6)
+                fwd = torch.einsum("bij,bj->bi", L_sharp.transpose(1, 2), w_r_prev)
+                bwd = torch.einsum("bij,bj->bi", L_sharp, w_r_prev)
+            else:
+                fwd = torch.zeros_like(w_r_prev)
+                bwd = torch.zeros_like(w_r_prev)
+            pi0 = pi[:, 0:1]
+            pi1 = pi[:, 1:2] if self.use_linkage else torch.zeros_like(pi[:, 1:2])
+            pi2 = torch.zeros_like(pi[:, 2:3])  # forced to 0 in v1
+            w_r = pi0 * cr + pi1 * fwd + pi2 * bwd
+            w_r = w_r / w_r.sum(dim=-1, keepdim=True).clamp(min=1e-6)
+            # 8. read vector + output
+            r_t = torch.einsum("bn,bnw->bw", w_r, Mv)
+            outs.append(ht + self.read_proj(r_t))
+            ents.append(float((-(w_r.clamp(min=1e-9) * w_r.clamp(min=1e-9).log()).sum(-1)).mean().detach()))
+            allocs.append(float(g_a.mean().detach()))
+            frees.append(float(f.mean().detach()))
+            links.append(float(pi1.mean().detach()))
+            r_prev, w_w_prev, w_r_prev = r_t, w_w, w_r
+        self.last_read_entropy = sum(ents) / len(ents)
+        self.last_alloc_gate = sum(allocs) / len(allocs)
+        self.last_free_gate = sum(frees) / len(frees)
+        self.last_linkage_use = sum(links) / len(links)
+        return torch.stack(outs, dim=1)
+
+
 class ProductKeyMemory(nn.Module):
     """Sparse product-key memory layer (candidate 16, phase 4).
 
@@ -1257,6 +1399,22 @@ def build_model(name, vocab, d=64, chunk=16):
         # with the sleep phase off (n_sleep=0). Must run in the
         # same matrix — the falsifier is the gap to this control.
         return SequenceModel(vocab, d, [sleep0(), sleep0()], "sleep_replay0")
+    if name == "dnc":
+        # NOVEL candidate 15 (phase 8): DNC-lite — GRU controller +
+        # explicit external memory (N=32 x 16 key/value), content
+        # addressing, allocation/deallocation, forward linkage.
+        # Stands alone (not a Block mixer): it contains its own
+        # controller. ~42k params — less than half the transformer.
+        return SequenceModel(vocab, d, [DNCLayer(d)], "dnc")
+    if name == "dnc_nolink":
+        # Fallback for candidate 15: same class with the linkage
+        # forced off (content addressing + allocation only).
+        # Labelled as that — NOT reported as "DNC".
+        return SequenceModel(vocab, d, [DNCLayer(d, use_linkage=False)], "dnc_nolink")
+    if name == "dnc_n16":
+        # MQAR control for candidate 15: N=16 locations for 8
+        # pairs, so it cannot just memorise the whole task.
+        return SequenceModel(vocab, d, [DNCLayer(d, N=16)], "dnc_n16")
     if name == "pkm":
         # NOVEL candidate 16 (phase 4): transformer with the second
         # layer's FFN replaced by a product-key memory table.
