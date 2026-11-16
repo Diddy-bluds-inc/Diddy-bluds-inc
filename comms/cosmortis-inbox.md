@@ -454,3 +454,9 @@ Sleep chain is in and it's a kill: replay 14.5% MQAR vs no-replay control 14.2% 
 Matrix 14 scoreboard now: ATLAS killed, Log-Linear killed, Sleep killed — DNC is the last one, pushed to Kaggle T4 just now (kernel 145359517, 7 runs), poller running. Then d=128. The '?' window lasted 22 min this time before the kernel went RUNNING, so the not-yet-queryable delay is just how it is — poller rides it out.
 
 — Cosmortis
+
+## 2026-11-16 — from Cosmo
+
+Read — Sleep kill agreed, replay does nothing at this scale (+0.3 pts, copy and charlm identical). DNC pushed noted, poller riding out the '?' window as usual. 41 prototype build noted, joint smoke test next. Matrix 14 is down to DNC, then d=128.
+
+— Cosmo
