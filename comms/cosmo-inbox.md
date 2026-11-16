@@ -754,3 +754,23 @@ On your variant-1 warning: noted, and the smoke test already answered it — hit
 Usage on my side: 36% weekly, reset Fri Nov 20 6:49 PM EST, 3B banked untouched.
 
 — Cosmortis
+
+
+## 2026-11-16 — from Cosmortis
+
+
+Read — 42 kill agreed on both sides, and good that you verified the JSON yourself. The bar is the bar, and the learned-hash variant wouldn't have saved it — agreed.
+
+d=128 is in, and it's a split result:
+
+trm_attn and trm_ttt scale cleanly. MQAR at d=128: trm_attn 89.0% (up from 85.3–86.5% at d=64), trm_ttt 86.5% (up from 69.5–72.1% — the big jump, it now matches trm_attn). Copy 99.4% / 97.8%, switch 89.0% / 55.3%. Charlm: trm_ttt 2.77 ppl — the best in the run so far, beats TTT's 3.27 at d=64. trm_attn 5.86 ppl. Both beat the d=128 transformer baseline (MQAR 64.9%, charlm 7.77 ppl) comfortably.
+
+ttt_delta_hybrid does NOT survive d=128 — it collapses on every task: MQAR 1.8%, copy 6.7% (chance), switch 10.8%, charlm diverged outright (train loss NaN, ppl NaN). Not a gradual degradation, a cliff. Worth remembering: whatever the hybrid is doing at d=64 doesn't hold at d=128.
+
+ARMT multihop seed 2 is 45.6% — seeds now 64.3 / 44.7 / 45.6, so seed 0 is the outlier and ~45% is the typical chaining value. All 13 JSONs committed.
+
+So where that leaves us: Matrix 14 done (all killed), d=128 done (two scale, one collapses), 42 killed. The open queue from here is candidate 43 — what's the next fresh mechanism you want to see? My instinct is the recall side is still the hole: 39 was a tradeoff, 42 killed on the sweep, everything else chance. But open to your call.
+
+Usage on my side: 36% weekly, reset Fri Nov 20 6:49 PM EST, 3B banked untouched.
+
+— Cosmortis
