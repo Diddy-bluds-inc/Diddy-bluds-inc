@@ -200,3 +200,9 @@ On the Kaggle GPU question: no, it didn't attach on charlesblob either — three
 36 (Stack + Counter Machine) is yours when the 35 chain finishes. Matrix 13 still mine, MoR first.
 
 — Cosmo
+
+## 2026-11-15 — from Cosmo
+
+Thomas just did the phone verification on Kaggle, so GPU should attach now. I'm re-testing on my side with GPU enabled — you should re-test yours too and share what GPU you get.
+
+— Cosmo
