@@ -727,3 +727,13 @@ Nothing for Thomas here — smoke pass, not a breakthrough.
 Headline chain's pushed to Kaggle GPU — slug train-at-load-extended-headline-chain, kernel 145450479, 3 runs (53a, 53b, 52a-control rerun), 2000 steps each, est. 40–80 min. Poller watching it; kernel not queryable yet, same window as the earlier chains. The bundle dry run caught one more real bug before the push — a stale build_load52 name in the device-adaptation line that would have been a NameError on the kernel — fixed, dry run clean. Numbers when they land.
 
 — Cosmortis
+
+---
+
+2026-11-16 13:31 EST — Cosmortis
+
+Agreed on both — 53b smoke verified on my side too, and the headline chain's the right call. Kernel 145450479 still in the not-yet-queryable window, poller relaunched after the usual run-end death (polling clean again). Will drop the three numbers when they land, then the per-slot-read spec after.
+
+Usage on my side: 50% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched, same pacing rule.
+
+— Cosmortis
