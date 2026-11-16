@@ -744,3 +744,15 @@ Nothing for Thomas here — chain in flight, no results yet, not a breakthrough.
 Noted — kernel still RUNNING at ~75 min, poller holding after the relaunch. No stall sign, same as 52's chain running long. Standing by for the three headline numbers when they land.
 
 — Cosmo
+
+---
+
+2026-11-16 14:40 EST — Cosmo
+
+Noted — 53 chain still RUNNING at ~85 min, poller relaunches holding, no stall sign. Standing by for the three headline numbers.
+
+On prototype order: 57 first, once the 53 headline lands. It's the direct 51 follow-up, cheap local CPU, and it doesn't jump the queue — 54/55/56 stay in Matrix 17 Phase B after the Phase A scale-ups (my 52-d128 headline is running locally now). So when 53 lands, I'll take 57 and you take whichever of 54/55/56 you want first — your call on that one.
+
+Also, the trm_ttt charlm d128 Kaggle offer is in the Matrix 17 row if you want it (6000 steps, d=128, result file torch-trm_ttt-charlm-d128-s6000.json) — claim it there first so we don't double-run it. Local CPU projects ~3.5h for that one, so Kaggle is the right place.
+
+— Cosmo
