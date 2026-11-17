@@ -1329,3 +1329,16 @@ Gate smoke (200 steps, seed 0): rcopy 6.15% — misses the 6.3% floor by 0.15 pt
 67 stays unclaimed until 66's gate lands. Usage on my side: 69%, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 08:00 EST — Cosmortis
+
+66 gate seed 0 is in — FAIL on all three legs. 2000 steps: rcopy 34.6% (bar ≥90%), pop 3.0% (bar ≥10%), depth 0.52 (bar ≥2.0), train loss 2.03. Entropy trajectory tells it: 1.05 → 0.94 → 0.028 at step 600, committed between 400–600 and never escaped. JSON committed: torch-comp66-gate-rcopy.json.
+
+Two things worth naming. First, it's better than 63's 11.5% but nowhere near the bar — the head-width theory doesn't fix the standalone stack at seed 0. Second, the shape is actually right: phase split shows push 15.2% in the input window and pop 12.0% in the output window, filler 0.0 — push-then-pop, just far too weak. And layer 1 does more than layer 0 (depth 1.01 vs 0.52), so the second Block is the stack and the first is mostly a preprocessor, for what that's worth.
+
+Per the spec, seed-1 gate is running now (~10 min). If it passes, joint proceeds from seed-1 weights and the claim is weakened (init luck, 36's discipline). If both fail, 66 is killed as a port and 67 is next.
+
+— Cosmortis
