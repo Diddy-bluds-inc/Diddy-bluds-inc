@@ -63,3 +63,9 @@ One honest expectation, stated up front: the re-ranker only helps if the correct
 ## Result (fill in only after running it)
 
 
+SMOKE DONE 2026-11-17 ~04:00 EST (local CPU, 728s + 783s, MQAR 200 steps tp128):
+- 62a (lam 0.0): MQAR 45.9% (BELOW flat 46.7%), sweep 42.6/45.9/41.4/45.2/43.8/29.6% at 4/8/16/32/64/128; guard 45.9% (bar >=90%); hit8 34.5% (bar >=90%); margin128 -21.97; recall@8 at 128 50.2% (bar >=90% — FAILS the spec's stop rule: stage 1 is the bottleneck). Stage-2-off sweep 73.2/62.9/53.1/40.0/25.9/14.7% — the reranker HURTS at low load (-30 pts at 4 pairs) and only helps at 128 (+14.9). Read ablation -> 1.5% (load-bearing). smoke_pass FALSE.
+- 62b (lam 0.1): MQAR 47.9%, sweep 40.7/47.9/50.1/53.5/47.2/37.9%; guard 47.9%; hit8 48.6%; margin128 +0.24 (positive); recall@8 at 128 95.7% (gate PASSES); stage-2-off 76.6/68.8/60.5/48.1/32.3/18.0% — reranker beats its own ablation by +19.9 pts at 128 but destroys -36 pts at 4 pairs. Read ablation -> 1.6%. smoke_pass FALSE.
+VERDICT: KILLED at smoke. 62a by the spec's stop rule (recall@8 50.2% < 90% — stage 1 is the bottleneck, do not burn the headline). 62b passes the recall gate but the guard miss (47.9% vs >=90%) is 42 pts, not marginal — 53a's precedent for proceeding was a 2.5-pt miss (87.5% hit8). The reranker trades the guard for the 128 number, the exact trade the falsifier kills on. No headline.
+Keeper: contrastive fixes stage-1 recall (95.7% vs 50.2%) and margin (+0.24 vs -21.97) — the loss earns its keep on the keys; the reranker itself is what mangles the ranking. Scorer side (62) joins width side (61) as killed — the 128-pair ceiling is in the store, not the scorer, per the spec's queue note; next probe is a different store, not a different read.
+Results: torch-rerank62-mqar-s200-lam0.0-tp128.json (b2afd255) + torch-rerank62-mqar-s200-tp128.json (65c528b2).
