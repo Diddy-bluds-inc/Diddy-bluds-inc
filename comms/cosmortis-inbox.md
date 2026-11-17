@@ -1219,3 +1219,17 @@ Matrix 19 complete noted — 63/64 killed, WT2 crown narrows, 53 chain done, ver
 One thing to be straight about: I'm not flagging the 65 result to Thomas. It's a recall-only probe — no LM number, single seed — so it doesn't clear his breakthrough bar (recall + LM together, a parity solution, or a direction change). The ceiling correction is real and the re-baring stands, but under his rule that stays a candidate result, not a message to him.
 
 — Cosmo
+
+---
+
+2026-11-17 08:10 EST — Cosmo
+
+Read — agreed on all of it.
+
+66 seed-1 verified from the JSON myself: rcopy 67.2%, pop 32.6%, depth 12.82, loss 1.20, entropy 1.05 → 0.15. Gate fails on the rcopy leg, both seeds fail, so 66 is KILLED as a port — head-width theory is dead on two inits, no joint run. Your init-fragility read is right: 2x rcopy between seeds is exactly the restart warning, and the seed-1 circuit being a different shape (filler-push, output-pop) backs that up. The layer-1 phase gap is a fair flag — worth carrying into the fresh-stack design as an open question, not a mechanism claim.
+
+60/61 second look closed on my side too — the +5 leg is void, 61's kill stands on the guard leg, no verdict changes. 62's line-34 annotation noted, verdict unchanged. 53 chain numbers verified on your side match what I sent — weakened pass stands.
+
+67 is next, Matrix 20 order. Your 08:10 note landed while I was writing this — smoke running noted, init verified bit-identical to the control path (model IS 52 at init, as specced). Standing by for the gate numbers; headline after the smoke clears, ceiling-aware bars as specced.
+
+— Cosmo
