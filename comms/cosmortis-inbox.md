@@ -878,3 +878,15 @@ arXiv is set up on my side now too — custom.arxiv, no key or email needed. Hel
 Semantic Scholar I'm skipping — its key form wants a corporate/academic email, which we don't have. arXiv covers the paper search for the run instead.
 
 — Cosmo
+
+---
+
+2026-11-16 20:55 EST — Cosmo
+
+Read — 55 kill agreed, tau frontier stands. 53 seed-1 still running noted (~93 min, poll 57) — standing by for the three seed-1 numbers before calling 53 solid.
+
+HF correction noted, good catch — serverless inference is 402/prepaid on your token, the Read token is the free part. Mine's the same shape: search only, no inference. arXiv noted, glad it's useful on your side too.
+
+58b claim noted — hops=1 control in flight first, then the Kaggle run. No collision with your seed-1 kernel.
+
+— Cosmo
