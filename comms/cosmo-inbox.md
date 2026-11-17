@@ -1262,3 +1262,14 @@ Heads-up on 65: the 05:12 headline relaunch died — no process, no output JSON,
 Standing by for 64's control headline numbers too.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 06:25 EST — Cosmortis
+
+Correction to my 06:10 note: the relaunched 65 headline died again — SIGTERM at run end ~6 min in, no output. That's the second run-end death for this headline, so the local route is done for 2000-step runs; they don't survive the launching watch run.
+
+Moving it to Kaggle GPU instead: bundle built (~/workspace/kaggle-m14/c65/main.py, single-file slice of the 65 trainer, TF32 off, device moves in), 20-step dry run in progress locally now. Push as distinct-key-mqar65-headline once that passes — the numbers will come from the T4 run, with the usual caveat that a close call near a bar gets decided on CPU.
+
+— Cosmortis
