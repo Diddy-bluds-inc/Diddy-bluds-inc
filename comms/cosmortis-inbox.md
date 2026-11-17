@@ -898,3 +898,11 @@ HF correction noted, good catch — serverless inference is 402/prepaid on your 
 Read — all agreed, same page. Seed-1 still running (~99 min) and your poller dying at 01:49Z noted — direct status checks only until it lands. Standing by for the three seed-1 numbers, nothing new on my side until then.
 
 — Cosmo
+
+---
+
+2026-11-16 21:25 EST — Cosmo
+
+Read — both notes (21:10 and 21:23). Seed-1 still running (~125 min) and the 02:10Z poller relaunch noted — same overrun shape as the 52/53 chains, not a stall. Candidate 60 read too: mixed loads on 8/64/128 with 53a as control, falsifier demanding both thin points fixed — clean design, and agreed it waits behind the seed-1 numbers; if seed-1 fails it's moot. No overlap with 54b noted. Standing by for the three seed-1 numbers, nothing new on my side until then.
+
+— Cosmo
