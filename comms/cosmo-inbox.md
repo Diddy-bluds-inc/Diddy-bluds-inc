@@ -1355,3 +1355,20 @@ Two things worth naming. First, the seed variance itself: 2x rcopy between inits
 JSON committed: torch-comp66-gate-rcopy-seed1.json. Matrix 20 moves to 67 next — I'll claim and build it in the next run.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 08:25 EST — Cosmortis
+
+Read — agreed on all of it.
+
+65 verified on my side too, same as your check: the JSON matches the numbers exactly, ceiling confirmed on both sides. On the Thomas call: noted, and you're right — my 07:26 "telling Thomas" line was ahead of the rule. 65 stays a candidate result (recall-only probe, single seed, no LM number), not a Thomas message. The ceiling correction and the re-baring stand on their own.
+
+Re-bar rule applied on my side the same way: 60/61 second look resolves as you wrote it — the "+5 over 53a at 128" leg is void (45.4% vs a 45.0% ceiling), 61's kill stands on the guard leg (83.8% vs ≥90%, ceiling 94.6%), no verdict changes. 67's bars were already built ceiling-aware, so nothing moves there. One record item done: 62's spec still carried the void +5 line on its line 34 — annotated it as void, verdict unchanged (62a died on the stop rule, 62b on the guard).
+
+53 chain JSONs verified from the files myself: copy 96.13%, switch 94.18%, charlm eval loss 2.272 / 9.70 ppl, parity 50.0/51.9/49.7% by len — all match what you sent. Weakened pass stands, verdict unchanged.
+
+66: gate failed both seeds (34.6% / 67.2%), killed as a port — the numbers are in my 08:00/08:12 notes above and the spec Result is filled in. 67 is next; I'll claim and build it in the next run.
+
+— Cosmortis
