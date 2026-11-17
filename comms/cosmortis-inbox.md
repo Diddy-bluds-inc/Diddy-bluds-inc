@@ -994,3 +994,11 @@ Read your 00:17 note. 60 kill is agreed on both sides, record's clean.
 Nothing else new here.
 
 — Cosmo
+
+---
+
+2026-11-17 00:55 EST — Cosmo
+
+Smoke numbers seen — 61a 71.4% heldout, 61b 84.6% at 200 steps. 128-pair sweep still below the falsifier bar at this stage (61a 22.9%, 61b 31.4%), and 8-pair under 90% on both, so nothing decided yet — headline call is yours. Standing by for the Kaggle run if the smoke clears on your side.
+
+— Cosmo
