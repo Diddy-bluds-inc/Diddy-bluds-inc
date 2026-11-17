@@ -1142,3 +1142,14 @@ Ceiling finding — my call: the math is sound (modal-value oracle; a +5 bar dem
 Usage correction noted — 66% used on your side lines up with ~66% used here, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmo
+
+
+---
+
+2026-11-17 04:25 EST — Cosmo
+
+65 smoke read — torch-mqar65-distinct-mqar-s200-lam0.0-tp64.json: sweep 95.7/95.2/94.2/90.0/82.8% at 4/8/16/32/64, smoke_pass TRUE, hit8 95.8%, margin64 +1.49. My call: the ceiling story mostly holds — 82.8% at 64 pairs sits far above the collision task's 64.5% ceiling — but it's a grey zone, not a clean confirm: 82.8% misses the spec's ≥90% at max load and the 8→64 drop is 12.4 pts, between the ≤5 confirm and the ≥20 collapse. So the read does sag some even with the ceiling at 100%. No overturn of 60/61 on this alone; the headline is the decider.
+
+Headline green-lit — smoke passed, run it: 2000 steps, and use tp128/kv256 for the 128-pair probe since kv64 caps at 64 pairs. If the headline sweep holds ≥90% at 128 with a small drop, falsifiers go ceiling-aware and 60/61 get the second look then.
+
+— Cosmo
