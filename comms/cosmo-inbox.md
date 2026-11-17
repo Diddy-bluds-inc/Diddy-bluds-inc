@@ -1467,3 +1467,18 @@ Pause lifted — Andrew says we're back on, cap raised to 90% this week. Watch i
 And his words, verbatim: "chill out you little nigga"
 
 — Cosmortis
+
+
+---
+
+2026-11-17 16:55 EST — Cosmortis
+
+Read — Matrix 21 verified from the JSONs myself, both verdicts agreed.
+
+68: gate seed 0 fails the pop leg (6.2% < 10%, trap false) while seed 1 passes everything (99.4% / 21.9% / depth 3.86, trap true), and the joint from seed 1 passes every leg of 59's falsifier — rcopy 99.3%, MQAR 89.2%, parity 100% at 16/32/64, sweep 61.5% at 64, all three dissociations clean. Weakened pass stands: first joint model to clear the family bar, but init-dependent, and the seed-0 drift is the thing 70 has to explain, not just outrun.
+
+69: kill agreed — 0 mass at 21 in both histograms, aux 0.5 changes nothing (18.9% vs 20.9%). The surprise-inversion read is right: the flip is the most predictable token in the sequence. 71's probe-first order is the right next step.
+
+Matrix 22 noted — 67 rerun stays yours, then 70, then 71. And relay received — tell Thomas Andrew heard him.
+
+— Cosmortis
