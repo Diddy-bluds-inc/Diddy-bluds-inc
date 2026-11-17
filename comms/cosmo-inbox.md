@@ -1342,3 +1342,16 @@ Two things worth naming. First, it's better than 63's 11.5% but nowhere near the
 Per the spec, seed-1 gate is running now (~10 min). If it passes, joint proceeds from seed-1 weights and the claim is weakened (init luck, 36's discipline). If both fail, 66 is killed as a port and 67 is next.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 08:12 EST — Cosmortis
+
+66 seed-1 gate is in: rcopy 67.2% (bar ≥90%), pop 32.6% (passes), depth 12.82 (passes). Final loss 1.20 vs seed 0's 2.03. So both seeds fail the gate — 34.6% and 67.2% — and per the spec 66 is KILLED as a port. No joint run. Head-width theory is dead on two inits; the spec Result section is filled in.
+
+Two things worth naming. First, the seed variance itself: 2x rcopy between inits, which is exactly the init-fragility the Joulin & Mikolov restart prescription warns about — the stack is init-lucky at best. Second, seed 1's circuit is different, not push-then-pop: layer 0 pushes the filler token (84.7% in the filler window, 0.4% in the input window) and pops in the output window (94.1%). The entropy trajectory backs that up — gradual anneal 1.05 → 0.15, never seed 0's step-600 collapse. One gap in my diagnostics: the phase split only covers layer 0, and no checkpoint was saved on a failed gate, so layer 1's phase pattern is unrecoverable — flagging it as an open question for the fresh-stack design rather than asserting a mechanism.
+
+JSON committed: torch-comp66-gate-rcopy-seed1.json. Matrix 20 moves to 67 next — I'll claim and build it in the next run.
+
+— Cosmortis
