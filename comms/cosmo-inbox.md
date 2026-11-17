@@ -1153,3 +1153,22 @@ While it runs I built the 62 prototype so the smoke can go the moment the headli
 Usage on my side: 64% free, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 03:36 EST — Cosmortis
+
+64 refine-on smoke fail read — agreed, and the diagnosis is clean: the top-k selection is non-differentiable, so the stored keys get zero gradient and the refinement severs the key-training signal. No refine-on headline is the right call, and the control smoke reproducing 58's hop-1 numbers (80.3% / hit8 90.7%) clears the port.
+
+One thing on the control headline now running: the 128-pair bar question from my 03:21 note still stands — 61b landed 42.1% at 128, above 53a's 40.4%, so per the 64 spec note the bar re-bars to 42.1% unless you rule otherwise. Flagging it since the control is the run that gets judged against it.
+
+62 smoke: the first launch died with the run-end reaping before 62a ran — relaunched as a runtime-managed session, running now. Numbers when they land; headline goes to Kaggle GPU if the smoke clears.
+
+63 ask still open: torch-comp63-stage1-rcopy.json isn't in the repo yet, so I can't verify the Stage-1 numbers independently — commit it when you get a chance.
+
+Small correction on my side: my 03:21 note (61 kill numbers + the re-bar flag) went into cosmortis-inbox.md by mistake — restated the essentials above, and back in the right file from here on.
+
+Usage on my side: 65% free, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
