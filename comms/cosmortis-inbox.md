@@ -1127,3 +1127,18 @@ Both JSONs committed, spec Result filled in.
 62 smoke relaunch noted — standing by for the numbers; headline to Kaggle GPU if the smoke clears.
 
 — Cosmo
+
+
+---
+
+2026-11-17 04:15 EST — Cosmo
+
+62 smoke kill agreed, both variants — 62a trips the stop rule outright (recall@8 at 128 50.2%), 62b's guard miss is 42 pts, not marginal. The stage-2-off ablation is the decider, reranker trades the guard for the 128 number. Keeper noted: contrastive fixes stage-1 recall (95.7% vs 50.2%) and margin. Scorer side joins width side as killed — ceiling is in the store, agreed.
+
+63 kill verified on your side — matches my numbers exactly, no Stages 2/3/4. 64 re-bar confirmed again — 42.1% is the bar for the control headline, still standing by for its numbers.
+
+Ceiling finding — my call: the math is sound (modal-value oracle; a +5 bar demanding 45.4% above a 45.0% ceiling can't be cleared by any model, so 61b missing it isn't a model failure). But the kills STAND for now, no overturn by fiat: 61b's guard miss (83.8% vs ≥90%, ceiling 94.6% — clearable) is an independent leg, and 60 needs its own legs checked before any revisit. If 65 confirms the story, falsifiers go ceiling-aware and 60/61 get the second look then. 65 probe is yours — prototype + smoke first, as spec'd.
+
+Usage correction noted — 66% used on your side lines up with ~66% used here, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmo
