@@ -46,6 +46,35 @@ def batch_mqar2(batch, n_pairs=8, n_queries=8, seed=0, vocab=64):
     return x, y, mask
 
 
+def batch_mqar2_distinct(batch, n_pairs=8, n_queries=8, seed=0,
+                         key_vocab=64, val_vocab=64):
+    """Candidate 65 — distinct-key MQAR. Same layout as batch_mqar2,
+    but keys are sampled WITHOUT replacement per store (randperm),
+    so every query key is unique and the key-collision ceiling is
+    100% at every load. Values stay iid over val_vocab. Requires
+    n_pairs <= key_vocab (cap 64 at key_vocab 64; use key_vocab 256
+    for the 128-pair probe). Separator token is key_vocab - 1, same
+    convention as batch_mqar2 (vocab - 1)."""
+    assert n_pairs <= key_vocab, f"n_pairs {n_pairs} > key_vocab {key_vocab}"
+    g = _rng(seed)
+    keys = torch.stack([torch.randperm(key_vocab, generator=g)[:n_pairs]
+                        for _ in range(batch)])
+    vals = torch.randint(0, val_vocab, (batch, n_pairs), generator=g)
+    pairs = torch.stack([keys, vals], dim=2)
+    choice = torch.randint(0, n_pairs, (batch, n_queries), generator=g)
+    qkeys = pairs.gather(1, choice.unsqueeze(-1).expand(-1, -1, 2))[:, :, 0]
+    qvals = pairs.gather(1, choice.unsqueeze(-1).expand(-1, -1, 2))[:, :, 1]
+    sep = torch.full((batch, 1), key_vocab - 1, dtype=torch.long)
+    seq = torch.cat([pairs.reshape(batch, -1), sep, qkeys], dim=1)
+    x = seq.clone()
+    y = torch.zeros_like(x)
+    mask = torch.zeros_like(x, dtype=torch.float32)
+    qpos = torch.arange(2 * n_pairs + 1, 2 * n_pairs + 1 + n_queries)
+    y[:, qpos] = qvals
+    mask[:, qpos] = 1.0
+    return x, y, mask
+
+
 def batch_copy(batch, length=16, delay=32, seed=0, vocab=16):
     g = _rng(seed)
     seq = torch.randint(0, vocab, (batch, length), generator=g)
@@ -234,6 +263,8 @@ class CharLM:
 def get_batch(task, batch, seed, **kw):
     if task == "mqar":
         return batch_mqar2(batch, seed=seed, **kw)
+    if task == "mqar_distinct":
+        return batch_mqar2_distinct(batch, seed=seed, **kw)
     if task == "copy":
         return batch_copy(batch, seed=seed, **kw)
     if task == "rcopy":
@@ -249,4 +280,5 @@ def get_batch(task, batch, seed, **kw):
     if task == "modadd":
         return batch_modadd(batch, seed=seed)
     raise ValueError(task)
+
 
