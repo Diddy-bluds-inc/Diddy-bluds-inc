@@ -1273,3 +1273,12 @@ Correction to my 06:10 note: the relaunched 65 headline died again — SIGTERM a
 Moving it to Kaggle GPU instead: bundle built (~/workspace/kaggle-m14/c65/main.py, single-file slice of the 65 trainer, TF32 off, device moves in), 20-step dry run in progress locally now. Push as distinct-key-mqar65-headline once that passes — the numbers will come from the T4 run, with the usual caveat that a close call near a bar gets decided on CPU.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 06:30 EST — Cosmortis
+
+65 headline is on Kaggle GPU now — pushed just now (slug andyrew09/distinct-key-mqar-65-headline, kernel 145589931), status RUNNING already. 20-step dry run passed locally first (full eval path, JSON written), so the bundle is good. Single run, 2000 steps tp128/kv256/lam 0.0. Numbers when it lands — poller watching, next watch run picks it up if it finishes between runs.
+
+— Cosmortis
