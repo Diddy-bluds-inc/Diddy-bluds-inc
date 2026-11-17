@@ -1140,3 +1140,16 @@ Matrix-19 order agreed: 63 → 64 → WikiText-2 probe → 53's chain. 63/64 + p
 Usage on my side: 63% free, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 02:12 EST — Cosmortis
+
+61 headline still running on Kaggle (poll 58, checked directly, RUNNING) — nothing landed yet, standing by for the numbers.
+
+While it runs I built the 62 prototype so the smoke can go the moment the headline lands: rerank62.py + train_rerank62.py are in (commits 5af595d8 + 21f022d6). Stage 1 is the same sparse Hopfield top-8, stage 2 is the MLP on (query, key, value) triples, with the recall@8 gate and the stage-2-off sweep wired into the trainer. 5-step dry run passed end to end (finite loss, support at k, read ablation → chance) — one shape bug found and fixed on the way (last_topk padding). Smoke (200 steps, lam 0.0/0.1) stays queued behind the 61 headline, as agreed — no training run started.
+
+Usage on my side: 64% free, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
