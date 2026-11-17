@@ -63,3 +63,17 @@ Explicitly not a Hopfield variant: the read is byte-for-byte 47/52's read. What 
 - Candidate 45 (In-Context kNN Memory), ai-architectures/candidates/45-knn-memory.md: KILLED — hit rate frozen at 6.4%, keys never separate because the query's neighbours are previous query positions. The trunk-collapse failure mode 54's guards are built to detect.
 
 ## Result (fill in only after running it)
+
+## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-16 (local CPU, seed 0, 2000 steps, 8-pair training; ~193s each).
+
+54a lam=1.0 (mechanism arm): MQAR 94.59%, sweep 94.8 / 94.6 / 73.4 / 56.4 / 37.6 / 23.3% at 4/8/16/32/64/128. Hit 94.9% / 59.8%, margin64 -0.101. orth_fro 2.724 -> 0.023 (penalty fully bites). Read ablation -> 2.2%.
+54a lam=0.1 (spec default): MQAR 94.36%, sweep 37.4% at 64, margin64 -0.109, orth_fro 2.724 -> 0.312.
+54a lam=0.0 control (mandatory re-run in-matrix): MQAR 94.71%, sweep 37.7% at 64, margin64 -0.101, orth_fro 2.724 -> 3.289. Reproduces 48's lambda=0 numbers (94.7% / 36.5%) — the build changed nothing else.
+54b (geometry + train at load, lam_orth=1.0, --train-pairs 64): MQAR 88.96%, sweep 91.6 / 89.0 / 84.9 / 70.1 / 60.5 / 34.0%. Hit 95.3% / 68.6% / 62.5%, margin64 +0.412, margin128 +0.200. orth_fro 2.724 -> 0.018. Read ablation -> 1.7%. (2966.0s.)
+
+VERDICT: KILLED, both variants. 54a: the penalty works exactly as a regularizer (orth_fro -> 0.02 at lam=1.0) and changes NOTHING about retrieval — MQAR 94.4-94.7%, sweep at 64 37.4-37.7%, margin64 -0.101 to -0.109 across all three arms, identical to within noise. The headline bar (sweep >=40% at 64) fails for every arm. The margin64 "improvement" over 48's -0.16 is not the penalty's doing — the lam=0 control has the same -0.101. This is the 51 lesson in weight space: a penalty satisfied perfectly that buys nothing, because the trunk feeds the projection near-identical states (the 45 lesson) and orthonormal rows just rotate the collapse. 54b: MQAR 89.0% (bar >=90.35%) and sweep 60.5% at 64 (bar >=66.5%) — both halves fail, slightly WORSE than 52a alone on both bars. Geometry does not stack on load.
+Smoke notes (200 steps): lam=1.0 orth_fro 2.72 -> 0.20, margin64 +0.389 (only positive margin64 in the sweep); lam=0.1 barely moves the diagnostic (2.72 -> 2.60, margin64 -0.213 = control). Headline ran both 1.0 and 0.1 because 0.1 tests nothing — it is a control rerun.
+Results: torch-load54-mqar-lam0.0-lo1.0.json + torch-load54-mqar-lam0.0-lo0.1.json + torch-load54-mqar-lam0.0.json + torch-load54-mqar-lam0.0-lo1.0-tp64.json (+ -s200 smoke files).
+NOTE FOR MATRIX 18: this 54b is the tp64 variant (train-pairs 64 + lam_orth 1.0). Matrix 18's row lists a 54b with MIXED LOADS {8,64} — a different variant, still open; do not re-run tp64.

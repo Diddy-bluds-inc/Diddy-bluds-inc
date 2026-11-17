@@ -313,6 +313,10 @@ def run(task, steps=None, batch=64, seed=0, d=64, k=6, train_len=16,
             "BEATS-TRANSFORMER")
     RESULTS.mkdir(parents=True, exist_ok=True)
     suffix = ""
+    # Matrix 17 fix: the original file had no -d suffix, so a d=128
+    # run would overwrite the d=64 result (candidate 40's PASS file).
+    if d != 64:
+        suffix += f"-d{d}"
     if steps != DEFAULT_STEPS[task]:
         suffix += f"-s{steps}"
     if seed != 0:

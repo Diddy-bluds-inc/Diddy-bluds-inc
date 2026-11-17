@@ -52,3 +52,14 @@ One shared block, same as TRM — the pondered states all come from the same `Bl
 - Goyal et al., "Think before you speak: Training Language Models With Pause Tokens", arXiv:2310.02226 (submitted 3 Oct 2023, revised 21 Apr 2024). Abstract read this session: pause tokens appended to the input prefix delay outputs and allow extra computation before answering; 1B model gains on 8 of 9 tasks (+18% EM SQuAD, +8% CommonSenseQA, +1% GSM8k) — but only when the model is both pre-trained and finetuned with delays. Considered and NOT used: pause tokens give every token the same fixed extra compute, and their gains need pretraining with delays, which this from-scratch toy setup cannot replicate; ACT is the adaptive version of the same idea and fits the TRM loop directly.
 
 ## Result (fill in only after running it)
+
+## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-16 (local CPU, seed 0, tau=0.05, 2000 steps; switch 641.5s, MQAR 610.3s).
+
+Switch: 53.07% (bar >=70%). MQAR: 45.59% (bar >=80%). Mean ponder (eval / train) 3.00 / 2.14 (switch), 2.14 / 2.10 (MQAR). Ponder pre-switch 2.003 / post-switch 2.023 (split +0.02, bar >=0.5). Halt at step 1: 16.4% (switch), 87.5% (MQAR). Fixed-R=3 ablation (switch, same weights): 35.45% — the headline beats it by 17.6 pts. z_delta 1.09 / 0.99.
+
+VERDICT: KILLED. Both headline bars fail by wide margins, and the mechanism test fails too (ponder split +0.02 — the halt head never learns where the rule changes). The one real signal is the ablation: halting beats fixed-R=3 on switch by 17.6 pts on the same weights, so ACT does something — but the model pays for it in recall: on MQAR 87.5% of positions halt at step 1, so the model is effectively a 1-step TRM there (MQAR 45.6% vs trm_attn 86.5%). ACT trades recall for a little adaptivity and nets out far behind on both poles. Seed-1 switch confirmation not run: the spec's seed-1 clause is conditioned on seed 0 passing, and seed 0 did not pass — there is no pass to confirm. No standard chain (headline failed).
+Smoke notes (200 steps): ponder 2.1-2.3, halt1 <50% everywhere, ponder split flat (+0.002-0.004), accuracies near chance — nothing collapsed, no adaptation signal yet.
+Build: ACTTRMLayer in models.py (copy of TRMLayer + halt head, bias init -1.0, N_max=8, eps=0.01, Graves remainder weighting) + act_trm_attn in build_model + --ponder-tau hook in train.py (loss += tau * mean ponder, eval-time pre/post-switch ponder split, fixed-R=3 switch ablation on the same weights).
+Results: torch-act_trm_attn-switch-tau0.05.json + torch-act_trm_attn-mqar-tau0.05.json (+ -s200 smoke files).

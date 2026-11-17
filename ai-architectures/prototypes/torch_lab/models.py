@@ -230,6 +230,110 @@ class TRMLayer(nn.Module):
         self.last_z_delta = float((z - prev).abs().mean().detach()) if prev is not None else 0.0
         return z
 
+class ACTTRMLayer(nn.Module):
+    """Adaptive Computation Time in TRM (candidate 55, phase 11).
+
+    Graves (arXiv:1603.08983) transplanted into TRMLayer: the same
+    shared Block(d, CausalAttention(d)) recursed on (z + x), but the
+    step count is per-position, not fixed. At step t each position
+    computes a halt probability h_t = sigmoid(halt(z_t)); the output
+    is the remainder-weighted sum of visited states (Graves: weights
+    p_t for t < N, remainder R = 1 - sum_{t<N} p_t at the stopping
+    step N), and the ponder cost is N + R per position. A position
+    stops once its cumulative halt mass reaches 1 - eps (eps=0.01);
+    positions still running at N_max=8 are forced to stop with the
+    remainder weight. The halt bias starts at -1.0 (sigmoid ~0.27)
+    so the model does not halt at step 1 before the block is trained
+    — the MoR (28) collapse lesson.
+
+    Diagnostics (same pattern as TRMLayer): last_mean_ponder,
+    last_halt_frac_step1 (fraction of positions with N == 1 — the
+    MoR-collapse guard), last_ponder_map (B, T) per-position ponder
+    for the trainer's pre/post-switch split, last_z_delta (mean
+    |z_last - z_prev| over the final two visited states), and
+    last_ponder_tensor (differentiable mean ponder, for the
+    tau * mean-ponder loss term in train.py).
+
+    Ablation hook: set fixed_r = 3 and the layer runs exactly 3
+    steps like TRMLayer (halting disabled, same weights) — the
+    spec's mandatory fixed-R=3 ablation.
+    """
+
+    def __init__(self, d, r_train=3, n_max=8, eps=0.01):
+        super().__init__()
+        self.d = d
+        self.block = Block(d, CausalAttention(d))
+        self.r_train = r_train
+        self.n_max = n_max
+        self.eps = eps
+        self.halt = nn.Linear(d, 1)
+        with torch.no_grad():
+            self.halt.bias.fill_(-1.0)
+        self.fixed_r = None
+        self.last_mean_ponder = 0.0
+        self.last_halt_frac_step1 = 0.0
+        self.last_ponder_map = None
+        self.last_ponder_tensor = None
+        self.last_z_delta = 0.0
+
+    def forward(self, x):
+        if self.fixed_r is not None:
+            z = torch.zeros_like(x)
+            prev = None
+            for _ in range(self.fixed_r):
+                prev = z
+                z = self.block(z + x)
+            self.last_z_delta = float((z - prev).abs().mean().detach()) if prev is not None else 0.0
+            self.last_mean_ponder = float(self.fixed_r)
+            self.last_halt_frac_step1 = 0.0
+            self.last_ponder_map = torch.full(x.shape[:2], float(self.fixed_r),
+                                              device=x.device)
+            self.last_ponder_tensor = torch.tensor(float(self.fixed_r), device=x.device)
+            return z
+        B, T, _ = x.shape
+        device = x.device
+        z = torch.zeros_like(x)
+        state_sum = torch.zeros_like(x)
+        halt_sum = torch.zeros(B, T, device=device)   # weights used so far
+        running = torch.ones(B, T, dtype=torch.bool, device=device)
+        n_steps = torch.zeros(B, T, device=device)    # steps taken (N)
+        remainder = torch.zeros(B, T, device=device)  # R at the stop step
+        prev_z = None
+        last_z = None
+        halted_at_1 = torch.zeros(B, T, dtype=torch.bool, device=device)
+        for t in range(self.n_max):
+            prev_z = last_z
+            z = self.block(z + x)
+            last_z = z
+            h = torch.sigmoid(self.halt(z)).squeeze(-1)  # (B, T)
+            h = torch.where(running, h, torch.zeros_like(h))
+            forced = (t == self.n_max - 1)
+            will_stop = running & (forced | ((halt_sum + h) >= (1.0 - self.eps)))
+            # Graves weights: p_t while running, remainder R = 1 - cum
+            # at the stopping step (forced stop also takes the remainder).
+            w = torch.where(will_stop, (1.0 - halt_sum).clamp(min=0.0), h)
+            state_sum = state_sum + w.unsqueeze(-1) * z
+            halt_sum = halt_sum + w
+            n_steps = n_steps + running.float()
+            stopped_now = will_stop
+            remainder = torch.where(stopped_now, w, remainder)
+            if t == 0:
+                halted_at_1 = stopped_now
+            running = running & (~will_stop)
+            if not running.any():
+                break
+        # Positions that never stopped (cannot happen: forced stop at
+        # n_max) would keep remainder 0; guard anyway.
+        remainder = torch.where(remainder == 0, (1.0 - halt_sum).clamp(min=0.0), remainder)
+        ponder = n_steps + remainder
+        self.last_ponder_map = ponder.detach()
+        self.last_ponder_tensor = ponder.mean()
+        self.last_mean_ponder = float(ponder.mean().detach())
+        self.last_halt_frac_step1 = float(halted_at_1.float().mean().detach())
+        if prev_z is not None and last_z is not None:
+            self.last_z_delta = float((last_z - prev_z).abs().mean().detach())
+        return state_sum
+
 
 class NSALayer(nn.Module):
     """Native Sparse Attention layer (candidate 17, phase 4).
@@ -1338,6 +1442,9 @@ def build_model(name, vocab, d=64, chunk=16):
     def trm():
         return TRMLayer(d, r_train=3)
 
+    def act_trm():
+        return ACTTRMLayer(d)
+
     def omega():
         return Block(d, OmegaLayer(d))
 
@@ -1433,6 +1540,13 @@ def build_model(name, vocab, d=64, chunk=16):
         # (recall refinement) on top. Tests whether the two poles
         # combine: TTT owns LM, TRM owns recall.
         return SequenceModel(vocab, d, [ttt(), trm()], "trm_ttt")
+    if name == "act_trm_attn":
+        # NOVEL candidate 55 (phase 11): the trm_attn stack exactly,
+        # but the TRM layer's fixed 3 recursions are replaced by
+        # Graves ACT (per-position halting, ponder cost) — the
+        # switch comparison against trm_attn is clean: same stack,
+        # only the recursion is adaptive.
+        return SequenceModel(vocab, d, [act_trm(), attn()], "act_trm_attn")
     if name == "trm_attn":
         # NOVEL candidate 19 (phase 4): TRM recursion layer first,
         # then a full attention layer. Tests whether attention on

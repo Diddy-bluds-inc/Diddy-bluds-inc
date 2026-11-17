@@ -41,7 +41,8 @@ def masked_acc(logits, y, mask):
     return float(correct / mask.sum().clamp(min=1))
 
 
-def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16, eval_r=None):
+def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16, eval_r=None,
+        ponder_tau=0.0):
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
     lm = CharLM(DATA) if task == "charlm" else None
@@ -51,6 +52,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
     t0 = time.time()
     losses = []
+    ponder_traj = []
     for step in range(steps):
         if lm:
             x, y, mask = lm.batch(batch, seed=1000 + step)
@@ -58,6 +60,14 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             x, y, mask = get_batch(task, batch, seed=1000 + step)
         logits = model(x)
         loss = masked_ce(logits, y, mask)
+        if ponder_tau > 0:
+            # Candidate 55 (ACT in TRM): loss += tau * mean ponder.
+            for m in model.modules():
+                pt = getattr(m, "last_ponder_tensor", None)
+                if pt is not None:
+                    loss = loss + ponder_tau * pt
+                    ponder_traj.append(float(pt.detach()))
+                    break
         opt.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -73,6 +83,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             if hasattr(m, "r_eval"):
                 m.r_eval = eval_r
     accs, eval_losses = [], []
+    ponder_pre, ponder_post, halt1 = [], [], []
     with torch.no_grad():
         for i in range(10):
             if lm:
@@ -82,6 +93,39 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             logits = model(x)
             eval_losses.append(masked_ce(logits, y, mask).item())
             accs.append(masked_acc(logits, y, mask))
+            # Candidate 55: per-position ponder split across the
+            # switch point (first half of scored positions = pre,
+            # second half = post) + step-1 halt fraction.
+            for m in model.modules():
+                pm = getattr(m, "last_ponder_map", None)
+                if pm is None:
+                    continue
+                halt1.append(float(getattr(m, "last_halt_frac_step1", 0.0)))
+                if task == "switch":
+                    qpos = mask[0].nonzero(as_tuple=True)[0]
+                    half = len(qpos) // 2
+                    ponder_pre.append(float(pm[:, qpos[:half]].mean()))
+                    ponder_post.append(float(pm[:, qpos[half:]].mean()))
+                break
+    # Candidate 55 ablation (mandatory): halting disabled, fixed R=3
+    # (plain trm_attn behaviour) on the same trained weights. Only
+    # for switch — the falsifier's ablation bar lives there.
+    ablation_switch_fixed_r3 = None
+    if task == "switch":
+        act_layers = [m for m in model.modules()
+                      if hasattr(m, "fixed_r")]
+        if act_layers:
+            for m in act_layers:
+                m.fixed_r = 3
+            abl_accs = []
+            with torch.no_grad():
+                for i in range(10):
+                    x, y, mask = get_batch(task, batch, seed=90000 + i)
+                    logits = model(x)
+                    abl_accs.append(masked_acc(logits, y, mask))
+            ablation_switch_fixed_r3 = float(sum(abl_accs) / len(abl_accs))
+            for m in act_layers:
+                m.fixed_r = None
     # Multihop order ablation (phase 7, candidate 23): same trained
     # model, evaluated on chains whose pair order is shuffled. If
     # accuracy does not drop, temporal order is not doing the work.
@@ -106,7 +150,17 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         "eval_loss": float(sum(eval_losses) / len(eval_losses)),
         "heldout_accuracy": float(sum(accs) / len(accs)),
         "seconds": round(time.time() - t0, 1),
+        "ponder_tau": ponder_tau,
+        "mean_ponder_train": (float(sum(ponder_traj) / len(ponder_traj))
+                              if ponder_traj else None),
     }
+    if ponder_pre:
+        result["ponder_pre_switch"] = float(sum(ponder_pre) / len(ponder_pre))
+        result["ponder_post_switch"] = float(sum(ponder_post) / len(ponder_post))
+    if halt1:
+        result["halt_frac_step1"] = float(sum(halt1) / len(halt1))
+    if ablation_switch_fixed_r3 is not None:
+        result["ablation_switch_fixed_r3"] = ablation_switch_fixed_r3
     if task == "multihop":
         result["heldout_accuracy_shuffled"] = result_shuffled
     if task == "charlm":
@@ -152,6 +206,11 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             result["feedback_scale"] = layer.last_feedback_scale
         if hasattr(layer, "last_z_delta"):
             result["z_delta"] = layer.last_z_delta
+        if hasattr(layer, "last_mean_ponder"):
+            # ACT (candidate 55): mean ponder on the last eval batch.
+            # halt_frac_step1 is NOT re-read here: the eval loop
+            # already recorded it as a 10-batch mean.
+            result["mean_ponder"] = layer.last_mean_ponder
         if hasattr(layer, "memory") and hasattr(layer.memory, "last_slot_usage"):
             result["slot_usage"] = layer.memory.last_slot_usage
             result["top1_share"] = layer.memory.last_top1_share
@@ -167,6 +226,8 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         suffix += f"-er{eval_r}"
     if seed != 0:
         suffix += f"-seed{seed}"
+    if ponder_tau != 0.0:
+        suffix += f"-tau{ponder_tau}"
     path = RESULTS / f"torch-{model_name}-{task}{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -183,6 +244,7 @@ if __name__ == "__main__":
     ap.add_argument("--d", type=int, default=64)
     ap.add_argument("--chunk", type=int, default=16)
     ap.add_argument("--eval_r", type=int, default=None)
+    ap.add_argument("--ponder-tau", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
@@ -194,5 +256,5 @@ if __name__ == "__main__":
         for m in ("transformer", "deltanet", "hybrid31"):
             run(m, "charlm", steps=args.steps, batch=args.batch, lr=args.lr)
     else:
-        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed)
+        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed, ponder_tau=args.ponder_tau)
 
