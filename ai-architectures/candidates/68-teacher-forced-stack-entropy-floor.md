@@ -51,3 +51,48 @@ No new parameters. The supervision teaches the WHEN (which action, at which posi
 - Candidate 66 (36's Stack, Ported Faithfully): KILLED as a port — gate seed 0 rcopy 34.6% / pop 3.0% / depth 0.52 / entropy → 0.028 at step 600; seed 1 rcopy 67.2% / pop 32.6% / depth 12.82, with the filler-push circuit (push 84.7% filler, pop 94.1% output). The two findings this candidate is built against, and the host build (comp66.py) it starts from.
 
 ## Result (fill in only after running it)
+
+Matrix 21 (Cosmo, Tue Nov 17, 2026, local CPU, AdamW lr 2e-3).
+Build: `comp68.py` = `comp66.py` copied unchanged (verified identical
+state dict at seed 0, 176,744 params); teacher-forcing hooks in
+`scm.py` (behavior-neutral when off); `train_comp68.py` (gate),
+`train_comp68_joint.py` (59's joint trainer + the three mechanisms on
+rcopy steps). Gold: PUSH 0–15, NO-OP 16–48, POP 49–63 (pop starts at
+49: the read at 48 needs the top intact to emit rev[0]).
+
+Gate smoke (200 steps, seed 0, 67.2 s): rcopy 75.3% (66: 6.2%), pop
+19.8%, depth 5.50, loss 0.158, gold split already shaped (input push
+57.3% / mid noop 98.1% / output pop 40.3%), floor active 66.7% of
+tau>0.5 steps. smoke_pass FALSE on the entropy leg only (entropy at
+step 200 = 0.318 < 0.5); gate ran anyway — the stop rule is entropy
+~0.01, and the reading is confounded by the compressed tau anneal in
+a 200-step run (tau = 0.1 at step 200 vs ~0.98 in the 2000-step gate).
+
+Gate seed 0 (2000 steps, 631.8 s): rcopy 100.0%, eval loss 0.00008,
+but pop 6.2% < 10% (depth 23.02) — gate FAILS on the pop leg.
+Entropy@600 = 0.875 (passes) but gold output pop only 26.1% — the
+controller drifted off gold after supervision ended (act loss
+0.16 → 0.64, task loss 0.000). Trap diagnostic FAILS: task solved,
+mechanism not sustained.
+
+Gate seed 1 (2000 steps, 629.8 s): rcopy 99.4%, pop 21.9%, depth
+3.86, eval loss 0.021 — gate PASSES all legs. Entropy@600 = 0.843.
+Gold split input push 68.3% / mid noop 91.2% / output pop 62.6% —
+trap diagnostic PASSES. Checkpoint `checkpoints/comp68-gate-seed1.pt`.
+
+Joint smoke (200 steps, seed 1, 315.2 s): rcopy 90.6%, MQAR 83.4%,
+parity 100% at 16/32/64, sweep 44.3% at 64, all dissociations clean.
+smoke_pass TRUE.
+
+Joint headline (2000 steps, seed 1, 3026.0 s): rcopy 99.3%, MQAR
+89.2%, parity 100% at 16/32/64, sweep 61.5% at 64 pairs (34.6% at
+128). All three dissociations clean (read-zero → MQAR 1.7% only;
+stack-zero → rcopy 6.3% only; register-frozen → parity 48.6% only).
+Gold split survived joint training (input push 50.4% / mid noop
+88.8% / output pop 81.9%). Family, sweep and parity bars all PASS.
+
+VERDICT: WEAKENED PASS. Gate passed on one seed only (seed 1), joint
+passes from it. Init-dependent stack; coexistence demonstrated (no
+shared trunk composed through). JSONs: `torch-comp68-gate-rcopy.json`,
+`torch-comp68-gate-rcopy-seed1.json`, `torch-comp68-joint-seed1.json`
+(+ smokes `-s200`, `-s200-seed1`).

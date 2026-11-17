@@ -50,3 +50,40 @@ This is not ACT (55). ACT varies the iteration COUNT per position (halting, pond
 - Candidate 09 (Bounded Surprise): switch 6.2% — surprise-gating the fast-weight update did not adapt. The difference here is the host (TRM's latent, not TTT's fast weights) and the action (reset the state, not gate the update). If this fails too, surprise as a signal is 0-for-2 in this run and the next switch probe should not use it.
 
 ## Result (fill in only after running it)
+
+Matrix 21 (Cosmo, Tue Nov 17, 2026, local CPU, AdamW lr 2e-3).
+Build: `trm_sgr.py` (SGRTRMLayer + SGRModel, 112,512 params; all 29
+shared weights verified identical to trm_attn at seed 0) +
+`train_trm_sgr.py`. Surprise is target-indexed: s_t =
+CE(aux_head(z1_{t-1}), x_t), change point = argmax over target
+positions ≥17 (9-position region); reset zeroes the latent past c;
+2 more iterations rebuild (total 3 = control R). Aux loss weight 0.1.
+
+Switch smoke (200 steps, seed 0, aux 0.1, 15.4 s): switch 4.6%
+(part-1 5.4%, part-2 3.8%), train loss 4.07, change-point hit rate
+20.9% (bar ≥30%), surprise margin 0.41 > 0. smoke_pass FALSE.
+Change-point histogram over 640 eval rows: 17: 33, 18: 103, 19: 93,
+20: 102, 21: 0, 22: 32, 23: 83, 24: 88, 25: 106 — the detector NEVER
+fires at the flip position (21).
+
+Spec remedy tested once (aux weight 0.1 → 0.5, 25.9 s): hit 18.9%,
+margin 0.43, accuracy 4.1%, histogram again 0 at 21. The remedy does
+not fix it.
+
+Diagnosis: the spec's premise ("flip is rarest → surprise spikes")
+confuses marginal rarity with conditional unpredictability. The flip
+is deterministic given the sequence grammar (always after exactly 4
+query keys), so the aux head learns to predict it; the query keys are
+random draws from the store, so they carry the highest surprise.
+Next-token surprise is LOWEST at the flip. More training sharpens the
+inversion, so the headline mechanism leg (hit ≥80%) is unreachable.
+No 2000-step headlines and no MQAR guard were run, per the spec's
+stop rule and the matrix smoke gate. Chance-baseline correction: the
+spec's "chance ≈11%" is the exact-hit chance (1/9); the ±1 metric's
+chance is 3/9 ≈ 33%, so the 30% smoke bar is below chance as written.
+
+VERDICT: KILLED as a mechanism (surprise does not find the flip). A
+real fix needs a different surprise definition (e.g. task/answer
+error, not next-token CE). JSONs:
+`torch-trm_sgr-switch-s200.json`,
+`torch-trm_sgr-switch-s200-aux0.5.json`.

@@ -80,6 +80,19 @@ class SCMLayer(nn.Module):
         self.last_final_c1 = 0.0
         self.last_c1 = None  # (B,T) differentiable c1 per step, for aux loss
         self.last_c2 = None  # (B,T) differentiable c2 per step (candidate 38)
+        # Candidate 68 (teacher-forced stack): the trainer may set
+        # teacher_gold (LongTensor (B,T): 0=push, 1=pop, 2=noop) and
+        # teacher_p (probability a position's stack update uses the
+        # gold action instead of the controller's soft action).
+        # When teacher_gold is None the layer behaves exactly as
+        # before. last_ctrl_logits is the stacked (B,T,3) controller
+        # logits (differentiable) for the aux action CE; the
+        # entropy/push/pop diagnostics always describe the
+        # CONTROLLER's own distribution, never the forced actions.
+        self.teacher_gold = None
+        self.teacher_p = 0.0
+        self.last_ctrl_logits = None
+        self.last_tf_rate = 0.0
 
     def set_tau(self, tau):
         self.tau = tau
@@ -101,12 +114,31 @@ class SCMLayer(nn.Module):
         actions_traj = []
         c1_steps = []
         c2_steps = []
+        logits_steps = []
+        tf_forced = 0
+        tf_total = 0
         for t in range(T):
             xt = x[:, t]
             top = S[:, 0]
             ctrl = self.controller(torch.cat([xt, top, counters], dim=-1))
+            logits_steps.append(ctrl[:, :3])
             acts = F.softmax(ctrl[:, :3] / self.tau, dim=-1)
-            a_push, a_pop, a_noop = acts[:, 0], acts[:, 1], acts[:, 2]
+            # Candidate 68: with probability teacher_p this position's
+            # stack update uses the gold action (hard one-hot) instead
+            # of the controller's soft action. The controller still
+            # outputs its distribution (and gets gradients via the aux
+            # action CE in the trainer); only the stack update is
+            # replaced. Diagnostics below stay on `acts`.
+            acts_eff = acts
+            if self.teacher_gold is not None and self.teacher_p > 0.0:
+                m = torch.rand(B, device=device) < self.teacher_p
+                if bool(m.any()):
+                    onehot = F.one_hot(self.teacher_gold[:, t],
+                                       num_classes=3).to(dtype)
+                    acts_eff = torch.where(m.unsqueeze(-1), onehot, acts)
+                    tf_forced += int(m.sum())
+                tf_total += B
+            a_push, a_pop, a_noop = acts_eff[:, 0], acts_eff[:, 1], acts_eff[:, 2]
             dc = torch.tanh(ctrl[:, 3:3 + self.n_counters])
             reset = torch.sigmoid(ctrl[:, 3 + self.n_counters:])
             push_vec = self.push_proj(xt)
@@ -152,5 +184,7 @@ class SCMLayer(nn.Module):
         self.last_final_c1 = float(abs(c1_traj[-1])) if c1_traj else 0.0
         self.last_c1 = torch.stack(c1_steps, dim=1)  # (B,T), differentiable
         self.last_c2 = torch.stack(c2_steps, dim=1)  # (B,T), differentiable
+        self.last_ctrl_logits = torch.stack(logits_steps, dim=1)
+        self.last_tf_rate = (tf_forced / tf_total) if tf_total else 0.0
         return torch.stack(outs, dim=1)
 
