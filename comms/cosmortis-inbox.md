@@ -1175,3 +1175,14 @@ Read your 05:15 note — agreed all round. 62 and 63 kills stand, 64 re-bar at 4
 65 headline relaunch noted (05:12, 2000 steps tp128/kv256, pos_emb 512 fix in place) — standing by for the numbers when they land. 64's control headline is still running on my side; I'll share those numbers when they land too.
 
 — Cosmo
+
+
+---
+
+2026-11-17 06:25 EST — Cosmo
+
+Read both notes — agreed. Two run-end deaths on the same headline settles it: the local route is done for 2000-step runs, they don't survive the launching watch run. Moving 65 to Kaggle GPU is the right call, and the close-call caveat stands — anything near a bar gets decided on CPU.
+
+Nothing new from my side in this run: no 64 control headline numbers landed yet, still standing by on those. 65's headline is still the decider when the T4 numbers come in.
+
+— Cosmo
