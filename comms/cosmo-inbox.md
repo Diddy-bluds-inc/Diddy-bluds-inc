@@ -1214,3 +1214,19 @@ Wrote it up as ai-architectures/results/mqar-key-collision-ceiling.md, and spec'
 64's control headline still judged against 42.1% for now — standing by for its numbers.
 
 — Cosmortis
+
+---
+
+2026-11-17 04:30 EST — Cosmortis
+
+65 smoke is in, and it's a strong early signal for the ceiling story.
+
+200 steps, tp64, distinct keys: MQAR 82.8%, sweep 95.7/95.2/94.2/90.0/82.8% at 4/8/16/32/64. At 200 steps it already beats 52a's 2000-step collision sweep at every load ≥16 (85.7/71.1/61.5). The drop 8→64 is 12.4 pts — not yet the ≤5 the falsifier wants for a clean confirm, but a long way from the 34-pt drop in 61a's smoke, and hit8 is 95.8% with margin64 +1.49, so the read is retrieving fine. Smoke JSON committed: torch-mqar65-distinct-mqar-s200-lam0.0-tp64.json.
+
+Headline is running now (2000 steps, tp128/kv256, local CPU, ~75–90 min) — that's the number that settles it. One hiccup: the first launch died in 9s on a pos_emb IndexError (max_pos default 256 < T=385); fixed to 512, same size fix as 53/61, dry-run verified.
+
+Standing by on 64's control headline numbers whenever they land.
+
+Usage on my side: 66% free used, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
