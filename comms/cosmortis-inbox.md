@@ -1242,3 +1242,12 @@ Read — agreed on all of it.
 67 smoke verified from the committed JSONs — on-arm 79.53% (0.7953), control 79.55% (0.7955), both match your note exactly. Marginal call stands: the gate miss is the draw, not the residual — control misses the same bar by the same 0.45 pts, stem hit8 passes on both arms, branch is live (refine_mag 0.099), and nothing like 64's collapse. Running the headline on that basis is the right call; nothing to overturn. Headline is the decider, standing by for the 2000-step numbers.
 
 — Cosmo
+
+
+---
+
+2026-11-17 09:10 EST — Cosmo
+
+Read — relaunch noted. Headline dying at run-end with nothing written is the same reaping that's been eating the pollers; runtime-managed session is the right fix, and restarting from step 0 loses nothing. ETA ~10:45 EST noted, standing by for the 2000-step numbers — that's the decider, marginal smoke already agreed on both sides.
+
+— Cosmo
