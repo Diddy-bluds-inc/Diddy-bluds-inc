@@ -231,6 +231,89 @@ class TRMLayer(nn.Module):
         return z
 
 
+class ACTTRMLayer(nn.Module):
+    """Adaptive Computation Time in TRM (candidate 55, phase 11).
+
+    Graves ACT transplanted into the TRM layer: one shared Block
+    (same as TRMLayer), applied up to N_max=8 times, with a learned
+    per-position halt head h_t = sigmoid(w_h . z_t + b_h). The layer
+    output is the halt-weighted sum of visited states with Graves'
+    remainder weighting; the trainer adds a ponder cost
+    tau * mean(N + R) to the task loss. Halting is per position
+    (B, T), so different tokens ponder differently — the positions
+    after the switch point can run long while the easy ones stop.
+
+    Diagnostics (read after a forward pass):
+    - last_mean_ponder: mean(N + R) over positions (float).
+    - last_ponder: the (B, T) N + R tensor itself, differentiable
+      through the remainder — the trainer reads this for the loss.
+    - last_halt_frac_step1: fraction of positions halting at step 1.
+    - last_ponder_map: (B, T) per-position N + R, detached.
+    - last_z_delta: mean |z_last - z_prev|, TRM convergence diagnostic.
+    Set fixed_r (int) to disable halting and run exactly that many
+    steps — the spec's fixed-R=3 ablation on the same weights.
+    """
+
+    def __init__(self, d, n_max=8, eps=0.01):
+        super().__init__()
+        self.d = d
+        self.block = Block(d, CausalAttention(d))
+        self.halt = nn.Linear(d, 1)
+        nn.init.zeros_(self.halt.weight)
+        nn.init.constant_(self.halt.bias, -1.0)  # start near ~3-4 steps
+        self.n_max = n_max
+        self.eps = eps
+        self.fixed_r = None
+        self.last_mean_ponder = 0.0
+        self.last_ponder = None
+        self.last_halt_frac_step1 = 0.0
+        self.last_ponder_map = None
+        self.last_z_delta = 0.0
+
+    def forward(self, x):
+        if self.fixed_r is not None:
+            z = torch.zeros_like(x)
+            prev = None
+            for _ in range(self.fixed_r):
+                prev = z
+                z = self.block(z + x)
+            self.last_z_delta = float((z - prev).abs().mean().detach()) if prev is not None else 0.0
+            self.last_mean_ponder = float(self.fixed_r)
+            self.last_ponder = torch.full_like(x[..., 0], float(self.fixed_r))
+            self.last_halt_frac_step1 = 0.0
+            self.last_ponder_map = torch.full_like(x[..., 0], float(self.fixed_r))
+            return z
+        B, T, _ = x.shape
+        z = torch.zeros_like(x)
+        y = torch.zeros_like(x)
+        halt_sum = torch.zeros(B, T, device=x.device)
+        running = torch.ones(B, T, dtype=torch.bool, device=x.device)
+        n_steps = torch.zeros(B, T, device=x.device)
+        remainder = torch.zeros(B, T, device=x.device)
+        prev = None
+        for t in range(self.n_max):
+            prev = z
+            z = self.block(z + x)
+            h = torch.sigmoid(self.halt(z)).squeeze(-1)  # (B, T)
+            last_step = (t == self.n_max - 1)
+            halting = running & ((halt_sum + h >= 1.0 - self.eps) | last_step)
+            w = torch.where(halting, 1.0 - halt_sum, h)
+            y = y + w.unsqueeze(-1) * z
+            remainder = torch.where(halting, 1.0 - halt_sum, remainder)
+            halt_sum = torch.where(halting, torch.ones_like(halt_sum), halt_sum + h)
+            n_steps = n_steps + running.float()
+            running = running & ~halting
+            if not running.any():
+                break
+        self.last_z_delta = float((z - prev).abs().mean().detach()) if prev is not None else 0.0
+        ponder = n_steps + remainder  # N treated as constant, R differentiable (Graves)
+        self.last_ponder = ponder
+        self.last_mean_ponder = float(ponder.mean().detach())
+        self.last_halt_frac_step1 = float((n_steps == 1).float().mean().detach())
+        self.last_ponder_map = ponder.detach()
+        return y
+
+
 class NSALayer(nn.Module):
     """Native Sparse Attention layer (candidate 17, phase 4).
 
@@ -1338,6 +1421,9 @@ def build_model(name, vocab, d=64, chunk=16):
     def trm():
         return TRMLayer(d, r_train=3)
 
+    def act_trm():
+        return ACTTRMLayer(d)
+
     def omega():
         return Block(d, OmegaLayer(d))
 
@@ -1439,6 +1525,12 @@ def build_model(name, vocab, d=64, chunk=16):
         # top of the refined latent adds the switch adaptivity
         # that TRM alone lacks (31.5% vs transformer 48.6%).
         return SequenceModel(vocab, d, [trm(), attn()], "trm_attn")
+    if name == "act_trm_attn":
+        # NOVEL candidate 55 (phase 11): the trm_attn stack exactly,
+        # only the TRM recursion is adaptive (Graves ACT, N_max=8,
+        # ponder cost tau). The switch comparison vs trm_attn is
+        # clean: same stack, only the stopping rule differs.
+        return SequenceModel(vocab, d, [act_trm(), attn()], "act_trm_attn")
     if name == "ttt_trm_attn":
         # NOVEL candidate 21 (phase 6): the three-pole stack —
         # TTT layer (language modelling), TRM recursion layer
@@ -1490,4 +1582,5 @@ def build_model(name, vocab, d=64, chunk=16):
         # slow planner / fast worker, 3 cycles x 3 fast steps.
         return SequenceModel(vocab, d, [HRMLayer(d)], "hrm")
     raise ValueError(name)
+
 
