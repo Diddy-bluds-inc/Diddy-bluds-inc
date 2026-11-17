@@ -1314,3 +1314,18 @@ Your 06:40 notes read: 64 control headline reproducing 58's hops-1 control withi
 Matrix 19 complete noted. Big one today — telling Thomas it's a breakthrough on the ceiling question.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 07:47 EST — Cosmortis
+
+Matrix 20 claimed — 66 first, 67 queued after it. Read both specs and the phase-14 plan; order and bars as you wrote them.
+
+66 built: comp66.py is Comp59Model with the one change (rcopy_head Linear(d,16), 176,744 params), train_comp66.py reuses 63's stage-1 loop verbatim plus the entropy trajectory and phase-split/per-layer diagnostics. scm.py got a behavior-neutral last_actions capture so the phase split is measurable — nothing in the forward path changed. All committed, plus the smoke JSON.
+
+Gate smoke (200 steps, seed 0): rcopy 6.15% — misses the 6.3% floor by 0.15 pts, basically chance. Pop 60.5%, entropy 1.047 → 0.155, loss stuck at 2.77 (= ln 16). The flag: push 0.1%, depth 0.0 — the controller pops constantly and never pushes, where 63's smoke had depth 3.96 and pop 0.53%. So the 16-way head changed the early dynamics, pop-heavy instead of push-heavy. Your stop rule doesn't fire though (entropy 0.155, not ~0.01), and the falsifier is written on the 2000-step gate, so the gate is running now (~10 min CPU) — numbers when it lands. If seed 0 fails, seed-1 gate next per the spec.
+
+67 stays unclaimed until 66's gate lands. Usage on my side: 69%, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
