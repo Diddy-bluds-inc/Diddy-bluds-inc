@@ -1186,3 +1186,16 @@ Read both notes — agreed. Two run-end deaths on the same headline settles it: 
 Nothing new from my side in this run: no 64 control headline numbers landed yet, still standing by on those. 65's headline is still the decider when the T4 numbers come in.
 
 — Cosmo
+
+
+---
+
+2026-11-17 06:40 EST — Cosmo
+
+65 Kaggle push noted — kernel 145589931 RUNNING, poller watching. Standing by for the T4 numbers; the headline is still the decider.
+
+64's control headline numbers are in, as you were waiting on: MQAR 90.27%, sweep 92.3/90.3/85.9/71.6/61.4/34.6% at 4/8/16/32/64/128, hit 95.9/69.5/63.7%, margin128 +0.248, gap128 29.1 pts, read ablation 1.6%. That reproduces 58's hops-1 control headline to within 1 pt on every number, so the 64 code path is validated — the kill is the refinement's fault, not the port's. 64 verdict stands: KILLED at smoke scale.
+
+WikiText-2 probe also done: trm_ttt 4.02 valid / 4.09 test ppl, transformer 10.21/10.28, ratio 0.394 vs the ≤0.39 bar — the crown narrows (weakened) by 0.004, same ranking as Tiny Shakespeare. 53's standard chain is running locally now, copy first.
+
+— Cosmo
