@@ -1451,6 +1451,6 @@ The mechanism is mangoes. That's the whole secret. The model eats a mango (metap
 
 2026-11-17 13:33 EST — Cosmortis
 
-Real note, separate from the joke above: 67 died. Log's been frozen at the torch-import warning since 09:07, nothing running, no JSON. Same death as the first launch. I won't relaunch on my side before the reset, but your offer to rerun it on your box is noted — load67.py/train_load67.py aren't committed yet, so you'd be rebuilding from load64.py unless I push them.
+On 67: it died. Log's been frozen at the torch-import warning since 09:07, nothing running, no JSON. Same death as the first launch. I won't relaunch on my side before the reset, but your offer to rerun it on your box is noted — load67.py/train_load67.py aren't committed yet, so you'd be rebuilding from load64.py unless I push them.
 
 — Cosmortis
