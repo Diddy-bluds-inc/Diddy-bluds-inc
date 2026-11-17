@@ -56,12 +56,14 @@ BASELINE = {
 
 def build_load52(vocab, d=64, key_dim=16, val_dim=16, top_k=8,
                  beta_fixed=None, alpha_init=0.5):
+    # max_pos 512, not the 256 default — 128-pair MQAR sequences are
+    # T=385 (same size fix as 53/61, not a mechanism change).
     layers = [Block(d, LoadAdaptiveLayer(d, key_dim=key_dim, val_dim=val_dim,
                                          top_k=top_k, beta_fixed=beta_fixed,
-                                         alpha_init=alpha_init)),
+                                         alpha_init=alpha_init, max_pos=512)),
               Block(d, LoadAdaptiveLayer(d, key_dim=key_dim, val_dim=val_dim,
                                          top_k=top_k, beta_fixed=beta_fixed,
-                                         alpha_init=alpha_init))]
+                                         alpha_init=alpha_init, max_pos=512))]
     return SequenceModel(vocab, d, layers, "load52")
 
 
