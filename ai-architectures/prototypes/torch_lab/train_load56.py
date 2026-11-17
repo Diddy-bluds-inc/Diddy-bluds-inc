@@ -58,6 +58,15 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
 DATA = ROOT / "data" / "tiny-shakespeare.txt"
 
+# Device support (matrix 18 Kaggle note, same pattern as
+# train_load58.py): local runs stay on CPU by default; the Kaggle
+# kernel passes device="cuda". All batch fetches go through _mv.
+DEV = torch.device("cpu")
+
+
+def _mv(x, y, mask):
+    return x.to(DEV), y.to(DEV), mask.to(DEV)
+
 DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "rcopy": 1500, "parity": 1000,
                  "charlm": 1500, "switch": 2000}
 
@@ -167,6 +176,7 @@ def _eval_parity(model, layers, batch, length, n_batches=10, ablate=None,
     with torch.no_grad():
         for i in range(n_batches):
             x, y, mask = batch_parity(batch, length=length, seed=90000 + i)
+            x, y, mask = _mv(x, y, mask)
             logits = model(x)
             accs.append(masked_acc(logits, y, mask))
     _set_eval(layers)
@@ -186,6 +196,7 @@ def _eval_generic(model, layers, task, batch, lm, n_batches=10,
                 x, y, mask = lm.batch(batch, seed=90000 + i, split="val")
             else:
                 x, y, mask = get_batch(task, batch, seed=90000 + i, **kw)
+            x, y, mask = _mv(x, y, mask)
             logits = model(x)
             eval_losses.append(masked_ce(logits, y, mask).item())
             accs.append(masked_acc(logits, y, mask))
@@ -229,6 +240,7 @@ def _eval_hit_rate(model, layers, batch, n_pairs, n_batches=5):
         for i in range(n_batches):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i,
                                    n_pairs=n_pairs, n_queries=n_pairs)
+            x, y, mask = _mv(x, y, mask)
             _ = model(x)
             B, T = x.shape
             for l in layers:
@@ -269,6 +281,7 @@ def _eval_margin(model, layers, batch, n_pairs, n_batches=5):
         for i in range(n_batches):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i,
                                    n_pairs=n_pairs, n_queries=n_pairs)
+            x, y, mask = _mv(x, y, mask)
             _ = model(x)
             found = _positive_entries(x, mask, "mqar")
             if found is None:
@@ -319,7 +332,10 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         key_dim=16, val_dim=16, top_k=8, beta_fixed=None,
         alpha_init=0.5, lam=0.1, train_pairs=8,
         train_len=16, eval_lens=(16, 32, 64),
-        prefix="load56", lam_orth=0.0, train_pairs_list=None):
+        prefix="load56", lam_orth=0.0, train_pairs_list=None,
+        device="cpu"):
+    global DEV
+    DEV = torch.device(device)
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
     lm = CharLM(DATA) if task == "charlm" else None
@@ -327,6 +343,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
     model = build_load56(vocab, d=d, key_dim=key_dim, val_dim=val_dim,
                          top_k=top_k, beta_fixed=beta_fixed,
                          alpha_init=alpha_init)
+    model.to(DEV)
     layers = load48_layers(model)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
@@ -352,6 +369,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
                                    n_pairs=tp, n_queries=tp)
         else:
             x, y, mask = get_batch(task, batch, seed=1000 + step)
+        x, y, mask = _mv(x, y, mask)
         logits = model(x)
         loss = masked_ce(logits, y, mask)
         if lam > 0:
@@ -394,6 +412,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         "beta_fixed": beta_fixed,
         "alpha_init": alpha_init,
         "lambda_contrastive": lam,
+        "device": str(DEV),
         "train_pairs": train_pairs if task == "mqar" else None,
         "train_pairs_list": list(train_pairs_list) if train_pairs_list else None,
         "lambda_orth": lam_orth,
@@ -598,6 +617,7 @@ if __name__ == "__main__":
     ap.add_argument("--train-pairs-list", type=int, nargs="+", default=None)
     ap.add_argument("--lam-orth", type=float, default=0.0)
     ap.add_argument("--prefix", default="load56")
+    ap.add_argument("--device", default="cpu")
     ap.add_argument("--train-len", type=int, default=16)
     ap.add_argument("--eval-lens", type=int, nargs="+", default=[16, 32, 64])
     ap.add_argument("--seed", type=int, default=0)
@@ -608,5 +628,6 @@ if __name__ == "__main__":
         train_pairs=args.train_pairs,
         train_pairs_list=args.train_pairs_list,
         lam_orth=args.lam_orth, prefix=args.prefix,
+        device=args.device,
         train_len=args.train_len, eval_lens=tuple(args.eval_lens),
         seed=args.seed)

@@ -60,3 +60,12 @@ The read mechanism itself is borrowed, deliberately: it is the same content-addr
 
 ## Result (fill in only after running it)
 
+HEADLINE DONE 2026-11-17 (matrix 18, local CPU, seed 0, AdamW lr 2e-3, 2000 steps, d=64, 8 slots).
+
+Smokes (200 steps): 57a (lam=1.0) MQAR 5.7%, sweep 9.7 / 5.7 / 3.4 / 2.8 / 2.2%, slot cosine -0.004, read entropy 2.85 bits, input gate 0.48, read ablation 5.4%, smoke_pass TRUE. 57b (lam=0) MQAR 5.5%, slot cosine 0.851, read entropy 2.98 bits, smoke_pass TRUE. Both smokes show the read barely selecting (2.85 / 2.98 bits vs 3.0 uniform — nearly a mean in disguise).
+57a MQAR headline (lam=1.0, 539.2 s): MQAR **7.2%** (bar > 46.7%), sweep 10.7 / 7.2 / 5.4 / 3.6 / 2.9%, slot cosine **0.002**, read entropy **0.86 bits** (selective), input gate 0.36 / forget gate 0.52, slot norm 5.24, read ablation 6.2%, no-interaction ablation 7.1%.
+57a multihop headline (lam=1.0, 460.1 s): **DIVERGED — NaN, 1.5%** (bar > 40%). Clean for ~1000 steps (cosine ~0, norms ~3), then slot norm jumps to 2249 in one 50-step interval and the loss goes NaN — same divergence signature as 46/51.
+57b MQAR headline (lam=0, 489.4 s): MQAR **12.4%**, sweep 17.1 / 12.4 / 8.0 / 4.6 / 3.0%, slot cosine 0.885 (collapsed), read entropy 2.36 bits, slot norm 19.7 (exploded), read ablation 6.9%.
+VERDICT: KILLED — both variants fail, both headline halves fail (MQAR and 2-hop), and the no-interaction ablation confirms the interaction is decoration (7.1% vs 7.2%). This is the sharpest kill in the matrix, because every diagnostic 51 said was the failure is FIXED and the model still fails: the read learned to select (0.86 bits), the slots stayed diverse (cosine 0.002), the gates stayed open (0.36), the slots hold content (norm 5.24) — and MQAR is 7.2%, worse than 51's 10.3%. The spec's predicted failure mode is the verdict: **the write is the failure**. Diverse slots the read can select, holding content the task cannot use. The penalty does NOT earn its keep: 57b (12.4%) beats 57a (7.2%) and reproduces 51's lam=0 control (12.5%) — the penalty buys diversity and selectivity and loses accuracy. The RMC line (46/51/57) is now three kills deep on the same shape. Follow-up: distinct per-slot writes (the notebook idea from 46/51), not another read.
+Results: torch-rmc_psr-mqar-s200-lam1.0.json, torch-rmc_psr-mqar-s200-lam0.0.json, torch-rmc_psr-mqar-lam1.0.json, torch-rmc_psr-multihop-lam1.0.json, torch-rmc_psr-mqar-lam0.0.json.
+

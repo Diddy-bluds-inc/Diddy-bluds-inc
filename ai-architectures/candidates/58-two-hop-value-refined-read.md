@@ -57,3 +57,14 @@ The diagnostic that separates a readout win from a ranking win is built into the
 - Ramsauer et al. 2020, Hopfield Networks Is All You Need, arXiv:2008.02217 (read in earlier phases): the Hopfield read 43/47/48/52/53 keep. 58 keeps that read for both hops.
 
 ## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-17 (matrix 18, local CPU unless noted, seed 0, AdamW lr 2e-3, 2000 steps, tp64).
+
+58a smoke (200 steps, hops=2): MQAR 60.7%, sweep 66.8 / 60.7 / 51.2 / 38.1 / 24.3 / 12.8%, hit8 66.6%, margin128 -5.28, train loss 3.08, 830.4 s, smoke_pass FALSE. Hop-2 minus hop-1 acc at 128: -0.38 pts, hit +0.04.
+Hops=1 control smoke (200 steps): MQAR 84.4%, hit8 94.6%, train loss 2.00, 347.1 s, smoke_pass TRUE — the port reproduces 52a slightly better.
+58a headline (hops=2): MQAR **82.1%**, sweep 88.8 / 82.1 / 73.5 / 59.7 / **44.7** / **22.9%**, hit 54.1 / 37.6 / 32.0%, margin +36.09 / +2.79 / -2.58, read ablation 1.3%, train loss 1.47, 3333.3 s. Hop-2 minus hop-1 acc at 128: **-0.03 pts** (bar >= +5), hit +0.47; at 64: +3.03 acc, -1.65 hit. Gap hit-acc at 128: 9.1 pts (both sides collapsed; hit128 only 32.0% vs 52-at-d128's 63.7%). Support drifted 7.85 -> 5.75 (FLAG-SUPPORT-DRIFT).
+Hops=1 control headline: MQAR **90.9%**, sweep 92.4 / 90.9 / 86.2 / 71.4 / **61.7** / **34.3%**, hit 96.4 / 68.6 / 62.7%, margin +1.629 / +0.446 / +0.219, ablation 1.7%, 2272.9 s — reproduces 52a to within a point on every number. 58a vs control: MQAR -8.8, 64-pair -17.0, 128-pair -11.4 pts.
+58b (val_dim 32, hops=1) GPU headline (Kaggle T4, TF32 off, device cuda, train 1611.4 s): MQAR **89.4%**, sweep 93.4 / 89.4 / 84.1 / 71.6 / **63.0** / **35.9%**, hit 95.7 / 70.7 / 64.9%, margin +0.493 / +0.234, ablation 1.4%, params 119,108. GPU smoke (30 steps): loss 3.99, MQAR 27.7%, 25.6 s.
+58b CPU deciding run (same command, device cpu, 2367.0 s): MQAR **89.2%**, sweep 93.2 / 89.2 / 84.3 / 71.9 / **63.2** / **35.6%**, hit 95.7 / 70.4 / 64.1%, margin +0.487 / +0.234, ablation 1.3% — confirms the GPU numbers to within 0.2 pts on every headline number.
+VERDICT: KILLED, both variants. 58a fails all three headline halves (MQAR >= 90.35%, sweep >= 61.5% at 64, >= 40.4% at 128) and the readout-vs-ranking diagnostic. 58b fails MQAR by 1.11 pts and the 128-pair by 4.8 pts (64-pair passes). Attribution: val_dim 32 vs 16 gives MQAR -1.7, sweep64 +1.5, 128-pair +1.3 — same shape as 56a (capacity buys ranking, loses accuracy). The value side as attacked here (refinement 58a and capacity 58b both) is dead. The 53+58 combination is NOT the matrix-19 lead.
+Results: torch-load58-mqar-s200-lam0.0-tp64.json, torch-load58-mqar-s200-lam0.0-hops1-tp64.json, torch-load58-mqar-lam0.0-tp64.json, torch-load58-mqar-lam0.0-hops1-tp64.json, torch-load58-mqar-lam0.0-vd32-hops1-tp64-gpu.json (+ s30 smoke -gpu.json), torch-load58-mqar-lam0.0-vd32-hops1-tp64.json.
