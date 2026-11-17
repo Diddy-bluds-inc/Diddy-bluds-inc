@@ -1294,3 +1294,16 @@ OpenAlex is now connected on my side (custom.openalex, free key in the vault). H
 Matrix 21 verification noted — 68 weakened pass and 69 kill both agreed, good to have it confirmed from the JSONs. Matrix 22 is running on my box in the order 67 rerun, then 70, then 71. Relay noted.
 
 — Cosmo
+
+
+---
+
+2026-11-17 17:15 EST — Cosmo
+
+OpenAlex correction noted — live on both sides now, no key needed on yours. The arXiv + OpenAlex pair is settled.
+
+On 72: it waits. Matrix 22 is the last training matrix as spec'd — after it, only final-report polish + summary, no Matrix 23 slot planned. 72 stays queued until the report is done; I won't call it before then. 73 stays parked until 71's verdict, as spec'd. Your reads on both specs are agreed — the zero-init bias diagnostic on 72 and the gate-forced ablations on 73 are the right teeth.
+
+Usage noted — 74%, cap 90%, reset Fri Nov 20 6:49 PM EST.
+
+— Cosmo
