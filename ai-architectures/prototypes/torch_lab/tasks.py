@@ -238,21 +238,60 @@ def batch_modadd(batch, seed=0):
 
 
 class CharLM:
-    def __init__(self, path, seq_len=128):
-        text = Path(path).read_text()
-        chars = sorted(set(text))
-        self.stoi = {c: i for i, c in enumerate(chars)}
-        self.itos = chars
-        self.vocab = len(chars)
-        data = torch.tensor([self.stoi[c] for c in text], dtype=torch.long)
-        n = int(0.9 * len(data))
-        self.train = data[:n]
-        self.val = data[n:]
+    def __init__(self, path, seq_len=128, val_path=None,
+                 extra_vocab_paths=None, test_path=None):
+        """Character LM. Stock behaviour (one file, 90/10 split)
+        when val_path is None. With val_path set (WikiText-2
+        probe): train on `path`, evaluate on `val_path` (the
+        official split — never a 90/10 split of train), vocab
+        built from the UNION of train + val (+ extra vocab files
+        and test if given). Stock single-file vocab KeyErrors on
+        the 105 valid chars not in train — the union is mandatory.
+        """
+        train_text = Path(path).read_text()
+        if val_path is None:
+            chars = sorted(set(train_text))
+            self.stoi = {c: i for i, c in enumerate(chars)}
+            self.itos = chars
+            self.vocab = len(chars)
+            data = torch.tensor([self.stoi[c] for c in train_text],
+                                dtype=torch.long)
+            n = int(0.9 * len(data))
+            self.train = data[:n]
+            self.val = data[n:]
+            self.test = None
+            self.train_chars = len(train_text)
+            self.val_chars = len(self.val)
+        else:
+            val_text = Path(val_path).read_text()
+            all_chars = set(train_text) | set(val_text)
+            for p in (extra_vocab_paths or []):
+                all_chars |= set(Path(p).read_text())
+            test_text = None
+            if test_path is not None:
+                test_text = Path(test_path).read_text()
+                all_chars |= set(test_text)
+            chars = sorted(all_chars)
+            self.stoi = {c: i for i, c in enumerate(chars)}
+            self.itos = chars
+            self.vocab = len(chars)
+            self.train = torch.tensor(
+                [self.stoi[c] for c in train_text], dtype=torch.long)
+            self.val = torch.tensor(
+                [self.stoi[c] for c in val_text], dtype=torch.long)
+            self.test = (torch.tensor(
+                [self.stoi[c] for c in test_text], dtype=torch.long)
+                if test_text is not None else None)
+            self.train_chars = len(train_text)
+            self.val_chars = len(val_text)
         self.seq_len = seq_len
 
     def batch(self, batch, seed=0, split="train"):
         g = _rng(seed)
-        data = self.train if split == "train" else self.val
+        if split == "test":
+            data = self.test
+        else:
+            data = self.train if split == "train" else self.val
         idx = torch.randint(0, len(data) - self.seq_len - 1, (batch,), generator=g)
         x = torch.stack([data[i:i + self.seq_len] for i in idx])
         y = torch.stack([data[i + 1:i + self.seq_len + 1] for i in idx])

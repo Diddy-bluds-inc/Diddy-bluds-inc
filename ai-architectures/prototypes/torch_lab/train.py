@@ -24,9 +24,25 @@ from tasks import VOCAB, CharLM, get_batch
 ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
 DATA = ROOT / "data" / "tiny-shakespeare.txt"
+WT2_DIR = ROOT / "data" / "wikitext2-raw-v1"
 
 DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "switch": 2000,
                  "mqar16": 2000, "multihop": 2000, "modadd": 2000}
+
+
+def _make_lm(task, lm_data):
+    """CharLM for the task. lm_data 'tiny' = stock Tiny
+    Shakespeare (single file, 90/10 split). 'wikitext2' =
+    WikiText-2 probe (survey/wikitext2-probe.md): official
+    train/valid split, union vocab train+valid+test (1,153
+    chars), test held out for confirmation only."""
+    if task != "charlm":
+        return None
+    if lm_data == "wikitext2":
+        return CharLM(WT2_DIR / "train.txt",
+                      val_path=WT2_DIR / "valid.txt",
+                      test_path=WT2_DIR / "test.txt")
+    return CharLM(DATA)
 
 
 def masked_ce(logits, y, mask):
@@ -42,10 +58,10 @@ def masked_acc(logits, y, mask):
 
 
 def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16, eval_r=None,
-        ponder_tau=0.0):
+        ponder_tau=0.0, lm_data="tiny"):
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
-    lm = CharLM(DATA) if task == "charlm" else None
+    lm = _make_lm(task, lm_data)
     vocab = lm.vocab if lm else VOCAB[task]
     model = build_model(model_name, vocab, d=d, chunk=chunk)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
@@ -107,7 +123,16 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
                     ponder_pre.append(float(pm[:, qpos[:half]].mean()))
                     ponder_post.append(float(pm[:, qpos[half:]].mean()))
                 break
-    # Candidate 55 ablation (mandatory): halting disabled, fixed R=3
+    # WikiText-2 probe: test split is confirmation only, run after
+    # the valid numbers (same 10 fresh batches, seeds 90000+i).
+    test_losses, test_accs = [], []
+    if lm is not None and lm_data == "wikitext2" and lm.test is not None:
+        with torch.no_grad():
+            for i in range(10):
+                x, y, mask = lm.batch(batch, seed=90000 + i, split="test")
+                logits = model(x)
+                test_losses.append(masked_ce(logits, y, mask).item())
+                test_accs.append(masked_acc(logits, y, mask))
     # (plain trm_attn behaviour) on the same trained weights. Only
     # for switch — the falsifier's ablation bar lives there.
     ablation_switch_fixed_r3 = None
@@ -165,6 +190,15 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         result["heldout_accuracy_shuffled"] = result_shuffled
     if task == "charlm":
         result["val_perplexity"] = float(math.exp(result["eval_loss"]))
+    if lm is not None and lm_data == "wikitext2":
+        result["lm_corpus"] = "wikitext2-raw-v1"
+        result["lm_vocab"] = lm.vocab
+        result["lm_train_chars"] = lm.train_chars
+        result["lm_val_chars"] = lm.val_chars
+        if test_losses:
+            result["test_eval_loss"] = float(sum(test_losses) / len(test_losses))
+            result["test_perplexity"] = float(math.exp(result["test_eval_loss"]))
+            result["test_accuracy"] = float(sum(test_accs) / len(test_accs))
     if model_name == "skip_lm":
         # re-run one batch to read the skip rate
         with torch.no_grad():
@@ -228,6 +262,8 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         suffix += f"-seed{seed}"
     if ponder_tau != 0.0:
         suffix += f"-tau{ponder_tau}"
+    if task == "charlm" and lm_data == "wikitext2":
+        suffix += "-wt2"
     path = RESULTS / f"torch-{model_name}-{task}{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -246,6 +282,7 @@ if __name__ == "__main__":
     ap.add_argument("--eval_r", type=int, default=None)
     ap.add_argument("--ponder-tau", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--lm-data", choices=["tiny", "wikitext2"], default="tiny")
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
     if args.all:
@@ -256,5 +293,5 @@ if __name__ == "__main__":
         for m in ("transformer", "deltanet", "hybrid31"):
             run(m, "charlm", steps=args.steps, batch=args.batch, lr=args.lr)
     else:
-        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed, ponder_tau=args.ponder_tau)
+        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed, ponder_tau=args.ponder_tau, lm_data=args.lm_data)
 

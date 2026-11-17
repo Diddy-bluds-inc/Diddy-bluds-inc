@@ -56,3 +56,10 @@ Primary (1500 steps, d=64, valid perplexity):
 - Tiny Shakespeare baselines (committed result JSONs, re-read this session): `torch-trm_ttt-charlm.json` 3.86 ppl (1500/d64), `torch-transformer-charlm.json` 9.96, `torch-trm_attn-charlm.json` 7.73, `torch-load52-charlm-lam0.0.json` 10.14; d=128: `torch-trm_ttt-charlm-d128.json` 2.77, `torch-transformer-charlm-d128.json` 7.77, `torch-trm_attn-charlm-d128.json` 5.86; crown run `torch-trm_ttt-charlm-d128-s6000.json` 2.04 ppl (acc 76.2%).
 
 ## Result (fill in only after running it)
+
+PROBE DONE 2026-11-17 (matrix 19, local CPU, seed 0, AdamW lr 2e-3, 1500 steps, d=64). Harness: `tasks.py` CharLM union vocab (1,153 chars) + separate train/val files, `train.py --lm-data wikitext2`, test as confirmation only. Verified: train 10,929,707 chars, valid 1,145,909, 105 valid chars not in train, union 1,153.
+
+Valid perplexity: trm_ttt **4.02** (test 4.09, acc 57.4%, 1617.9 s) < trm_attn **8.64** (test 8.73, acc 37.3%, 1712.8 s) < 52a **9.30** (test 9.36, acc 35.3%, 1218.2 s) < transformer **10.21** (test 10.28, acc 32.1%, 1063.5 s). Same ranking as Tiny Shakespeare except 52a and the transformer swap (TS: 52a 10.14 vs transformer 9.96; WT2: 52a 9.30 vs transformer 10.21).
+
+Ratio trm_ttt / transformer = **0.394** valid (0.398 test) vs the bar ≤0.39 — the crown NARROWS (WEAKENED). It misses the bar by 0.004; the relative margin is essentially the same as on Tiny Shakespeare (TS ratio 0.388, 61.2% lower; WT2 0.394, 60.6% lower), so the win is real and the same size, but it does not clear the bar as written. Single seed; no second seed required by the spec. The d=128 secondary (bar ≤0.36) was not run. No verdict changes — this is a probe, not a candidate, and every falsifier stays calibrated to Tiny Shakespeare. (First trm_ttt attempt killed ~25 min in by a runtime restart; re-run from scratch.)
+Results: torch-trm_ttt-charlm-wt2.json, torch-transformer-charlm-wt2.json, torch-trm_attn-charlm-wt2.json, torch-load52-charlm-lam0.0-hops1-wt2.json.

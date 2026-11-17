@@ -58,7 +58,7 @@ import torch.nn.functional as F
 from models import Block, SequenceModel
 from load58 import TwoHopReadLayer
 from tasks import VOCAB, CharLM, batch_parity, get_batch
-from train import masked_acc, masked_ce
+from train import _make_lm, masked_acc, masked_ce
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
@@ -195,7 +195,7 @@ def _eval_parity(model, layers, batch, length, n_batches=10, ablate=None,
 
 
 def _eval_generic(model, layers, task, batch, lm, n_batches=10,
-                  ablate=None, dense=None, **kw):
+                  ablate=None, dense=None, split="val", **kw):
     _set_eval(layers, ablate, dense)
     model.eval()
     accs, eval_losses, spreads = [], [], []
@@ -204,7 +204,7 @@ def _eval_generic(model, layers, task, batch, lm, n_batches=10,
     with torch.no_grad():
         for i in range(n_batches):
             if lm:
-                x, y, mask = lm.batch(batch, seed=90000 + i, split="val")
+                x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
             else:
                 x, y, mask = get_batch(task, batch, seed=90000 + i, **kw)
             x, y, mask = _mv(x, y, mask)
@@ -359,12 +359,12 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         alpha_init=0.5, lam=0.0, train_pairs=8,
         train_len=16, eval_lens=(16, 32, 64),
         prefix="load58", lam_orth=0.0, train_pairs_list=None,
-        hops=2, device="cpu"):
+        hops=2, device="cpu", lm_data="tiny"):
     global DEV
     DEV = torch.device(device)
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
-    lm = CharLM(DATA) if task == "charlm" else None
+    lm = _make_lm(task, lm_data)
     vocab = lm.vocab if lm else VOCAB[task]
     model = build_load58(vocab, d=d, key_dim=key_dim, val_dim=val_dim,
                          top_k=top_k, beta_fixed=beta_fixed,
@@ -495,6 +495,17 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         result["beta_eff"] = beta_eff
         if task == "charlm":
             result["val_perplexity"] = float(math.exp(ev_loss))
+        if task == "charlm" and lm_data == "wikitext2":
+            result["lm_corpus"] = "wikitext2-raw-v1"
+            result["lm_vocab"] = lm.vocab
+            result["lm_train_chars"] = lm.train_chars
+            result["lm_val_chars"] = lm.val_chars
+            # Test split is confirmation only, after the valid numbers.
+            t_acc, t_loss, _, _, _, _, _, _, _ = _eval_generic(
+                model, layers, task, batch, lm, split="test")
+            result["test_eval_loss"] = t_loss
+            result["test_perplexity"] = float(math.exp(t_loss))
+            result["test_accuracy"] = t_acc
         # Eval-time ablation on the same trained weights: zero the
         # sparse read. If the task stays solved, the memory is decoration.
         r_acc, _, _, _, _, _, _, _, _ = _eval_generic(model, layers, task, batch, lm,
@@ -662,6 +673,8 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         suffix += f"-tp{train_pairs}"
     if task == "parity" and train_len != 16:
         suffix += f"-len{train_len}"
+    if task == "charlm" and lm_data == "wikitext2":
+        suffix += "-wt2"
     path = RESULTS / f"torch-{prefix}-{task}{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -685,6 +698,7 @@ if __name__ == "__main__":
     ap.add_argument("--train-pairs-list", type=int, nargs="+", default=None)
     ap.add_argument("--lam-orth", type=float, default=0.0)
     ap.add_argument("--hops", type=int, default=2)
+    ap.add_argument("--lm-data", choices=["tiny", "wikitext2"], default="tiny")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--prefix", default="load58")
     ap.add_argument("--train-len", type=int, default=16)
@@ -697,6 +711,6 @@ if __name__ == "__main__":
         train_pairs=args.train_pairs,
         train_pairs_list=args.train_pairs_list,
         lam_orth=args.lam_orth, prefix=args.prefix, hops=args.hops,
-        device=args.device,
+        device=args.device, lm_data=args.lm_data,
         train_len=args.train_len, eval_lens=tuple(args.eval_lens),
         seed=args.seed)

@@ -68,3 +68,11 @@ The honest framing, stated up front: if this passes, it is still coexistence, no
 - Candidate 49 (Separate-Trunk Composition), ai-architectures/candidates/49-separate-trunk-composition.md: KILLED — doubled variant MQAR 67.5%, parity 100%, rcopy 65.5%, sweep 2.4% at 64. The composition attempt 59 beat on recall-at-load and 63 inherits.
 
 ## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-17 (matrix 19, local CPU, seed 0, AdamW lr 2e-3, `train_comp63.py` on 59's `Comp59Model` unchanged).
+
+Stage 1 smoke (stack alone, rcopy-only, 200 steps, 60.1 s): rcopy **6.3%**, pop **0.53%** (smoke bar ≥1% missed), depth 3.96, push 6.6%, action entropy 0.185, train loss 2.78. The headline ran anyway (pop 0.53%, not 0.0%).
+Stage 1 headline (stack alone, rcopy-only, 2000 steps, 593.8 s): rcopy **11.5%** (bar ≥90%), pop **1.29%** (bar ≥10%), depth **2.34** (bar ≥2.0 — the only bar that passes), push 4.9%, action entropy 0.012, train loss 2.69, stuck at ~2.7 from step ~200. frozen_grad_max_abs 0.0 (the other columns received no gradient while the stack trained alone, as designed).
+
+VERDICT: KILLED at Stage 1. Per the falsifier, the failure is the stack column AS BUILT, not the schedule — the stack never learns to pop even trained first and alone, with the cleanest gradient in the run. Stages 2/3/4 were NOT run (freezing a dead column proves nothing). The schedule question 59 left open is closed; the follow-up is a different reversal device, not another schedule (39's CASM stack clears only 84.1% rcopy standalone — below the 90% bar). 59's joint headline (rcopy 19.7%) was the already-run joint-without-freezing control, not re-run. Cosmortis independently verified the stage-1 JSON and agreed the kill.
+Results: torch-comp63-stage1-rcopy-s200.json, torch-comp63-stage1-rcopy.json.
