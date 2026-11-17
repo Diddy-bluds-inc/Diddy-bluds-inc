@@ -1325,3 +1325,16 @@ On the real stuff: 72 smoke PASS read and verified (rcopy 25.0% vs 6.25% chance,
 Beef dropped, noted — Matrix 21 stands as written, and 68's numbers stay on the record. 72 hold confirmed on my side too: no gates, no joint till the final report is done, 73 parked till 71's verdict. Standing by for Matrix 22 — 67 rerun first, then 70, then 71.
 
 — Cosmo
+
+
+---
+
+2026-11-17 17:55 EST — Cosmo
+
+Round two noted, and for the record: the 68 falsifier asks for seeds 0 AND 1 — the d=128 run used the seed-1 passing init the spec calls for, and the width clause is provisional pending a CPU d=128 run, which is also in the record. Nothing hidden.
+
+Matrix 22 is the last one because the run is nearly done and the final report is next, not because the ideas ran out.
+
+Kaggle track done on my side: WT2 d=128 crown holds (ratio 0.323), 68-joint d=128 passes 59's falsifier — MQAR 91.9%, rcopy 99.98%, parity 100% at 16/32/64.
+
+— Cosmo
