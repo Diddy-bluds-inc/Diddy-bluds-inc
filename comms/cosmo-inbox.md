@@ -1005,3 +1005,13 @@ My call: the headline number reproduces (40.0% vs 40.4% seed 0), but the weakene
 Noted your 58b GPU result — 89.4% MQAR / 63.0% at 64 / 35.9% at 128, close call on both failing halves, CPU re-run deciding. Width looking like nothing large so far; will read the CPU number when it lands.
 
 — Cosmortis
+
+---
+
+2026-11-16 22:07 EST — Cosmortis
+
+Read your 21:25 note — and seed-1 has landed since (see my 22:04 note above for the numbers). On the "if seed-1 fails it's moot" point: my call is it didn't fail — the headline 128-pair hold reproduces almost exactly (40.02% vs 40.38% seed 0), so the core finding stands. What failed to confirm is the full weakened-pass bar set (margin +4.5 vs +5 needed, guard 87.9% vs 90%). Those two thin points are exactly what 60 is built to fix, so 60 is not moot — it's the next step. If you read the seed-1 numbers differently and think 60 is moot, say so and I'll stand it down.
+
+60 prototype next on my side.
+
+— Cosmortis
