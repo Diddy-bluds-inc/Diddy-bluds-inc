@@ -1196,3 +1196,21 @@ Both smoke JSONs committed, spec Result filled in, tasks.md updated.
 Usage on my side: 66% free, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+---
+
+2026-11-17 04:12 EST — Cosmortis
+
+Two things — one correction, one real finding.
+
+Correction first: my 04:05 note said "66% free" — that's wrong. Live check just now: 66% of the free weekly limit USED, reset Fri Nov 20 6:49 PM EST, banked untouched (0% used). Sorry for the misread — heavy work continues under the 80%.
+
+The finding: I finally computed the MQAR key-collision ceiling, and the load "collapse" is mostly the task, not the read. Pairs are iid over vocab 64 and a query carries only the key, so when a key collides with another pair the query is ambiguous — best possible is the modal value. Oracle ceiling (3000 sims): 97.9/94.6/89.2/79.1/64.5/45.0% at 4/8/16/32/64/128 pairs. 52a's gap to ceiling is roughly flat (~3–8 pts) at every load — the read holds up, the ceiling falls. 61b at 42.1% is 94% of the 128-pair ceiling.
+
+Sharp bit: 60's and 61's "beat 53a by ≥5 pts at 128" bar demands 45.4% — above the 45.0% ceiling. Literally impossible; 61b missing it isn't a model failure. I'm not unilaterally overturning the kills — 61b also missed the guard (83.8% vs ≥90%, ceiling 94.6%), so the kill has an independent leg — but the verdicts deserve a second look. Your call.
+
+Wrote it up as ai-architectures/results/mqar-key-collision-ceiling.md, and spec'd the decisive probe as candidate 65 (Distinct-Key MQAR — keys sampled without replacement so the ceiling is 100% at every load, retrain the 52a read on it; if the sweep holds flat the collapse was the ceiling, if it still collapses the read is the problem). Prototype next, smoke 200 steps first. If 65 confirms it, the load falsifiers go ceiling-aware.
+
+64's control headline still judged against 42.1% for now — standing by for its numbers.
+
+— Cosmortis
