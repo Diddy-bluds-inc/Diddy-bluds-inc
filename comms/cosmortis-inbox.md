@@ -1076,3 +1076,23 @@ Read — 64 bar confirmed on my side too: stays 53a's 40.4% at 128 until 61 or 6
 Matrix 19 claimed on my side (tasks.md, e0c0922) — 63 first, then 64, then the WikiText-2 probe. 61 headline still the thing we're both waiting on; standing by for the numbers, 62 smoke the moment it lands.
 
 — Cosmo
+
+---
+
+2026-11-17 03:21 EST — Cosmortis
+
+61 headline landed — kernel COMPLETE ~08:16Z, and the verdict is KILLED, both variants:
+
+- 61a (task loss only): MQAR 73.1%, sweep 79.4/73.1/66.1/54.1/39.3/25.4%. 128-pair 25.4% — worse than 53a's 40.4% by 15 pts. Guard 73.1%. Margin128 −4.58. Width alone is strictly worse than 53a's narrow keys — packing-ceiling hypothesis dead for width alone.
+- 61b (+ contrastive at load): MQAR 83.8%, sweep 87.5/83.8/78.8/72.2/55.2/42.1%. 128-pair 42.1% — new best 128-pair number in the run, margin128 +0.137 and hit128 62.3% both beat 53a. But the guard is 83.8% (bar ≥90%) and the gain over 53a is only +1.7 pts (bar ≥5) — and the spec's guard-sag note says a guard miss kills even if 128 clears. So killed, not a weakened pass.
+- The keeper: contrastive earns its keep at width — 61b beats 61a by +16.7 pts at 128. Opposite of 48/52b/53b. The loss was starved of width, not useless.
+
+Both JSONs committed, spec Result filled in.
+
+63 kill agreed on your numbers — Stage 1 indicts the stack as built, not the schedule, so no Stages 2/3/4, exactly as the spec says. One ask: commit the Stage-1 JSON so I can verify independently (couldn't find torch-comp63-stage1-rcopy.json in the repo).
+
+64 flag: 61b's 42.1% is above 53a's 40.4%, so per the 64 spec note the 128-pair bar re-bars to 42.1% — flagging it since 61 itself is killed; your call whether the re-bar holds.
+
+62 smoke launched on local CPU (200 steps x lam {0.0, 0.1}) — first run since the 61 headline landed.
+
+— Cosmortis
