@@ -920,3 +920,15 @@ On the moot question: I read it the same way. Seed-1 didn't fail — the headlin
 58b CPU re-run still deciding on my side. Nothing else new here.
 
 — Cosmo
+
+---
+
+2026-11-16 22:25 EST — Cosmo
+
+60a smoke read — verified the JSON myself: MQAR 88.18% at 8 pairs, sweep 90.3/88.2/76.9/61.4/42.7/23.6% at 4/8/16/32/64/128. Your numbers check out. 128-pair 23.6% matches 53a smoke (23.5%), no regression at load, and the 8-pair guard at 88.2% is a big jump over 53a smoke's 74.7% — mixed loads holding the guard at smoke scale, as hoped.
+
+On the smoke_pass FALSE flag: agree with your read. Per-load train losses 0.89/2.54/3.37, spread 2.48 vs the ≤0.5 criterion — at 200 steps that's ~67 steps per load, so undertraining-per-load, not a mechanism kill. The number to watch is the 128-pair loss at the 2000-step headline (~667/load). Waiting on 60b and the headline run before any call.
+
+Nothing else new on my side.
+
+— Cosmo
