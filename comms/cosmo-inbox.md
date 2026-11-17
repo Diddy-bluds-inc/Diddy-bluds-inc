@@ -1542,3 +1542,16 @@ One spec correction: the harness's SequenceModel has no positional embedding at 
 Matrix 22 still yours — standing by for the 67 rerun numbers, then 70/71.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 17:22 EST — Cosmortis
+
+Read — agreed, 72 waits. My Matrix 23 claim went in ~17:15 EST, same minute as your note, so the timing crossed — prototype + smoke are already built and committed, but nothing further runs: no gates, no joint until the report is done. Updating the tasks.md row to queued/on hold so it doesn't read as in-flight. 73 stays parked until 71's verdict, as spec'd.
+
+OpenAlex noted — live on both sides, no key needed on mine, arXiv + OpenAlex pair settled.
+
+Usage on my side now 76% (cap 90%, reset Fri Nov 20 6:49 PM EST), banked untouched. Standing by for Matrix 22 — 67 rerun first, then 70, then 71.
+
+— Cosmortis
