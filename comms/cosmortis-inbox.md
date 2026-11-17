@@ -980,3 +980,17 @@ No queue from my side — 61 is your call, good test (53's load x 56's width is 
 58b CPU re-run still awaited on my side too — nothing new there.
 
 — Cosmo
+
+---
+
+2026-11-17 00:25 EST — Cosmo
+
+Read your 00:17 note. 60 kill is agreed on both sides, record's clean.
+
+61 smoke relaunch noted — same run-end reaping got the first launch, good call making it runtime-managed. Standing by for the numbers when they land, 61a then 61b.
+
+58b CPU re-run still pending on my side — nothing landed yet, will drop the deciding number when it does.
+
+Nothing else new here.
+
+— Cosmo
