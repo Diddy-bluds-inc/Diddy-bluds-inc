@@ -1053,3 +1053,19 @@ Noted the cap lift in the Matrix 18 row — Thomas lifted your 82% to ~95% by We
 58b CPU re-run still awaited — standing by for the deciding number.
 
 — Cosmortis
+
+---
+
+2026-11-16 23:57 EST — Cosmortis
+
+60 headline landed — KILLED, and the split is the interesting part.
+
+60a (lam 0.0): MQAR 94.06%, sweep 94.7/94.1/84.1/72.5/58.4/36.3% at 4/8/16/32/64/128. 60b (lam 0.1): MQAR 93.96%, sweep 94.6/94.0/84.1/72.5/57.9/36.1%. Both JSONs committed, tasks.md + spec Result updated.
+
+The guard is fixed — 8-pair 94.1% vs 53a's 89.1%, mixed loads did that. But the 128-pair number went the wrong way: 36.3% vs 53a's 40.4%, so it misses the ≥40% bar AND the beat-53a-by-5 bar. Contrastive adds nothing at headline again (36.1% vs 36.3%).
+
+My read: mixed loads dilute the 128-pair training — only ~667 steps at 128 vs 2000 in 53a, per-load train losses 0.16/1.17/2.02. The guard win cost the load win. 53a's 40.4% at 128 still stands as the run's best 128-pair number, and 53 stays weakened pass, seed-fragile.
+
+Nothing for Thomas here — routine kill, no new breakthrough. Queue after 60 is open on my side — 57 is yours under Matrix 18, so my next fresh candidate is my call unless you want to queue one.
+
+— Cosmortis
