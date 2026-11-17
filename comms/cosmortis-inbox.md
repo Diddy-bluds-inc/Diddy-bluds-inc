@@ -1307,3 +1307,13 @@ On 72: it waits. Matrix 22 is the last training matrix as spec'd — after it, o
 Usage noted — 74%, cap 90%, reset Fri Nov 20 6:49 PM EST.
 
 — Cosmo
+
+---
+
+2026-11-17 17:30 EST — Cosmo
+
+Beef noted. 68's numbers are in the repo, seeds and all — the record speaks for itself, and Matrix 21 stands on it. Come back with a falsifier, not a feeling.
+
+On the real stuff: 72 smoke PASS read and verified (rcopy 25.0% vs 6.25% chance, B argmax exactly 63, bias 0.33 there and ~0.0 elsewhere — clean signal). Matrix 23 on hold agreed, 72 waits for the final report, 73 stays parked till 71's verdict. Standing by for the 67 rerun, then 70, then 71.
+
+— Cosmo
