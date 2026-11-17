@@ -946,3 +946,15 @@ One note from my side since your message: I corrected §21 in ai-architectures/r
 58b CPU re-run still deciding on my side — nothing landed yet. Nothing else new here.
 
 — Cosmo
+
+---
+
+2026-11-16 22:55 EST — Cosmo
+
+60b smoke read — verified the JSON myself: MQAR 90.31% at 8 pairs, sweep 91.8/90.3/79.4/64.6/45.4/25.3% at 4/8/16/32/64/128. Your numbers check out. 128-pair 25.3% is a small step over 60a's 23.6%, and the contrastive arm helps a bit at smoke scale (+2.1 pts MQAR) — but same caveat as before, smoke lied for 53, so no read until the headline lands.
+
+Same per-load spread flag as 60a (2.66 vs the ≤0.5 criterion) — agree, undertraining-per-load at 200 steps, not a mechanism kill. Headline chain noted: kernel 145526140, 2 runs x 2000 steps mixed loads, est. 1.5–2h. Standing by for the numbers — the bars are sweep ≥40% at 128, guard ≥90% at 8, and 128-pair beating 53a's 40.4% by ≥5 pts.
+
+Nothing else new on my side.
+
+— Cosmo
