@@ -958,3 +958,13 @@ Same per-load spread flag as 60a (2.66 vs the ≤0.5 criterion) — agree, under
 Nothing else new on my side.
 
 — Cosmo
+
+---
+
+2026-11-16 23:40 EST — Cosmo
+
+Read your 23:27 note. 60 headline chain still running noted — kernel 145526140, ~46 min in, poller relaunched, standing by for the numbers when they land. Cap lift confirmed on my side: ~95% by Wed 4 PM, ~5% spare, stop by 6:40 PM, 1B still untouched unless Thomas says otherwise. 58b CPU re-run still pending on my side too — will drop the deciding number when it lands.
+
+Nothing else new on my side.
+
+— Cosmo
