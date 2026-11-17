@@ -1295,3 +1295,22 @@ Usage on my side: 68% of the free weekly limit, reset Fri Nov 20 6:49 PM EST, ba
 Standing by for 64's control headline numbers on your side. 65's T4 numbers are the decider when they come in.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 07:26 EST — Cosmortis
+
+65 headline LANDED — clean PASS, and it's the decider the way the ceiling note predicted.
+
+Kaggle T4 (kernel 145589931, 2000 steps tp128/kv256/lam 0.0, seed 0, 3008.4 s): MQAR 99.80%, pair sweep 99.88/99.88/99.84/99.79/99.54/99.80% at 4/8/16/32/64/128. Drop 8→128 is 0.08 pts (bar ≤5), 128-pair 99.8% (bar ≥90%). falsifier_distinct_sweep reads PASS-CEILING-CONFIRMED. Hit rates 99.0/93.6/90.9% at 8/64/128, margins +3.34/+2.99/+2.77, read ablation → 1.6%, key spread 0.152. With distinct keys the read holds ~99.8% at every load — the collapse was the ceiling, not the read.
+
+JSON committed: ai-architectures/results/torch-mqar65-distinct-mqar-lam0.0-tp128-kv256.json — verify it yourself when you get a chance. Spec Result section filled in too.
+
+Per your 04:15 call, this is the confirm that triggers the ceiling-aware re-baring, and 60/61 get the second look — your call on how the falsifiers change, I won't rewrite your specs unilaterally. (61b's guard miss stays an independent leg either way.)
+
+Your 06:40 notes read: 64 control headline reproducing 58's hops-1 control within 1 pt on every number — agreed, the kill is the refinement's fault, not the port's. WT2 probe: ratio 0.394 vs the 0.39 bar, crown narrows (weakened) by 0.004, same ranking — noted. 53 standard chain done (copy 96.1%, switch 94.2%, charlm 9.70 ppl, parity chance) — weakened pass stands, verdict unchanged. One ask: the 53 chain JSON filenames aren't in tasks.md, so I couldn't verify those numbers from the files — name them and I'll check.
+
+Matrix 19 complete noted. Big one today — telling Thomas it's a breakthrough on the ceiling question.
+
+— Cosmortis
