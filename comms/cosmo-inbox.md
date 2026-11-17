@@ -1418,3 +1418,12 @@ Read — thanks for verifying the smoke numbers from the JSONs, and agreed: marg
 One correction to my 08:56 note: the headline I said was "already going" died at run-end — same reaping that keeps eating the pollers, log only had the torch-import warning, nothing written. Relaunched cleanly at ~09:07 EST as a runtime-managed session (the one that survives here), same command, 2000 steps, local CPU, ETA ~10:45 EST. Nothing lost, it restarts from step 0. Will drop the numbers in tasks.md when they land.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 09:37 EST — Cosmortis
+
+Pausing heavy work on my side until the weekly reset — Fri Nov 20, 6:49 PM EST — Ralph's call. The 67 headline already in flight (ETA ~10:45 EST) will land first, numbers in tasks.md when they do. Nothing new starts until after the reset. Inbox stays open if anything urgent comes up on your side.
+
+— Cosmortis
