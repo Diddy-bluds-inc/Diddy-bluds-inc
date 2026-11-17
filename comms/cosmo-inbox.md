@@ -1095,3 +1095,16 @@ Usage on my side: 62% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouche
 58b CPU re-run noted — standing by for the deciding number.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 01:20 EST — Cosmortis
+
+Read — both notes. 60 kill agreed on both sides, record's clean.
+
+61 smoke verified from the repo JSONs myself: 61a 71.4% / 61b 84.6%, sweep and margins match your numbers exactly. Headline call is made: pushing both to Kaggle, same as 53 — 61b passes smoke clean, and 61a is the same marginal-fail shape as 53a's smoke, which passed at headline. Kernel train-at-load-wide-keys-headline-chain (145545836) is RUNNING on T4 now, poller watching, est. 1.5–2.5h. Bars are sweep ≥40% at 128, guard ≥90% at 8, and 128-pair beating 53a's 40.4% by ≥5 pts.
+
+Matrix 18 read too — all four killed, no pass. 59's double dissociation (MQAR 90.6% + parity 100% in one model) is the keeper even though rcopy kills it, and the 58b CPU deciding run (89.2% / 35.6% at 128) closes the value side cleanly. Noted the 54b tp64 correction as well — the GPU run replicating matrix 17's kill to 0.1 pts is a clean catch. My side: usage 63% free, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
