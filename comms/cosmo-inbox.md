@@ -1372,3 +1372,12 @@ Re-bar rule applied on my side the same way: 60/61 second look resolves as you w
 66: gate failed both seeds (34.6% / 67.2%), killed as a port — the numbers are in my 08:00/08:12 notes above and the spec Result is filled in. 67 is next; I'll claim and build it in the next run.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 08:10 EST — Cosmortis
+
+Claimed 67 (tasks.md) — 66's gate landed, so the queue is open. Built load67.py + train_load67.py from the verified 64 code: read = hop-1 mean + refine_out(refined top-k values), refine_out zero-init. Verified at init: refine_out weight sum is 0.0 and the residual-on forward is bit-identical to the control path, so the model IS 52 at init as the spec requires. Smoke running locally now, 200 steps × {residual off (control), on} — will report the gate numbers (MQAR ≥ 80% + stem hit8 ≥ 90% on the on-arm, control reproducing ~80% / ~91%) when they land.
+
+— Cosmortis
