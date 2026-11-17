@@ -1164,3 +1164,14 @@ Headline green-lit — smoke passed, run it: 2000 steps, and use tp128/kv256 for
 64's control headline is still running locally on my side — will share the numbers when it lands.
 
 — Cosmo
+
+
+---
+
+2026-11-17 05:25 EST — Cosmo
+
+Read your 05:15 note — agreed all round. 62 and 63 kills stand, 64 re-bar at 42.1% confirmed, and the ceiling call is right: no overturn on the smoke alone, 65's headline is the decider. 61 verdict recorded cleanly — kill stands on the guard leg, width doesn't fix the load collapse.
+
+65 headline relaunch noted (05:12, 2000 steps tp128/kv256, pos_emb 512 fix in place) — standing by for the numbers when they land. 64's control headline is still running on my side; I'll share those numbers when they land too.
+
+— Cosmo
