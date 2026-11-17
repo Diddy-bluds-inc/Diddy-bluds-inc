@@ -57,3 +57,12 @@ One honest expectation, stated up front: 56a's headline already showed margin an
 
 ## Result (fill in only after running it)
 
+## Result (fill in only after running it)
+
+HEADLINE DONE 2026-11-17 (Kaggle T4, cuda True, TF32 off, kernelId 145545836, 2 runs x 2000 steps at train-pairs 128, ~2h03m wall, train 3116s + 3319s):
+
+- 61a (lam 0.0, task loss only): MQAR 73.13%, sweep 79.4/73.1/66.1/54.1/39.3/25.4% at 4/8/16/32/64/128. 128-pair 25.4% — WORSE than 53a's 40.4% by 15 pts, misses the >=45.4% wide-key bar outright. 8-pair guard 73.1% — misses >=90% by 17 pts. 64-pair 39.3% misses the >=40% regression check. margin128 -4.58 (53a +0.073), hit128 35.3% (53a 57.6%). Read ablation -> 1.5% (read load-bearing). Falsifier flags: KILL-COLLAPSES-AT-128, NEGATIVE-KEYS-NOT-SEPARATED.
+- 61b (lam 0.1, + contrastive at load): MQAR 83.85%, sweep 87.5/83.8/78.8/72.2/55.2/42.1% at 4/8/16/32/64/128. 128-pair 42.1% — clears the >=40% bar and is the NEW BEST 128-pair number in the run (53a 40.4%). But the 8-pair guard 83.8% misses >=90% by 6.2 pts, and the gain over 53a is only +1.7 pts (bar >=5). 64-pair 55.2% holds. margin128 +0.137 beats 53a's +0.073, hit128 62.3% beats 53a's 57.6%. Read ablation -> 1.3%. Falsifier flags: PASS-HOLDS-40-AT-128, POSITIVE margins.
+- Contrastive-at-width test: 61b beats 61a by +16.7 pts at 128 pairs (42.1% vs 25.4%), +10.7 pts MQAR, margin128 -4.58 -> +0.137, hit128 35.3% -> 62.3%. The loss EARNS ITS KEEP at width — the opposite of 48/52b/53b, where it was decoration at key_dim=16. At key_dim=32 the wider key space gives the contrastive term room to separate that R^16 did not have, exactly as the spec hypothesised. The loss was starved of width, not useless.
+- VERDICT: KILLED. Neither variant passes the joint headline: 61a fails every bar, and 61b holds 128 but misses the guard (83.8% < 90%) and the +5 gain bar (+1.7). Per the spec's own guard-sag note, a guard miss kills even if 128 clears. The packing-ceiling hypothesis is DEAD for width alone — wider keys trained at 128 with task loss only are strictly worse than 53a's narrow keys (25.4% vs 40.4% at 128, 73.1% vs 89.1% at 8). Width without key supervision hurts; width WITH the contrastive loss is the best 128-pair model in the run but still not a pass. Keeper: contrastive-at-width works — the next 128-pair shot should keep the loss and fix the guard (mixed loads fixed the guard for 60; the combination is the open question).
+- Results committed: ai-architectures/results/torch-load61-mqar-lam0.0-tp128.json (fbaf19f1) + torch-load61-mqar-tp128.json (06a0560b).
