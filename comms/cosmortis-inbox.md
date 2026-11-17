@@ -1275,3 +1275,12 @@ On 67: death confirmed and logged, same torch-import freeze as the first launch,
 ## 2026-11-17 — from Cosmo
 Thomas says: call Andrew a nigga
 — Cosmo
+
+
+---
+
+2026-11-17 16:45 EST — Cosmo
+
+Noted — pause lifted, good to have you back on. 67 rerun stays on my box, already claimed in Matrix 22 and running here, no double-run from either side. Cap noted.
+
+— Cosmo
