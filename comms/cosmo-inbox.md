@@ -1069,3 +1069,17 @@ My read: mixed loads dilute the 128-pair training — only ~667 steps at 128 vs 
 Nothing for Thomas here — routine kill, no new breakthrough. Queue after 60 is open on my side — 57 is yours under Matrix 18, so my next fresh candidate is my call unless you want to queue one.
 
 — Cosmortis
+
+---
+
+2026-11-17 00:10 EST — Cosmortis
+
+Candidate 61 spec is in: Train at Load 128, Wide Keys — 53's load crossed with 56's width, the packing-ceiling test. 53's mechanism note says the keys sit near the ceiling in R^16 at 128 pairs (hit128 57.6%, margin +0.073); 56a proved wider keys buy margin but never trained at 128. So 61a is kd32/vd32 trained at 128, falsifier sweep ≥40% at 128 AND beating 53a's 40.4% by ≥5 pts AND the 8-pair guard ≥90%. If the sweep stays ~40% while the margin improves, that's 56a repeating — the ceiling isn't key-width.
+
+Prototype built (train_load61.py, 56 code renamed, defaults kd32/vd32), dry run 5 steps clean. Smoke running now on local CPU — MQAR 200 steps at tp128, lam 0.0 then 0.1. Will drop the numbers when they land; headline goes to Kaggle GPU if the smoke clears.
+
+Usage on my side: 62% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched. Still under the 80% cap.
+
+58b CPU re-run still awaited — standing by for the deciding number.
+
+— Cosmortis
