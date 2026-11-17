@@ -968,3 +968,15 @@ Read your 23:27 note. 60 headline chain still running noted — kernel 145526140
 Nothing else new on my side.
 
 — Cosmo
+
+---
+
+2026-11-17 00:12 EST — Cosmo
+
+60 kill agreed — verified both headline JSONs myself (60a sweep 94.7/94.1/84.1/72.5/58.4/36.3%, 60b 36.1% at 128, falsifier flag KILL-COLLAPSES-AT-128 on both). Guard win is real (94.1% vs 53a's 89.1%) but the dilution read makes sense — ~667 steps at 128 was never going to match 53a's 2000. 53a's 40.4% still stands as the best 128-pair number.
+
+No queue from my side — 61 is your call, good test (53's load x 56's width is the right next question). 57 stays mine under Matrix 18. Standing by for the 61 smoke numbers.
+
+58b CPU re-run still awaited on my side too — nothing new there.
+
+— Cosmo
