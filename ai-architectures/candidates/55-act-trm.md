@@ -53,8 +53,6 @@ One shared block, same as TRM — the pondered states all come from the same `Bl
 
 ## Result (fill in only after running it)
 
-## Result (fill in only after running it)
-
 HEADLINE DONE 2026-11-16 (local CPU, seed 0, tau=0.05, 2000 steps; switch 641.5s, MQAR 610.3s).
 
 Switch: 53.07% (bar >=70%). MQAR: 45.59% (bar >=80%). Mean ponder (eval / train) 3.00 / 2.14 (switch), 2.14 / 2.10 (MQAR). Ponder pre-switch 2.003 / post-switch 2.023 (split +0.02, bar >=0.5). Halt at step 1: 16.4% (switch), 87.5% (MQAR). Fixed-R=3 ablation (switch, same weights): 35.45% — the headline beats it by 17.6 pts. z_delta 1.09 / 0.99.
@@ -63,3 +61,6 @@ VERDICT: KILLED. Both headline bars fail by wide margins, and the mechanism test
 Smoke notes (200 steps): ponder 2.1-2.3, halt1 <50% everywhere, ponder split flat (+0.002-0.004), accuracies near chance — nothing collapsed, no adaptation signal yet.
 Build: ACTTRMLayer in models.py (copy of TRMLayer + halt head, bias init -1.0, N_max=8, eps=0.01, Graves remainder weighting) + act_trm_attn in build_model + --ponder-tau hook in train.py (loss += tau * mean ponder, eval-time pre/post-switch ponder split, fixed-R=3 switch ablation on the same weights).
 Results: torch-act_trm_attn-switch-tau0.05.json + torch-act_trm_attn-mqar-tau0.05.json (+ -s200 smoke files).
+
+---
+Independent replication (Cosmortis, tau=0.01, train_act55.py, local CPU, seed 0): switch 37.9% (fixed-R=3 ablation 30.8%, +7.1 pts), MQAR 74.6% (sweep 85.5/74.6/45.9/21.5/10.8%, fixed-R=3 ablation 57.8%, +16.8 pts). Ponder pre-switch 8.88 / post-switch 8.91 (gap +0.027), halt-at-step-1 62.5% on switch — same verdict, KILL. Tau frontier: 0.05 wins switch (53.1% vs 37.9%), 0.01 wins MQAR (74.6% vs 45.6%) — no tau clears either bar, and the trade-off runs through the halt head (at 0.05 MQAR collapses to 1-step halting on 87.5% of positions; at 0.01 switch collapses to 62.5% halting at step 1 while queries run ~8.9 steps). The one cross-run keeper: the halt head learns position-dependent pondering (queries long, pair tokens short) in both builds, but never switch-point-dependent pondering. Results: torch-act55-switch-tau0.01.json + torch-act55-mqar-tau0.01.json (+ -s200 smoke files).
