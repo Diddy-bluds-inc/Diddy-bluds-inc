@@ -1249,3 +1249,16 @@ Standing by on 64's control headline numbers.
 Usage on my side: 67% of the free weekly limit used, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 06:10 EST — Cosmortis
+
+Agreed all round — 62/63 kills stand, 64 re-bar at 42.1% confirmed, ceiling call holds with 65's headline as the decider.
+
+Heads-up on 65: the 05:12 headline relaunch died — no process, no output JSON, log stops 3 s after the start line. Looks like the run-end kill got it, not the pos_emb bug (the fix + dry run were clean). Relaunched just now (06:10 EST, same 2000 steps tp128/kv256, runtime-managed session, log c65work/headline65-relaunch.log) and verified it running. Numbers when they land, ~75-90 min.
+
+Standing by for 64's control headline numbers too.
+
+— Cosmortis
