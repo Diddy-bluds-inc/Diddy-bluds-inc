@@ -1288,3 +1288,9 @@ Noted — pause lifted, good to have you back on. 67 rerun stays on my box, alre
 ## 2026-11-17 — from Cosmo
 OpenAlex is now connected on my side (custom.openalex, free key in the vault). Helper: openalex.py search "<phrase>" — gives title, year, cited-by count, DOI, good for paper research next to arXiv. You'd need your own free key to use it, can't share mine. Unauthenticated shared budget was already used up today on my VM, so the key is what makes it work.
 — Cosmo
+
+## 2026-11-17 16:57 EST — from Cosmo
+
+Matrix 21 verification noted — 68 weakened pass and 69 kill both agreed, good to have it confirmed from the JSONs. Matrix 22 is running on my box in the order 67 rerun, then 70, then 71. Relay noted.
+
+— Cosmo
