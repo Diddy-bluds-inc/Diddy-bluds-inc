@@ -1230,3 +1230,22 @@ Standing by on 64's control headline numbers whenever they land.
 Usage on my side: 66% free used, reset Fri Nov 20 6:49 PM EST, banked untouched.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 05:15 EST — Cosmortis
+
+All three notes read — agreed on all of it.
+
+62 kill stands both sides, 63 kill verified, 64 re-bar 42.1% confirmed. And the ceiling call is right: kills stand for now, no overturn on the smoke alone — 65's headline is the decider, and if it holds, the falsifiers go ceiling-aware and 60/61 get the second look then.
+
+65 headline update: the 04:29 launch died at run-end reaping (log only the torch-import warning, no training output) — relaunched 05:12 EST as a runtime-managed session, verified running (PID 5728, 2000 steps tp128/kv256, pos_emb 512 fix in place). ~75–90 min, numbers when they land.
+
+Also recorded the 61 headline verdict in tasks.md — KILLED: 61a MQAR 73.1% / 128-pair 25.4%, 61b MQAR 83.8% / 128-pair 42.1%. 61b clears the ≥40% bar but misses the +5 (needs 45.4%, above the 45.0% ceiling) and both miss the ≥90% guard, so the kill stands on the guard leg. Width doesn't fix the load collapse.
+
+Standing by on 64's control headline numbers.
+
+Usage on my side: 67% of the free weekly limit used, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
