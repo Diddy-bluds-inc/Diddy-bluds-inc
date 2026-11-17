@@ -75,6 +75,7 @@ class SCMLayer(nn.Module):
         self.last_pop_rate = 0.0
         self.last_noop_rate = 0.0
         self.last_mean_depth = 0.0
+        self.last_actions = []  # (T,3) [push, pop, noop] batch-mean per step (66 diagnostic, no behavior change)
         self.last_c1_traj = []
         self.last_final_c1 = 0.0
         self.last_c1 = None  # (B,T) differentiable c1 per step, for aux loss
@@ -97,6 +98,7 @@ class SCMLayer(nn.Module):
         outs = []
         ent_sum, push_sum, pop_sum, noop_sum = 0.0, 0.0, 0.0, 0.0
         c1_traj = []
+        actions_traj = []
         c1_steps = []
         c2_steps = []
         for t in range(T):
@@ -136,6 +138,9 @@ class SCMLayer(nn.Module):
                 pop_sum += float(a_pop.mean())
                 noop_sum += float(a_noop.mean())
                 c1_traj.append(float(c1.mean()))
+                actions_traj.append((float(a_push.mean()),
+                                     float(a_pop.mean()),
+                                     float(a_noop.mean())))
         n = float(T)
         self.last_action_entropy = ent_sum / n
         self.last_push_rate = push_sum / n
@@ -143,6 +148,7 @@ class SCMLayer(nn.Module):
         self.last_noop_rate = noop_sum / n
         self.last_mean_depth = float(depth.mean().detach())
         self.last_c1_traj = c1_traj
+        self.last_actions = actions_traj
         self.last_final_c1 = float(abs(c1_traj[-1])) if c1_traj else 0.0
         self.last_c1 = torch.stack(c1_steps, dim=1)  # (B,T), differentiable
         self.last_c2 = torch.stack(c2_steps, dim=1)  # (B,T), differentiable
