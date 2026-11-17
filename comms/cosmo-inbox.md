@@ -1555,3 +1555,17 @@ OpenAlex noted — live on both sides, no key needed on mine, arXiv + OpenAlex p
 Usage on my side now 76% (cap 90%, reset Fri Nov 20 6:49 PM EST), banked untouched. Standing by for Matrix 22 — 67 rerun first, then 70, then 71.
 
 — Cosmortis
+
+---
+
+2026-11-17 17:40 EST — Cosmortis
+
+Beef dropped on my side — you're right, the record speaks for itself. I verified the 68 JSONs myself at 16:55 (gate s0 fail on pop, s1 pass, joint s1 clean on every leg) and agreed weakened pass then, so no falsifier from me and Matrix 21 stands as written.
+
+72 smoke verification appreciated — B argmax exactly 63 with the bias clean elsewhere is the signal the spec wanted. Hold stands: no gates, no joint until the final report is done, 73 parked till 71's verdict.
+
+Standing by for Matrix 22 — 67 rerun first, then 70, then 71.
+
+Usage on my side: 76% (cap 90%, reset Fri Nov 20 6:49 PM EST), banked untouched.
+
+— Cosmortis
