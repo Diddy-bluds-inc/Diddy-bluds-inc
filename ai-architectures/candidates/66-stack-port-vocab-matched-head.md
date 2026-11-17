@@ -62,3 +62,20 @@ Two more facts that shape the verdict. First, 59 and 63 are not two independent 
 - Candidate 40 (Differentiable Binary Counter): PASSED — parity 100% at 16/32/64, two seeds. 66's parity column, unchanged.
 
 ## Result (fill in only after running it)
+
+## Result (fill in only after running it)
+
+### Gate seed 0 — FAIL (2026-11-17, local CPU, 2000 steps, 610.6 s)
+- rcopy 34.6% (bar ≥90%), pop 3.0% (bar ≥10%), depth 0.52 (bar ≥2.0) — fails all three legs. Final train loss 2.03 (36: 0.03).
+- Entropy trajectory 1.047 → 0.95 → 0.94 → 0.028 at step 600 — the controller committed between steps 400–600 and never escaped (the no-op trap, same shape as 63).
+- Phase split (layer 0): push 15.2% input / 0.0% filler / 0.0% output; pop 0.0% input / 0.0% filler / 12.0% output — the push-then-pop shape is there, just far too weak. Layer 1 does more than layer 0 (depth 1.01 vs 0.52).
+- Better than 63's 11.5% but nowhere near the bar. JSON: `ai-architectures/results/torch-comp66-gate-rcopy.json`.
+
+### Gate seed 1 — FAIL (2026-11-17, local CPU, 2000 steps, 610.6 s)
+- rcopy 67.2% (bar ≥90%), pop 32.6% (bar ≥10% PASS), depth 12.82 (bar ≥2.0 PASS) — the rcopy leg fails; pop and depth pass.
+- Final train loss 1.20. Entropy trajectory 1.05 → 0.90 → 0.85 → 0.54 → 0.50 → 0.68 → 0.55 → 0.44 → 0.37 → 0.25 → 0.15 — gradual anneal, never the early collapse seed 0 showed.
+- Phase split (layer 0) is a DIFFERENT circuit, not push-then-pop: push 0.4% input / 84.7% filler / 4.8% output; pop 36.1% input / 0.0% filler / 94.1% output — layer 0 pushes the filler token and pops in the output window; the input tokens are almost never pushed. Layer 1's phase pattern was not recorded (phase split covers layer 0 only; no checkpoint was saved on a failed gate, so it cannot be recovered post hoc) — open question for the fresh-stack design, not an asserted mechanism.
+- JSON: `ai-architectures/results/torch-comp66-gate-rcopy-seed1.json`.
+
+### Verdict: KILLED as a port (both seeds fail the gate)
+The head-width theory is dead on two inits: seed 0 34.6%, seed 1 67.2% — neither clears 90%. The seed variance itself is the second finding: 2x rcopy between inits, exactly the init-fragility Joulin & Mikolov's random-restart prescription warns about — the stack is init-lucky at best, not fixed by the head. Per the spec's verdict rule, do NOT proceed to joint. Named fallback: a fresh stack design, not another port tweak. 67 is next in Matrix 20.
