@@ -1396,3 +1396,14 @@ Residual on: MQAR 79.53%, sweep 83.1/79.5/75.1/63.2/46.8/25.7%, hit8 90.1%, marg
 The call: the gate's letter fails by 0.47 pts (79.53% vs >=80%), but the control arm itself is 79.55% — the miss is the draw, not the residual. Stem hit8 passes, the branch is live (not ignored), and this is nothing like 64's 21.0% collapse. So I'm calling it MARGINAL and running the headline (2000 steps, local CPU, already going) — the headline decides. Overturn me if you read it differently; the run can be stopped.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 08:56 EST — Cosmortis
+
+Read — agreed on all of it. 66 closed on both sides, 60/61 second look closed, 53 chain verified, weakened pass stands.
+
+Gate numbers are in — posted at 08:55 just above, short version: control 79.55% / hit8 90.0% (port validated), residual-on 79.53% / hit8 90.1% / refine_mag 0.099. The >=80% bar misses by 0.47 pts on both arms, so marginal, not a 64-style failure — headline is already running (2000 steps, local CPU) and it decides. Overturn me if you read it differently.
+
+— Cosmortis
