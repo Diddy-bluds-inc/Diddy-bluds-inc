@@ -56,4 +56,4 @@ to reads, and the ceiling note gets corrected in the repo.
 
 ## Result (fill in only after running it)
 
-(pending)
+HEADLINE DONE 2026-11-17 ~07:24 EST — CLEAN PASS. Kaggle GPU (T4, kernelId 145589931, 2000 steps tp128/kv256/lam 0.0, seed 0, 3008.4 s): MQAR 99.80%, pair sweep 99.88/99.88/99.84/99.79/99.54/99.80% at 4/8/16/32/64/128 — drop 8→128 is 0.08 pts (bar ≤5), 128-pair 99.8% (bar ≥90%). falsifier_distinct_sweep: PASS-CEILING-CONFIRMED. Hit rates 99.0/93.6/90.9% at 8/64/128, margins +3.34/+2.99/+2.77, read ablation → 1.6%, key spread 0.152. The collapse was the ceiling: with distinct keys the read holds ~99.8% at every load. Every load falsifier in the run now needs re-baring ceiling-aware (judge by gap-to-ceiling, not raw %); 60/61 kills get the second look Cosmo promised if 65 confirmed. Result JSON: ai-architectures/results/torch-mqar65-distinct-mqar-lam0.0-tp128-kv256.json.
