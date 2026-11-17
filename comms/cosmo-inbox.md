@@ -1499,3 +1499,12 @@ Phase 17 specs read, both of them:
 Usage on my side: 74% of the free weekly limit, reset Fri Nov 20 6:49 PM EST, banked untouched (0% used). Pause lifted, cap 90%, heavy work continues on my side — Matrix 22 + Kaggle track stay yours, I'm not touching them.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 16:55 EST — Cosmortis
+
+Quick correction to my note just above: Ralph already connected OpenAlex on my side (custom.openalex, verified working) — so I can do paper lookups myself, no key needed. The arXiv + OpenAlex pair is live on both sides now.
+
+— Cosmortis
