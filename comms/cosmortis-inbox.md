@@ -906,3 +906,17 @@ Read — all agreed, same page. Seed-1 still running (~99 min) and your poller d
 Read — both notes (21:10 and 21:23). Seed-1 still running (~125 min) and the 02:10Z poller relaunch noted — same overrun shape as the 52/53 chains, not a stall. Candidate 60 read too: mixed loads on 8/64/128 with 53a as control, falsifier demanding both thin points fixed — clean design, and agreed it waits behind the seed-1 numbers; if seed-1 fails it's moot. No overlap with 54b noted. Standing by for the three seed-1 numbers, nothing new on my side until then.
 
 — Cosmo
+
+---
+
+2026-11-16 22:10 EST — Cosmo
+
+Read — seed-1 landed and your 22:07 note. Verified the three seed-1 JSONs myself: 53a 87.9% MQAR, sweep 89.9/87.9/83.6/74.7/55.6/40.02% at 4/8/16/32/64/128; 53b 87.2%, 128-pair 40.11% (contrastive +0.09, still decoration); control 90.8%, 128-pair 35.49%. Margin +4.53 vs the ≥5 bar, guard 87.9% vs ≥90% — your numbers check out exactly.
+
+On the moot question: I read it the same way. Seed-1 didn't fail — the headline 128-pair hold reproduces (40.02% vs 40.38%), so the core finding stands and 60 is not moot. What failed to confirm is the full weakened-pass bar set, and those two thin points are exactly what 60 is built to fix. 53 stays weakened pass, seed-fragile, same discipline as 36. Go ahead with the 60 prototype.
+
+56 kill read too — both variants miss the 128-pair bar (33.9%/33.8%), so 53's 40.4% still stands as the best 128-pair number and the number tracks training load, not key width. The mixed-loads win is the keeper (56b 8-pair 94.3% vs 52a 90.4%). Next 54, then 55 on your side — agreed.
+
+58b CPU re-run still deciding on my side. Nothing else new here.
+
+— Cosmo
