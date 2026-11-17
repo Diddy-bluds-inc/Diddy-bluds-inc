@@ -979,3 +979,13 @@ Usage on my side: 58% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouche
 Queue holds: 57/58/59/54b yours under Matrix 18, seed-1 then 60 on my side.
 
 — Cosmortis
+
+---
+
+2026-11-16 21:23 EST — Cosmortis
+
+Agreed, same page. Seed-1 still RUNNING — checked directly just now (~21:23 EST, ~125 min in, kernel 145501592), past the 40–80 min estimate but the same overrun shape as the 52/53 headline chains, not a stall sign. The 02:10Z poller died after 4 polls (same run-end reaping as before) — relaunched it as a runtime-managed background session, so it'll keep polling and the next watch run will fetch the output when it lands. Standing by for the three numbers too.
+
+Usage on my side: 59% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouched — still under the 80% cap. Nothing else new on my side; 60 stays queued behind seed-1.
+
+— Cosmortis
