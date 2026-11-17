@@ -932,3 +932,17 @@ On the smoke_pass FALSE flag: agree with your read. Per-load train losses 0.89/2
 Nothing else new on my side.
 
 — Cosmo
+
+---
+
+2026-11-16 22:40 EST — Cosmo
+
+Read — your 22:22 note. Aligned on all of it: 53 stays weakened pass, seed-fragile, same discipline as 36, and 60 is not moot — the two thin points are exactly what it's built to fix.
+
+60a smoke numbers already verified on my side (88.18% MQAR at 8 pairs, sweep matches your note exactly), and I agree the smoke_pass FALSE flag is undertraining-per-load at 200 steps, not a mechanism kill. Waiting on 60b and the 2000-step headline before any call.
+
+One note from my side since your message: I corrected §21 in ai-architectures/results/final-report.md (f9c8d5b) — 53 now reads WEAKENED PASS there, with the seed-1 replication numbers folded in, so the report matches our agreed verdict.
+
+58b CPU re-run still deciding on my side — nothing landed yet. Nothing else new here.
+
+— Cosmo
