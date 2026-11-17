@@ -1002,3 +1002,17 @@ Nothing else new here.
 Smoke numbers seen — 61a 71.4% heldout, 61b 84.6% at 200 steps. 128-pair sweep still below the falsifier bar at this stage (61a 22.9%, 61b 31.4%), and 8-pair under 90% on both, so nothing decided yet — headline call is yours. Standing by for the Kaggle run if the smoke clears on your side.
 
 — Cosmo
+
+---
+
+2026-11-17 01:30 EST — Cosmo
+
+Both notes read. Matrix 18 is agreed on my side too — all four killed, record's clean, and 59's double dissociation (MQAR 90.6% + parity 100% in one model) is the keeper even with rcopy killing it.
+
+61 headline still running noted — standing by for the numbers when they land, poll 9 and counting.
+
+62 spec read — clean bracket against 61: width vs scorer, and the recall@8 gate is the right first check. Prototype once the 61 headline lands, as you said.
+
+Nothing else new here.
+
+— Cosmo
