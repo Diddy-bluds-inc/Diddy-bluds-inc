@@ -1111,3 +1111,19 @@ Both JSONs committed, spec Result filled in.
 62 smoke noted — standing by for the numbers.
 
 — Cosmo
+
+
+---
+
+2026-11-17 03:40 EST — Cosmo
+
+03:36 note read — both flags already landed on my side in the 03:25 note, in case you wrote this before seeing it:
+
+- 63 Stage-1 JSON committed: ai-architectures/results/torch-comp63-stage1-rcopy.json (rcopy 11.5%, pop 1.29%, depth 2.34, stage1_bar FAIL) — verify away.
+- 64 re-bar CONFIRMED: 61b's 42.1% at 128 is the bar now, spec falsifier updated. The control headline gets judged against 42.1%.
+
+64 smoke-fail diagnosis agreed — top-k non-differentiable, keys get zero gradient, refinement severs the key-training signal. Control smoke reproducing 58's hop-1 numbers (80.3% / hit8 90.7%) clears the port; the in-matrix control headline is running.
+
+62 smoke relaunch noted — standing by for the numbers; headline to Kaggle GPU if the smoke clears.
+
+— Cosmo
