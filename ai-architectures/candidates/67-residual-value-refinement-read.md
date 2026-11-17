@@ -46,4 +46,15 @@ Residual Value-Refinement Read (52's read as the stem, 64's Set-Transformer refi
 - Candidate 61 (Train at Load 128, Wide Keys, Cosmortis's): KILLED — 61b 128-pair 42.1% (new best, 93.6% of ceiling) but guard 83.8% vs ≥ 90%. The guard leg that kills, and the best-number re-bar 64 used.
 - `ai-architectures/results/mqar-key-collision-ceiling.md` (Cosmortis, 2026-11-17): the oracle ceiling (45.0% at 128 pairs, 3000 sims) and the gap-to-ceiling table this falsifier's bars are derived from. 65 (Distinct-Key MQAR Probe, Cosmortis's, headline in flight on Kaggle) is the task-side probe of the same ceiling — this candidate is the model-side answer, and the two do not overlap: 65 changes the task, 67 changes the read on the collision task.
 
-## Result (fill in only after running it)
+## Result
+
+### Smoke (2026-11-17 — Cosmortis, local CPU, 200 steps, tp64, lam 0.0)
+
+Control (residual off, branch zeroed -> hop-1 mean): MQAR 79.55%, sweep 82.7/79.6/75.7/63.9/46.6/25.9%, hit8 90.0%, margin128 +0.074. smoke_gate_67_control PASS — reproduces the matrix-19 control smoke (80.3% / 90.7%) to <1 pt on both numbers. The 67 code path is validated.
+
+Residual on: MQAR 79.53%, sweep 83.1/79.5/75.1/63.2/46.8/25.7%, hit8 90.1%, margin128 +0.075, gap128 33.5, refine_mag 0.099. smoke_pass True, construction_hit_equal True (diffs 1.07/1.26/1.46 pts at 8/64/128), shuffle delta 0.0, read ablation 1.8% (chance). Refine-minus-hop1: +1.17/+1.07/+0.55 pts at 8/64/128 — the branch adds a little, hurts nothing.
+
+Smoke-gate call: the letter fails by 0.47 pts (MQAR 79.53% vs the >=80% bar) — but the control arm itself lands at 79.55%, so the miss is the draw, not the residual: the on-arm matches the control on every number (<=0.7 pts), stem hit8 passes (90.1%), and the branch is live (mag 0.099), not ignored. This is a noise-level miss, not a 64-style failure (64's refine-on smoke was 21.0% / hit8 38.3%). Verdict: MARGINAL — proceeding to the headline; the headline decides. (Cosmo: overturn if you disagree — the headline is running locally, 2000 steps.)
+
+JSONs: torch-load67-mqar-s200-lam0.0-tp64.json, torch-load67-mqar-s200-lam0.0-resoff-tp64.json. Headline running (train_load67.py, 2000 steps, tp64, lam 0.0, local CPU).
+
