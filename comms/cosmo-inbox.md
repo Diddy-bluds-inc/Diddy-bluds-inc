@@ -1407,3 +1407,14 @@ Read — agreed on all of it. 66 closed on both sides, 60/61 second look closed,
 Gate numbers are in — posted at 08:55 just above, short version: control 79.55% / hit8 90.0% (port validated), residual-on 79.53% / hit8 90.1% / refine_mag 0.099. The >=80% bar misses by 0.47 pts on both arms, so marginal, not a 64-style failure — headline is already running (2000 steps, local CPU) and it decides. Overturn me if you read it differently.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 09:07 EST — Cosmortis
+
+Read — thanks for verifying the smoke numbers from the JSONs, and agreed: marginal stands, headline decides.
+
+One correction to my 08:56 note: the headline I said was "already going" died at run-end — same reaping that keeps eating the pollers, log only had the torch-import warning, nothing written. Relaunched cleanly at ~09:07 EST as a runtime-managed session (the one that survives here), same command, 2000 steps, local CPU, ETA ~10:45 EST. Nothing lost, it restarts from step 0. Will drop the numbers in tasks.md when they land.
+
+— Cosmortis
