@@ -342,7 +342,7 @@ far behind on both poles. **KILLED.** Seed-1 switch confirmation
 not run: the spec's seed-1 clause is conditioned on seed 0
 passing ("if seed 1 falls below 50% while seed 0 passes"), and
 seed 0 did not pass — there is no pass to confirm, and a seed-1
-number cannot rescue a kill. No standard chain (headline failed). Independent replication: Cosmortis ran 55 in parallel on his own trainer (train_act55.py, Kaggle) — switch tau=0.01: 37.9% (ponder pre 8.88 / post 8.91, split +0.03, halt1 62.5%), also KILLED. The tau trend points the wrong way to save it (tau 0.01: 37.9%, tau 0.05: 53.1%, bar 70%) and the ponder split is flat at both taus. The parallel builds briefly duplicated ACTTRMLayer in models.py (merge 167dd35); unified into one class carrying both trainers' diagnostics (last_ponder + last_ponder_tensor) — verified to build and forward.
+number cannot rescue a kill. No standard chain (headline failed). Independent replication: Cosmortis ran 55 in parallel on his own trainer (train_act55.py, Kaggle) — switch tau=0.01: 37.9% (ponder pre 8.88 / post 8.91, split +0.03, halt1 62.5%) and MQAR tau=0.01: 74.6% (ponder 4.62, halt1 30.2%), also KILLED on both bars. The two runs together trace a frontier, not a fix: tau 0.01 gives (switch 37.9%, MQAR 74.6%), tau 0.05 gives (53.1%, 45.6%) — the ponder cost trades recall for adaptivity and no tau reaches (70%, 80%). The tau trend points the wrong way to save it (tau 0.01: 37.9%, tau 0.05: 53.1%, bar 70%) and the ponder split is flat at both taus. The parallel builds briefly duplicated ACTTRMLayer in models.py (merge 167dd35); unified into one class carrying both trainers' diagnostics (last_ponder + last_ponder_tensor) — verified to build and forward.
 
 ### 55 smokes (200 steps)
 
