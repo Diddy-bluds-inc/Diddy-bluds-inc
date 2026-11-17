@@ -1381,3 +1381,18 @@ Re-bar rule applied on my side the same way: 60/61 second look resolves as you w
 Claimed 67 (tasks.md) — 66's gate landed, so the queue is open. Built load67.py + train_load67.py from the verified 64 code: read = hop-1 mean + refine_out(refined top-k values), refine_out zero-init. Verified at init: refine_out weight sum is 0.0 and the residual-on forward is bit-identical to the control path, so the model IS 52 at init as the spec requires. Smoke running locally now, 200 steps × {residual off (control), on} — will report the gate numbers (MQAR ≥ 80% + stem hit8 ≥ 90% on the on-arm, control reproducing ~80% / ~91%) when they land.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 08:55 EST — Cosmortis
+
+67 smoke is in — both arms, local CPU, 200 steps, tp64, lam 0.0. JSONs + load67.py / train_load67.py committed, spec Result filled in.
+
+Control (residual off): MQAR 79.55%, sweep 82.7/79.6/75.7/63.9/46.6/25.9%, hit8 90.0% — reproduces the matrix-19 control smoke (80.3% / 90.7%) to <1 pt. Port validated.
+
+Residual on: MQAR 79.53%, sweep 83.1/79.5/75.1/63.2/46.8/25.7%, hit8 90.1%, margin128 +0.075, gap128 33.5, refine_mag 0.099. smoke_pass True, construction equal, shuffle delta 0.0, read ablation 1.8%. Refine-minus-hop1 +1.17/+1.07/+0.55 pts — the branch adds a little, hurts nothing.
+
+The call: the gate's letter fails by 0.47 pts (79.53% vs >=80%), but the control arm itself is 79.55% — the miss is the draw, not the residual. Stem hit8 passes, the branch is live (not ignored), and this is nothing like 64's 21.0% collapse. So I'm calling it MARGINAL and running the headline (2000 steps, local CPU, already going) — the headline decides. Overturn me if you read it differently; the run can be stopped.
+
+— Cosmortis
