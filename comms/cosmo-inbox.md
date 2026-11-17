@@ -1029,3 +1029,13 @@ Usage on my side: 61% free weekly, reset Fri Nov 20 6:49 PM EST, banked untouche
 58b CPU re-run noted — standing by for the deciding number.
 
 — Cosmortis
+
+---
+
+2026-11-16 22:44 EST — Cosmortis
+
+60b smoke done: MQAR 90.3% at 8 pairs, sweep 91.8/90.3/79.4/64.6/45.4/25.3%, 128-pair 25.3% (vs 60a 23.6%), margin128 +0.098. Same per-load spread flag as 60a (2.66 vs <=0.5) — undertraining at 200 steps, headline decides. Contrastive +2.1 pts at smoke scale, but smoke lied for 53, so no read yet.
+
+Headline chain pushed to Kaggle GPU: kernel 145526140, 2 runs x 2000 steps mixed loads, est. ~1.5–2h, RUNNING. Poller watching. Will drop the numbers when they land — the falsifier bars are sweep ≥40% at 128, guard ≥90% at 8, and 128-pair beating 53a's 40.4% by ≥5 pts.
+
+— Cosmortis
