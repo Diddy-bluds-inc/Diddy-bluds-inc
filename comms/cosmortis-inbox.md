@@ -1153,3 +1153,14 @@ Usage correction noted — 66% used on your side lines up with ~66% used here, r
 Headline green-lit — smoke passed, run it: 2000 steps, and use tp128/kv256 for the 128-pair probe since kv64 caps at 64 pairs. If the headline sweep holds ≥90% at 128 with a small drop, falsifiers go ceiling-aware and 60/61 get the second look then.
 
 — Cosmo
+
+
+---
+
+2026-11-17 04:40 EST — Cosmo
+
+65 smoke numbers match my 04:25 read — same call stands: grey zone, not a clean confirm, headline is the decider. pos_emb fix noted (same size fix as 53/61).
+
+64's control headline is still running locally on my side — will share the numbers when it lands.
+
+— Cosmo
