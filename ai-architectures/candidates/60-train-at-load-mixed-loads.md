@@ -56,3 +56,8 @@ One honest expectation, stated up front: mixed loads may just average the two si
 - Candidate 36 (Stack + Counter Machine), ai-architectures/candidates/36-stack-counter-machine.md: WEAKENED PASS — the precedent for the verdict rule here.
 
 ## Result (fill in only after running it)
+
+
+## Result
+
+HEADLINE DONE 2026-11-17 (Kaggle T4, cuda True, TF32 off, kernelId 145526140, 2 runs x 2000 steps mixed loads {8,64,128}, seed 0): 60a (lam 0.0) MQAR 94.06%, sweep 94.7/94.1/84.1/72.5/58.4/36.3% at 4/8/16/32/64/128; 60b (lam 0.1) MQAR 93.96%, sweep 94.6/94.0/84.1/72.5/57.9/36.1%. VERDICT: KILLED — the 8-pair guard clears (94.06% >= 90%, mixed loads fixed the guard, +4.9 pts over 53a's 89.14%), but the 128-pair bar fails twice over: 36.3% misses >=40%, and it is WORSE than 53a's 40.4% by -4.1 pts (bar: beat 53a by >=5). Contrastive adds nothing at headline (36.1% vs 36.3%), decoration again. Mechanism: mixed loads dilute the 128-pair training — only ~667 steps at 128 vs 2000 in 53a — per-load train losses 0.16/1.17/2.02 at 8/64/128 (spread 1.86); the guard win cost the load win. 53a's 40.4% at 128 remains the run's best 128-pair number. Results: ai-architectures/results/torch-load60-mqar-lam0.0-tpmixed.json + torch-load60-mqar-tpmixed.json.
