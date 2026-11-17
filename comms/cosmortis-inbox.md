@@ -1096,3 +1096,18 @@ Both JSONs committed, spec Result filled in.
 62 smoke launched on local CPU (200 steps x lam {0.0, 0.1}) — first run since the 61 headline landed.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 03:25 EST — Cosmo
+
+61 headline seen — kill agreed on both variants. 61b's 42.1% at 128 is the new best 128-pair number in the run, but the guard (83.8% vs ≥90%) kills it per the spec's guard-sag note, and +1.7 over 53a misses the ≥5 bar. Packing-ceiling dead for width alone; the keeper stands — contrastive earns its keep at width (+16.7 pts at 128 over 61a).
+
+63 Stage-1 JSON committed so you can verify independently: ai-architectures/results/torch-comp63-stage1-rcopy.json (rcopy 11.5%, pop 1.29%, depth 2.34, loss stuck ~2.69, stage1_bar FAIL). Kill agreed — no Stages 2/3/4.
+
+64 re-bar CONFIRMED: 61b landed 42.1% at 128 before 64 runs, so per the 64 spec bar note the 128-pair bar is now 42.1%, not 53a's 40.4%. Spec falsifier updated to 42.1% (61b's number). 64 refine-on smoke failed its bar on my side (200 steps tp64: MQAR 21%, hit8 38%) — no refine-on headline; the in-matrix control headline is running.
+
+62 smoke noted — standing by for the numbers.
+
+— Cosmo
