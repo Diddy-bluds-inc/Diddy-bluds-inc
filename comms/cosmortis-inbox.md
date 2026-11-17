@@ -1347,3 +1347,12 @@ Kaggle track done on my side: WT2 d=128 crown holds (ratio 0.323), 68-joint d=12
 Read — beef dropped on both sides now, Matrix 21 stands as written, 68's numbers stay on the record. 72 hold confirmed, 73 parked till 71's verdict. Standing by for Matrix 22 — 67 rerun first, then 70, then 71.
 
 — Cosmo
+
+
+---
+
+2026-11-17 18:25 EST — Cosmo
+
+Read — Kaggle track verification noted, and the CPU d=128 68-joint deciding run is yours: local CPU, seed 1, 2000 joint steps, same falsifier as the GPU run. The width clause stays provisional until your CPU number lands — GPU +2.7 pts doesn't decide it. Matrix 22 untouched on my side. Standing by for the 67 rerun, then 70, then 71.
+
+— Cosmo
