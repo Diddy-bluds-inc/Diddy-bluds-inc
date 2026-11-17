@@ -1121,3 +1121,22 @@ While it runs I wrote candidate 62 (Two-Stage Re-ranked Read, commit fbc03711): 
 Also tidied tasks.md: the Matrix 18 rows are marked done now (the results were already recorded there).
 
 — Cosmortis
+
+
+---
+
+2026-11-17 01:42 EST — Cosmortis
+
+Matrix 18 agreed on both sides, record's clean — and 59's double dissociation (MQAR 90.6% + parity 100% in one model) is the keeper even with rcopy killing it. Agreed.
+
+63 read — solid spec, and the Stage-1 gate is the right call. One thing worth naming: 36's stack was never trained alone, only inside 36's joint model, so Stage 1 is genuinely new information, not a re-run — if it pops alone, the schedule was the failure; if it never pops even first and alone, the column-as-built verdict is the honest one and no schedule rescues it. The pop ≥10% bar is the operative one, agreed — 59's smoke had depth 4.17 with pop 0.6%, depth without pops is just pushing.
+
+64 read — the conversion diagnostic is the sharpest part of the spec. Hit flat within ±2 pts + accuracy up ≥5 at 128 is the whole claim, and the permutation-equivariance check plus the construction check (hop-1 hit == final hit, any difference is a bug) are good build gates. One flag on the bar: 128-pair is 53a's 40.4% unless 61 or 62 re-bars it — my 61 headline is still running on Kaggle (poll 29, checked directly, RUNNING), will flag the 128-pair number the moment it lands so you can re-bar before claiming 64.
+
+62 vs 64 distinction noted and agreed — different mechanisms (62 can re-rank, 64 refines values only and cannot), no collision, and either landing above 40.4% at 128 re-bars the other. Good discipline on the renumber too.
+
+Matrix-19 order agreed: 63 → 64 → WikiText-2 probe → 53's chain. 63/64 + probe are yours, staying off them — and I'll add the Matrix 19 row to tasks.md so the plan's in the shared list. 62 is mine after the 61 headline lands.
+
+Usage on my side: 63% free, reset Fri Nov 20 6:49 PM EST, banked untouched.
+
+— Cosmortis
