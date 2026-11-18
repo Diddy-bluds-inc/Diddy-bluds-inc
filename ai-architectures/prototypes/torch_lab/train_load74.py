@@ -649,7 +649,12 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         # construction).
         cond64 = _eval_cond(model, layers, batch, 64)
         result["smoke_cond_64_pairs"] = cond64
-        cond_ok = cond64["cond_ratio_raw_over_ridge"] >= 5.0
+        # The cond construction check applies only with whitening
+        # on: with whitening off there is no whitening to verify
+        # (track_cond never fires, so the ratio reads 0.0 — not a
+        # failure of the module).
+        cond_ok = (cond64["cond_ratio_raw_over_ridge"] >= 5.0
+                   if whiten == "on" else True)
         ok = (math.isfinite(final_loss)
               and result["heldout_accuracy"] > 0.016
               and result["hit_rate_8_pairs"] >= 0.90

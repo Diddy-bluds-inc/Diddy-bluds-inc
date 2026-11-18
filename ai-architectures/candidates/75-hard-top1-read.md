@@ -225,4 +225,72 @@ the straight-through estimator adds no weights.
   halved hit128 (32.0% vs 62.7%), the failure the hit diagnostic here is
   written against.
 
-## Result (fill in only after running it)
+## Result (matrix 24, Cosmo, local CPU, 2026-11-17/18)
+
+**Verdict: KILLED as a mechanism. The straight-through gradient
+damaged key training; the mixture was never the problem.**
+
+- Hard smoke v1 (200 steps, tp64, ST as literally written;
+  `torch-load75-mqar-s200-lam0.0-tp64.json`, 249.3 s):
+  smoke_pass False — MQAR 78.20%, hit8 85.21% (bar ≥90),
+  hit64 62.19%, hit128 52.91%, margin128 +0.046,
+  hard-agreement8 49.4% (bar ≥80).
+- Soft smoke (200 steps, tp64, same code path;
+  `torch-load75-mqar-s200-lam0.0-soft-tp64.json`, 236.4 s):
+  smoke_pass True — MQAR 84.36%, hit8 94.55%, hit64 74.32%,
+  hit128 61.27%, margin128 +0.105, agreement8 43.0%. The soft
+  run reproduces 58's hops=1 smoke (84.4% / 94.6% / 74.3% /
+  61.3%) nearly exactly — the code path is verified. Note the
+  agreement bar's premise fails at smoke scale: the SOFT run's
+  agreement is 43.0%, so the soft mean is not one-hot at 200
+  steps for either mode — the ≥80% bar cannot distinguish a
+  broken selection from untrained weights at this scale.
+- ST fix before the headline: the first build implemented the
+  spec's formula literally (`value_hard + (value_soft -
+  value_soft.detach())`), which leaks an extra full-strength
+  gradient into the selected value through the non-detached
+  hard path. The spec's own gloss is "forward hard, backward
+  soft", so `value_hard` is now detached (backward soft-only,
+  the standard ST estimator). Hard smoke v2 (242.5 s):
+  MQAR 80.86%, hit8 82.38%, hit128 50.56%, margin128 -0.067 —
+  the hit damage persists, so it is inherent to the ST setup,
+  not the leak (the key gradient is identical either way).
+- Hard headline (2000 steps, tp64, detached ST;
+  `torch-load75-mqar-lam0.0-tp64.json`, 2459.1 s): MQAR
+  **94.20%** (bar ≥90.35 — PASS, beats 52a and the control),
+  sweep **58.13%** at 64 (bar ≥61.5 — FAIL), **35.00%** at 128
+  (bar ≥42.1 — FAIL), hit 81.8 / 58.9 / **50.4%** at 8/64/128,
+  margin128 **-0.100** (negative — the true key loses to the
+  best distractor on average at 128 pairs), gap128 **15.45 pts**
+  (bar ≤23.4 — PASS), agreement 30.9 / 19.9 / 13.9%.
+- Soft control headline (2000 steps, tp64, same code path;
+  `torch-load75-mqar-lam0.0-soft-tp64.json`, 2282.6 s): MQAR
+  **90.88%**, sweep 92.4 / 90.9 / 86.2 / 71.4 / **61.7** /
+  **34.3%**, hit 96.4 / 68.6 / **62.7%**, margin128 **+0.219**,
+  gap128 28.32 pts. It reproduces the 58 hops=1 control
+  headline EXACTLY (same MQAR, same sweep, same hit128, same
+  margin) — the in-matrix control is airtight.
+- Headline comparison (hard − soft): MQAR +3.3 pts, sweep64
+  −3.5 pts, 128-pair +0.65 pts (bar ≥ +5 — FAIL), hit128
+  **−12.2 pts** (bar within ±2 — FAIL by a mile), gap128
+  narrowed 12.9 pts (passes, but by hit falling, not accuracy
+  rising). The hard read helps where the argmax is usually
+  right (8 pairs: 94.2%, the best 8-pair number in the read
+  line) and hurts where it is often wrong — the "argmax wrong
+  more often than the mean is uninformative" failure mode, with
+  the ST gradient damaging key training on top (hit128 50.4%
+  vs 62.7%; margin128 negative vs +0.219).
+- No secondary chain (copy/parity/switch/charlm): the spec
+  runs it only if the headline passes, and it did not.
+
+The read line is closed, as the spec foresaw: 58 (re-score),
+64 (refine), 67 (residual) and 75 (hard-select) are four kills
+bracketing the same conclusion from four sides — the mixture
+was never the problem. At 128 pairs the hard read's accuracy
+(35.0%) is the soft control's accuracy (34.3%) with a worse
+ranking underneath it: nothing in the readout converts the
+~63% hit rate into answers, and the hard selection throws away
+the soft mean's hedge (the true value ranked 2nd–3rd still
+contributing through its weight) without buying anything at
+load. The remaining read-side shot is 77 (test-time
+adaptation), not more selection geometry.

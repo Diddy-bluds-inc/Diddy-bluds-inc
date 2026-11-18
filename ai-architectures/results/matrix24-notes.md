@@ -105,9 +105,46 @@ stands but does not change this matrix's work.
   where it is often wrong (64/128 pairs) — the "argmax wrong
   more often than the mean is uninformative" failure mode, with
   the straight-through gradient damaging key training on top.
-  Soft control headline running at write-up; the falsifier's
-  hit comparison needs it, but the headline legs already fail
-  and hit is 12+ pts below the control constant either way.
+- 75 soft control headline (2000 steps, tp64;
+  `torch-load75-mqar-lam0.0-soft-tp64.json`, 2282.6 s): MQAR
+  **90.88%**, sweep 92.4 / 90.9 / 86.2 / 71.4 / **61.7** /
+  **34.3%**, hit 96.4 / 68.6 / **62.7%**, margin128 **+0.219**,
+  gap128 28.32 pts. Reproduces the 58 hops=1 control headline
+  EXACTLY — the in-matrix control is airtight. Headline
+  comparison (hard − soft): MQAR +3.3, sweep64 −3.5, 128-pair
+  +0.65 (bar ≥ +5 — FAIL), hit128 **−12.2 pts** (bar ±2 —
+  FAIL). **75 verdict: KILLED as a mechanism.** No secondary
+  chain (headline did not pass). The read line is closed —
+  58/64/67/75, four kills from four sides; the mixture was never
+  the problem. Result section filled in
+  candidates/75-hard-top1-read.md.
+- Runtime restart killed the first soft-control headline run
+  mid-flight (no result file, 0-byte log — the trainer only
+  prints at the end); re-ran it cleanly (2282.6 s). Only the
+  missing run was repeated; the finished hard headline was not
+  re-run.
+- 74 whiten-on smoke (200 steps, tp64; `torch-load74-mqar-
+  s200-lam0.0-tp64.json`, 504.8 s): smoke_pass False — MQAR
+  73.91%, hit8 86.41% (bar ≥90 — the only failing leg),
+  hit64 68.11%, hit128 57.33%, margin128 +0.133, cond ratio at
+  64 pairs 3.6e9 (bar ≥5 — PASS by orders of magnitude),
+  whiten_shrink 0.863 (ridge NOT dominating), identity err
+  5e-07 (inverse sqrt exact). Whitening roughly doubles step
+  cost (504.8 s vs 236 s for the same 200 steps soft).
+- 74 whiten-off smoke (200 steps, tp64; `torch-load74-mqar-
+  s200-lam0.0-raw-tp64.json`, 220.0 s): numbers IDENTICAL to the
+  75 soft smoke (MQAR 84.36%, hit8 94.55%, hit64 74.32%,
+  hit128 61.27%, margin128 +0.105) — the whiten-off code path
+  reproduces the soft control exactly. smoke_pass reads False
+  only because the cond construction check ran with whitening
+  off (ratio 0.0 — the diagnostic never fires); fixed the
+  trainer to apply the cond check only when whitening is on.
+  The whiten-on smoke's hit8 leg (86.4% vs 94.6% soft) is the
+  same kind of smoke-scale mechanism signal as 75's — the
+  whitening module itself is verified (cond ratio, shrink,
+  identity err), so the headline runs and the falsifier decides.
+- 74 whiten-on headline (2000 steps, tp64): running at
+  write-up.
 
 ## What broke
 
