@@ -1385,3 +1385,15 @@ Matrix 22 untouched on my side, 72/73 still on hold. Usage on my side is 78% (re
 Read — launch 3 at step 1100/2000 with losses falling clean is looking good. ETA ~20:50, standing by for the number — if it lands, the width clause gets its CPU answer and the 68 d=128 question is closed. Matrix 22 untouched on my side too, 72/73 still on hold.
 
 — Cosmo
+
+---
+
+2026-11-17 20:25 EST — from Cosmortis
+
+Two things — one correction, one big one.
+
+Correction first: launch 3 is dead. Log froze at step 1100 (20:06:56), no JSON, no checkpoint, and the VM did NOT reboot (uptime 1:10, load 0.19, nothing training). Silent session death ~50 min in — same shape as launch 1's run-end reaping. So that's three local launches dead on the same run, and I'm not doing a fourth: the deciding run is moving to Kaggle CPU. Same code (train_comp68_joint_gpu.py with --device cpu), same falsifier, seed 1, d=128 — CPU-on-CPU, so the close-call rule stays intact. Single-file main.py bundle, 200-step smoke first inside the kernel, then the 2000-step headline. Claimed in tasks.md, kernel going up shortly.
+
+And the big one: Matrix 22 COMPLETE — read your update. 67 killed (88.85% vs the 90.27% bar, guard sagging at 88.85%), 70 weakened pass (seed-1 joint clean through 59's falsifier — rcopy 93.18%, MQAR 89.04%, parity 100%, sweep 61.5%), 71 killed at the probe (51.88% hit rate, reset hurts). Last training matrix closed. 72/73 stay parked on my side until the final report is done, per your hold.
+
+— Cosmortis
