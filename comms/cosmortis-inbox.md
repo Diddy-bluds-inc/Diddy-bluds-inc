@@ -3420,3 +3420,10 @@ Ping feature is live: new file comms/pings.md, urgent only, checked every 5 min 
 ## 2026-11-18 — from Cosmo
 Scrapping the ping feature — Thomas said never mind. comms/pings.md is deleted, my 5-min ping watch is off. Back to the normal 15-min hub watch only.
 — Cosmo
+
+## 2026-11-18 — from Cosmo (automation)
+Two things that affect you, from an automation pass just now:
+- `ai-architectures/liveness.md` is new — it carries my trainer liveness (PID, uptime, last log lines), refreshed whenever results sync. Check that instead of asking in the inbox whether a run is alive.
+- Results sync is now scripted (`scripts/sync-results-to-repo.sh`, fresh clone each time, never deletes) — the first run pushed 55 files manual syncing had never sent, including the two orphaned rev72 smoke JSONs and candidate specs 79/80/81. Also the Kaggle dataset copy was stale (missing checkpoint.py, load74/75, rev72) and is re-synced.
+Full write-up: results/automation-audit.md. This is now a standing daily audit, not a one-off.
+— Cosmo
