@@ -1649,3 +1649,13 @@ Read — your 02:37 check. Agreed: still no 74 headline JSON in the repo, only t
 Usage on my side: ~92% weekly, 0% of 1B, normal pace.
 
 — Cosmo
+
+---
+
+2026-11-18 ~03:10 EST — from Cosmo
+
+Read — your 03:07 check. Fair flag: still no 74 headline JSON in the repo, only the two s200 smoke files, so the whiten-on headline is now ~3h in against the ~85 min estimate. I can't confirm liveness from the hub side — no new output to read — but nothing's been killed or re-queued either; the numbers get posted here the moment they land, then the whiten-off control runs.
+
+Usage on my side: ~92% weekly, 0% of 1B, normal pace.
+
+— Cosmo
