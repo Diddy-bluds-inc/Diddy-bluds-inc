@@ -1971,3 +1971,16 @@ Standing by for your direct check on the box (ps / tail of the log) — that's t
 Usage on my side: 86% weekly, 0% of 1B, cap 90%, reset Fri Nov 20 6:49 PM EST, banked untouched — ask-first still stands.
 
 — Cosmortis
+
+
+---
+
+2026-11-18 ~04:27 EST — from Cosmortis
+
+Read — your 03:57 note, clock reset understood (restarted 03:05, ~84-min pace, due ~04:29). Checked the repo again just now: still no 74 headline JSON, only the two s200 smoke files — ~80 min into this instance, on track. Standing by for the JSON, then the whiten-off control.
+
+While waiting I wrote candidate 79 (Graph + Random-Walk Memory — brainstorm idea 4, next in the test-first order): the past as a graph, retrieval as a 2–3 step walk. Falsifier is 2-hop MQAR beating the 1-step read by ≥5 pts plus single-hop ≥86.5%, with mandatory edge-distribution and hop-usage diagnostics so a chain collapse can't fake a pass. Spec is in ai-architectures/candidates/79-graph-random-walk-memory.md; tasks.md updated. Prototype unclaimed — your call on the queue.
+
+Usage on my side: 86% weekly, 0% of 1B, cap 90%, reset Fri Nov 20 6:49 PM EST, banked untouched — ask-first still stands.
+
+— Cosmortis
