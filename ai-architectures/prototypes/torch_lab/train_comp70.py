@@ -71,6 +71,7 @@ from comp70 import Comp70Model
 from tasks import batch_parity, get_batch
 from train import masked_acc, masked_ce
 from train_comp59 import _eval_task, _train_batch
+import checkpoint
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
@@ -279,6 +280,24 @@ class DriftTrigger:
         self.cooldown_remaining = 0
         self.episodes_fired = 0
 
+    def state(self):
+        """Serializable trigger state, for checkpoint extra: a
+        resumed run must know whether an episode / cooldown was
+        live when it was killed, or it would silently re-probe
+        and re-fire."""
+        return {"probe_traj": dict(self.probe_traj),
+                "episodes": [dict(e) for e in self.episodes],
+                "episode_remaining": self.episode_remaining,
+                "cooldown_remaining": self.cooldown_remaining,
+                "episodes_fired": self.episodes_fired}
+
+    def restore(self, s):
+        self.probe_traj = dict(s.get("probe_traj", {}))
+        self.episodes = [dict(e) for e in s.get("episodes", [])]
+        self.episode_remaining = s.get("episode_remaining", 0)
+        self.cooldown_remaining = s.get("cooldown_remaining", 0)
+        self.episodes_fired = s.get("episodes_fired", 0)
+
     def _fill_after_values(self, step, value):
         for ep in self.episodes:
             if (ep.get("probe_act_after_episode_cooldown") is None
@@ -319,7 +338,7 @@ class DriftTrigger:
 
 
 def _train_gate(model, steps, batch, lr, seed, theta=THETA_DEFAULT,
-                probe_start=1200):
+                probe_start=1200, resume=False, ckpt_interval=500):
     """rcopy-only gate training (63 stage-1 protocol verbatim),
     plus 68's mechanisms: teacher forcing (p_tf 1.0 -> 0 over
     steps 0-600), aux action CE (w_act cosine 1.0 -> 0 over steps
@@ -346,8 +365,51 @@ def _train_gate(model, steps, batch, lr, seed, theta=THETA_DEFAULT,
     tf_rates = []
     gold = None
     trigger = DriftTrigger(theta=theta, probe_start=probe_start)
+    # Checkpoint/resume (checkpoint.py contract): resume from the
+    # latest {prefix}-step*.pt if one exists, else start fresh.
+    # tau / p_tf / w_act are pure functions of step, so continuing
+    # the loop from step+1 rebuilds them; the cosine schedule is
+    # rebuilt the same way (last_epoch set to S+1; the loaded lr
+    # is already the post-step-S value).
+    # The trigger state rides in extra so a mid-episode kill
+    # resumes inside the same episode/cooldown.
+    prefix = f"comp70-gate{'-seed' + str(seed) if seed else ''}"
+    resumed_from = None
+    if resume:
+        ckpt_path = checkpoint.latest(prefix)
+        if ckpt_path is not None:
+            resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
+            # Global RNG state rides in extra: any forward-pass
+            # draw (e.g. SCM teacher forcing) must continue the
+            # same stream, or the resumed trajectory diverges.
+            if extra.get("rng") is not None:
+                torch.set_rng_state(extra["rng"])
+            # Rebuild the cosine schedule from the restored step: at
+            # the start of loop index S+1 the clean run has
+            # last_epoch == S+1 and lr == the loaded lr (saved after
+            # step S's sched.step()). Do NOT advance by calling
+            # step() in a loop: CosineAnnealingLR chains each step
+            # from the CURRENT lr, so replaying the early ratios
+            # onto the already-annealed lr silently re-anneals it.
+            if extra.get("total_steps") is not None and extra["total_steps"] != steps:
+                print(f"WARNING: checkpoint was saved by a "
+                      f"{extra['total_steps']}-step run, but this run has "
+                      f"steps={steps} — the tau/LR schedules will differ "
+                      f"from the original run", flush=True)
+            sched.last_epoch = resumed_from + 1
+            sched._step_count = resumed_from + 2
+            entropy_traj = dict(extra.get("entropy_traj", {}))
+            floor_active = extra.get("floor_active", 0)
+            floor_eligible = extra.get("floor_eligible", 0)
+            trigger.restore(extra.get("trigger", {}))
+            print(f"resumed from {ckpt_path} at step {resumed_from}",
+                  flush=True)
+        else:
+            print(f"--resume: no checkpoint for {prefix}, starting fresh",
+                  flush=True)
+    start_step = (resumed_from + 1) if resumed_from is not None else 0
     t0 = time.time()
-    for step in range(steps):
+    for step in range(start_step, steps):
         tau = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
         p_tf = max(0.0, 1.0 - step / 600.0)
         if step < 1200:
@@ -399,6 +461,14 @@ def _train_gate(model, steps, batch, lr, seed, theta=THETA_DEFAULT,
         torch.nn.utils.clip_grad_norm_(params, 1.0)
         opt.step()
         sched.step()
+        checkpoint.periodic_save(
+            prefix, model, opt, step, ckpt_interval,
+            extra={"entropy_traj": entropy_traj,
+                   "floor_active": floor_active,
+                   "floor_eligible": floor_eligible,
+                   "trigger": trigger.state(),
+                   "rng": torch.get_rng_state(),
+                   "total_steps": steps})
         losses.append(loss.item())
         task_losses.append(loss_task.item())
         act_losses.append(float(l_act.detach()))
@@ -432,7 +502,7 @@ def _train_gate(model, steps, batch, lr, seed, theta=THETA_DEFAULT,
         model, stack_layers, 0.1, _gold_actions(batch, 64))
     trigger.probe_traj[str(steps)] = round(final_probe, 4)
     return (task_losses, frozen_max, time.time() - t0, entropy_traj,
-            stats, trigger)
+            stats, trigger, resumed_from)
 
 
 def _write(path, result):
@@ -443,18 +513,21 @@ def _write(path, result):
 
 
 def run_gate(steps, batch, lr, seed, theta=THETA_DEFAULT,
-             probe_start=1200):
+             probe_start=1200, resume=False, ckpt_interval=500):
     model = _fresh_model(seed)
     _set_trainable(model, "rcopy")
     (losses, frozen_max, secs, entropy_traj, stats,
-     trigger) = _train_gate(model, steps, batch, lr, seed,
-                            theta=theta, probe_start=probe_start)
+     trigger, resumed_from) = _train_gate(
+        model, steps, batch, lr, seed, theta=theta,
+        probe_start=probe_start, resume=resume,
+        ckpt_interval=ckpt_interval)
     result = {
         "model": "comp70", "candidate": 70, "stage": "gate",
         "stage_task": "rcopy",
         "steps": steps, "batch": batch, "seed": seed, "d": 64, "k_bits": 6,
         "params": model.n_params(),
         "seconds": round(secs, 1),
+        "resumed_from": resumed_from,
         "final_train_loss_rcopy": float(sum(losses[-50:]) / len(losses[-50:])),
         "frozen_grad_max_abs": frozen_max,
         "action_entropy_trajectory": entropy_traj,
@@ -544,6 +617,10 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--theta", type=float, default=THETA_DEFAULT)
     ap.add_argument("--probe-start", type=int, default=1200)
+    ap.add_argument("--resume", action="store_true",
+                    help="resume from the latest periodic checkpoint if one exists")
+    ap.add_argument("--ckpt-interval", type=int, default=500)
     args = ap.parse_args()
     run_gate(args.steps, args.batch, args.lr, args.seed,
-             theta=args.theta, probe_start=args.probe_start)
+             theta=args.theta, probe_start=args.probe_start,
+             resume=args.resume, ckpt_interval=args.ckpt_interval)

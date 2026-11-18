@@ -36,6 +36,7 @@ from train_comp76 import (_snapshot_params, _load_params, _param_l2,
                           EMA_DECAY_DEFAULT, EMA_START_DEFAULT)
 from tasks import VOCAB, batch_parity, get_batch
 from train import masked_acc, masked_ce
+import checkpoint
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
@@ -93,20 +94,10 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         max_depth=32, key_dim=16, val_dim=16, push_dim=16, train_len=16,
         eval_lens=(16, 32, 64),
         ema_start=EMA_START_DEFAULT, ema_decay=EMA_DECAY_DEFAULT,
-        init_ckpt=None):
+        init_ckpt=None, resume=False, ckpt_interval=500):
     torch.manual_seed(seed)
     model = Comp68Model(d=d, k=k, key_dim=key_dim, val_dim=val_dim,
                         max_depth=max_depth, push_dim=push_dim)
-    if init_ckpt is None:
-        init_ckpt = CKPT / "comp76-gate-ema.pt"
-    if Path(init_ckpt).exists():
-        ckpt = torch.load(init_ckpt, map_location="cpu")
-        model.load_state_dict(ckpt["state_dict"])
-        print(f"init from EMA gate checkpoint {init_ckpt} "
-              f"(seed {ckpt.get('seed')})", flush=True)
-    else:
-        print(f"init checkpoint {init_ckpt} not found — fresh init",
-              flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=steps, eta_min=lr * 0.1)
@@ -137,7 +128,65 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
     gold = None
     ema_state = None          # 76: shadow params, from ema_start
     theta_600 = None          # raw params at step 600 (distance ref)
-    for step in range(steps):
+    # Checkpoint/resume (checkpoint.py contract): resume from the
+    # latest {prefix}-step*.pt if one exists, else start fresh. A
+    # periodic checkpoint is authoritative over --init-ckpt (it
+    # holds the full trained state at step S). tau / p_tf / w_act
+    # are pure functions of step, so continuing the loop from
+    # step+1 rebuilds them; the cosine schedule is rebuilt the same
+    # way (last_epoch set to S+1; the loaded lr is already the
+    # post-step-S value). The EMA shadow
+    # rides in extra.
+    prefix = f"comp76-joint{'-seed' + str(seed) if seed else ''}"
+    if ema_start != EMA_START_DEFAULT:
+        prefix += f"-ema{ema_start}"
+    if init_ckpt is None:
+        init_ckpt = CKPT / "comp76-gate-ema.pt"
+    resumed_from = None
+    if resume:
+        ckpt_path = checkpoint.latest(prefix)
+        if ckpt_path is not None:
+            resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
+            # Global RNG state rides in extra: any forward-pass
+            # draw (e.g. SCM teacher forcing) must continue the
+            # same stream, or the resumed trajectory diverges.
+            if extra.get("rng") is not None:
+                torch.set_rng_state(extra["rng"])
+            # Rebuild the cosine schedule from the restored step: at
+            # the start of loop index S+1 the clean run has
+            # last_epoch == S+1 and lr == the loaded lr (saved after
+            # step S's sched.step()). Do NOT advance by calling
+            # step() in a loop: CosineAnnealingLR chains each step
+            # from the CURRENT lr, so replaying the early ratios
+            # onto the already-annealed lr silently re-anneals it.
+            if extra.get("total_steps") is not None and extra["total_steps"] != steps:
+                print(f"WARNING: checkpoint was saved by a "
+                      f"{extra['total_steps']}-step run, but this run has "
+                      f"steps={steps} — the tau/LR schedules will differ "
+                      f"from the original run", flush=True)
+            sched.last_epoch = resumed_from + 1
+            sched._step_count = resumed_from + 2
+            entropy_traj = dict(extra.get("entropy_traj", {}))
+            floor_active = extra.get("floor_active", 0)
+            floor_eligible = extra.get("floor_eligible", 0)
+            ema_state = extra.get("ema_state")
+            theta_600 = extra.get("theta_600")
+            print(f"resumed from {ckpt_path} at step {resumed_from}",
+                  flush=True)
+        else:
+            print(f"--resume: no checkpoint for {prefix}, starting fresh",
+                  flush=True)
+    if resumed_from is None:
+        if Path(init_ckpt).exists():
+            ckpt = torch.load(init_ckpt, map_location="cpu")
+            model.load_state_dict(ckpt["state_dict"])
+            print(f"init from EMA gate checkpoint {init_ckpt} "
+                  f"(seed {ckpt.get('seed')})", flush=True)
+        else:
+            print(f"init checkpoint {init_ckpt} not found — fresh init",
+                  flush=True)
+    start_step = (resumed_from + 1) if resumed_from is not None else 0
+    for step in range(start_step, steps):
         tau = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
         p_tf = max(0.0, 1.0 - step / 600.0)
         w_act = (0.5 * (1 + math.cos(math.pi * step / 1200.0))
@@ -213,6 +262,16 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
                             p.detach(), alpha=1.0 - ema_decay)
         if step == 600:
             theta_600 = _snapshot_params(model)
+        # Periodic checkpoint AFTER the EMA update above, so the
+        # saved shadow already includes this step.
+        checkpoint.periodic_save(
+            prefix, model, opt, step, ckpt_interval,
+            extra={"ema_state": ema_state, "theta_600": theta_600,
+                   "entropy_traj": entropy_traj,
+                   "floor_active": floor_active,
+                   "floor_eligible": floor_eligible,
+                   "rng": torch.get_rng_state(),
+                   "total_steps": steps})
         if step % 100 == 0:
             print(f"step {step} loss_mqar {losses['mqar'][-1]:.3f} "
                   f"loss_rcopy {losses['rcopy'][-1]:.3f} "
@@ -258,6 +317,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         "train_len": train_len,
         "params": model.n_params(),
         "seconds": round(time.time() - t0, 1),
+        "resumed_from": resumed_from,
         "ema": {"decay": ema_decay, "start_step": ema_start,
                 "init_ckpt": str(init_ckpt)},
         "ema_dist_to_raw_final": (
@@ -474,7 +534,11 @@ if __name__ == "__main__":
     ap.add_argument("--ema-start", type=int, default=EMA_START_DEFAULT)
     ap.add_argument("--ema-decay", type=float, default=EMA_DECAY_DEFAULT)
     ap.add_argument("--init-ckpt", default=None)
+    ap.add_argument("--resume", action="store_true",
+                    help="resume from the latest periodic checkpoint if one exists")
+    ap.add_argument("--ckpt-interval", type=int, default=500)
     args = ap.parse_args()
     run(steps=args.steps, batch=args.batch, lr=args.lr, seed=args.seed,
         ema_start=args.ema_start, ema_decay=args.ema_decay,
-        init_ckpt=args.init_ckpt)
+        init_ckpt=args.init_ckpt, resume=args.resume,
+        ckpt_interval=args.ckpt_interval)

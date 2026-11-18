@@ -43,6 +43,7 @@ import torch.nn.functional as F
 from rev72 import Rev72Model
 from tasks import get_batch
 from train import masked_acc, masked_ce
+import checkpoint
 
 ROOT = Path(__file__).resolve().parents[4]
 RESULTS = ROOT / "results"
@@ -98,15 +99,51 @@ def _antidiag_diag(model, batch, n_batches=10):
     }
 
 
-def run(steps, batch, lr, seed):
+def run(steps, batch, lr, seed, resume=False, ckpt_interval=500):
     torch.manual_seed(seed)
     model = Rev72Model(vocab=16, d=64)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=steps, eta_min=lr * 0.1)
     losses = []
+    # Checkpoint/resume (checkpoint.py contract): resume from the
+    # latest {prefix}-step*.pt if one exists, else start fresh. The
+    # cosine schedule is rebuilt from the restored step, not from 0:
+    # by setting last_epoch to S+1 (the loaded lr is already the
+    # post-step-S value).
+    prefix = f"rev72-gate{'-seed' + str(seed) if seed else ''}"
+    resumed_from = None
+    if resume:
+        ckpt_path = checkpoint.latest(prefix)
+        if ckpt_path is not None:
+            resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
+            # Global RNG state rides in extra: any forward-pass
+            # draw (e.g. SCM teacher forcing) must continue the
+            # same stream, or the resumed trajectory diverges.
+            if extra.get("rng") is not None:
+                torch.set_rng_state(extra["rng"])
+            # Rebuild the cosine schedule from the restored step: at
+            # the start of loop index S+1 the clean run has
+            # last_epoch == S+1 and lr == the loaded lr (saved after
+            # step S's sched.step()). Do NOT advance by calling
+            # step() in a loop: CosineAnnealingLR chains each step
+            # from the CURRENT lr, so replaying the early ratios
+            # onto the already-annealed lr silently re-anneals it.
+            if extra.get("total_steps") is not None and extra["total_steps"] != steps:
+                print(f"WARNING: checkpoint was saved by a "
+                      f"{extra['total_steps']}-step run, but this run has "
+                      f"steps={steps} — the tau/LR schedules will differ "
+                      f"from the original run", flush=True)
+            sched.last_epoch = resumed_from + 1
+            sched._step_count = resumed_from + 2
+            print(f"resumed from {ckpt_path} at step {resumed_from}",
+                  flush=True)
+        else:
+            print(f"--resume: no checkpoint for {prefix}, starting fresh",
+                  flush=True)
+    start_step = (resumed_from + 1) if resumed_from is not None else 0
     t0 = time.time()
-    for step in range(steps):
+    for step in range(start_step, steps):
         x, y, mask = _train_batch(batch, step)
         logits = model(x)
         loss = masked_ce(logits, y, mask)
@@ -115,6 +152,8 @@ def run(steps, batch, lr, seed):
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         sched.step()
+        checkpoint.periodic_save(prefix, model, opt, step, ckpt_interval,
+                                 extra={"rng": torch.get_rng_state(), "total_steps": steps})
         losses.append(loss.item())
         if step % 200 == 0:
             print(f"step {step} loss_rcopy {loss.item():.3f}", flush=True)
@@ -126,6 +165,7 @@ def run(steps, batch, lr, seed):
         "seed": seed, "d": 64, "vocab": 16,
         "params": model.n_params(),
         "seconds": round(secs, 1),
+        "resumed_from": resumed_from,
         "final_train_loss_rcopy": float(sum(losses[-50:]) / len(losses[-50:])),
         "heldout_accuracy_rcopy": acc,
         "eval_loss_rcopy": ev_loss,
@@ -164,5 +204,9 @@ if __name__ == "__main__":
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--resume", action="store_true",
+                    help="resume from the latest periodic checkpoint if one exists")
+    ap.add_argument("--ckpt-interval", type=int, default=500)
     args = ap.parse_args()
-    run(args.steps, args.batch, args.lr, args.seed)
+    run(args.steps, args.batch, args.lr, args.seed,
+        resume=args.resume, ckpt_interval=args.ckpt_interval)

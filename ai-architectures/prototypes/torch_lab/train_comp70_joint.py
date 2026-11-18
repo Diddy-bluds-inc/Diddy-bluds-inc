@@ -41,6 +41,7 @@ from train_comp70 import (DriftTrigger, _gold_actions, _ctrl_entropy,
                           _probe_act_loss, _stack_diag)
 from tasks import VOCAB, batch_parity, get_batch
 from train import masked_acc, masked_ce
+import checkpoint
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
@@ -95,7 +96,7 @@ def _eval_task(model, task, batch, length=None, n_batches=10, **kw):
 
 def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         max_depth=32, key_dim=16, val_dim=16, push_dim=16, train_len=16,
-        eval_lens=(16, 32, 64)):
+        eval_lens=(16, 32, 64), resume=False, ckpt_interval=500):
     torch.manual_seed(seed)
     model = Comp70Model(d=d, k=k, key_dim=key_dim, val_dim=val_dim,
                         max_depth=max_depth, push_dim=push_dim)
@@ -128,7 +129,50 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
     floor_active, floor_eligible, tf_rates = 0, 0, []
     gold = None
     trigger = DriftTrigger(theta=0.30, probe_start=1200)
-    for step in range(steps):
+    # Checkpoint/resume (checkpoint.py contract): resume from the
+    # latest {prefix}-step*.pt if one exists, else start fresh.
+    # tau / p_tf / w_act are pure functions of step, so continuing
+    # the loop from step+1 rebuilds them; the cosine schedule is
+    # rebuilt the same way (last_epoch set to S+1; the loaded lr
+    # is already the post-step-S value).
+    # The trigger state rides in extra so a mid-episode kill
+    # resumes inside the same episode/cooldown.
+    prefix = f"comp70-joint{'-seed' + str(seed) if seed else ''}"
+    resumed_from = None
+    if resume:
+        ckpt_path = checkpoint.latest(prefix)
+        if ckpt_path is not None:
+            resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
+            # Global RNG state rides in extra: any forward-pass
+            # draw (e.g. SCM teacher forcing) must continue the
+            # same stream, or the resumed trajectory diverges.
+            if extra.get("rng") is not None:
+                torch.set_rng_state(extra["rng"])
+            # Rebuild the cosine schedule from the restored step: at
+            # the start of loop index S+1 the clean run has
+            # last_epoch == S+1 and lr == the loaded lr (saved after
+            # step S's sched.step()). Do NOT advance by calling
+            # step() in a loop: CosineAnnealingLR chains each step
+            # from the CURRENT lr, so replaying the early ratios
+            # onto the already-annealed lr silently re-anneals it.
+            if extra.get("total_steps") is not None and extra["total_steps"] != steps:
+                print(f"WARNING: checkpoint was saved by a "
+                      f"{extra['total_steps']}-step run, but this run has "
+                      f"steps={steps} — the tau/LR schedules will differ "
+                      f"from the original run", flush=True)
+            sched.last_epoch = resumed_from + 1
+            sched._step_count = resumed_from + 2
+            entropy_traj = dict(extra.get("entropy_traj", {}))
+            floor_active = extra.get("floor_active", 0)
+            floor_eligible = extra.get("floor_eligible", 0)
+            trigger.restore(extra.get("trigger", {}))
+            print(f"resumed from {ckpt_path} at step {resumed_from}",
+                  flush=True)
+        else:
+            print(f"--resume: no checkpoint for {prefix}, starting fresh",
+                  flush=True)
+    start_step = (resumed_from + 1) if resumed_from is not None else 0
+    for step in range(start_step, steps):
         tau = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
         p_tf = max(0.0, 1.0 - step / 600.0)
         w_act = (0.5 * (1 + math.cos(math.pi * step / 1200.0))
@@ -202,6 +246,14 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         sched.step()
+        checkpoint.periodic_save(
+            prefix, model, opt, step, ckpt_interval,
+            extra={"entropy_traj": entropy_traj,
+                   "floor_active": floor_active,
+                   "floor_eligible": floor_eligible,
+                   "trigger": trigger.state(),
+                   "rng": torch.get_rng_state(),
+                   "total_steps": steps})
         if step % 100 == 0:
             print(f"step {step} loss_mqar {losses['mqar'][-1]:.3f} "
                   f"loss_rcopy {losses['rcopy'][-1]:.3f} "
@@ -242,6 +294,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         "train_len": train_len,
         "params": model.n_params(),
         "seconds": round(time.time() - t0, 1),
+        "resumed_from": resumed_from,
         "mean_cosine_embedding_mqar_rcopy": float(
             sum(cosines["mqar_rcopy"]) / len(cosines["mqar_rcopy"])),
         "mean_cosine_embedding_mqar_parity": float(
@@ -432,5 +485,9 @@ if __name__ == "__main__":
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--resume", action="store_true",
+                    help="resume from the latest periodic checkpoint if one exists")
+    ap.add_argument("--ckpt-interval", type=int, default=500)
     args = ap.parse_args()
-    run(steps=args.steps, batch=args.batch, lr=args.lr, seed=args.seed)
+    run(steps=args.steps, batch=args.batch, lr=args.lr, seed=args.seed,
+        resume=args.resume, ckpt_interval=args.ckpt_interval)

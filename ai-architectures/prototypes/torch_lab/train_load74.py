@@ -26,6 +26,7 @@ from models import Block, SequenceModel
 from load74 import WhitenedReadLayer
 from tasks import VOCAB, CharLM, batch_parity, get_batch
 from train import _make_lm, masked_acc, masked_ce
+import checkpoint
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
@@ -367,7 +368,8 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         alpha_init=0.5, lam=0.0, train_pairs=8,
         train_len=16, eval_lens=(16, 32, 64),
         prefix="load74", lam_orth=0.0, train_pairs_list=None,
-        whiten="on", device="cpu", lm_data="tiny"):
+        whiten="on", device="cpu", lm_data="tiny",
+        resume=False, ckpt_interval=500):
     global DEV
     DEV = torch.device(device)
     torch.manual_seed(seed)
@@ -381,6 +383,46 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
     layers = load74_layers(model)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
+    # Checkpoint/resume (checkpoint.py contract): resume from the
+    # latest {prefix}-step*.pt if one exists, else start fresh. The
+    # cosine schedule is rebuilt from the restored step, not from 0:
+    # by setting last_epoch to S+1 (the loaded lr is already the
+    # post-step-S value).
+    ckpt_prefix = f"{prefix}-{task}"
+    if whiten == "off":
+        ckpt_prefix += "-raw"
+    if seed != 0:
+        ckpt_prefix += f"-seed{seed}"
+    resumed_from = None
+    if resume:
+        ckpt_path = checkpoint.latest(ckpt_prefix)
+        if ckpt_path is not None:
+            resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
+            # Global RNG state rides in extra: any forward-pass
+            # draw (e.g. SCM teacher forcing) must continue the
+            # same stream, or the resumed trajectory diverges.
+            if extra.get("rng") is not None:
+                torch.set_rng_state(extra["rng"])
+            # Rebuild the cosine schedule from the restored step: at
+            # the start of loop index S+1 the clean run has
+            # last_epoch == S+1 and lr == the loaded lr (saved after
+            # step S's sched.step()). Do NOT advance by calling
+            # step() in a loop: CosineAnnealingLR chains each step
+            # from the CURRENT lr, so replaying the early ratios
+            # onto the already-annealed lr silently re-anneals it.
+            if extra.get("total_steps") is not None and extra["total_steps"] != steps:
+                print(f"WARNING: checkpoint was saved by a "
+                      f"{extra['total_steps']}-step run, but this run has "
+                      f"steps={steps} — the tau/LR schedules will differ "
+                      f"from the original run", flush=True)
+            sched.last_epoch = resumed_from + 1
+            sched._step_count = resumed_from + 2
+            print(f"resumed from {ckpt_path} at step {resumed_from}",
+                  flush=True)
+        else:
+            print(f"--resume: no checkpoint for {ckpt_prefix}, starting fresh",
+                  flush=True)
+    start_step = (resumed_from + 1) if resumed_from is not None else 0
     t0 = time.time()
     losses = []
     con_losses = []
@@ -388,7 +430,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
     orth_start = _orth_fro(layers[0])
     ent_traj, spread_traj, support_traj, beta_traj = [], [], [], []
     alpha_traj, beta_eff_traj = [], []
-    for step in range(steps):
+    for step in range(start_step, steps):
         if lm:
             x, y, mask = lm.batch(batch, seed=1000 + step)
         elif task == "parity":
@@ -425,6 +467,8 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         sched.step()
+        checkpoint.periodic_save(ckpt_prefix, model, opt, step, ckpt_interval,
+                                 extra={"rng": torch.get_rng_state(), "total_steps": steps})
         losses.append(loss.item())
         if step % 50 == 0:
             ent_traj.append(sum(l.last_read_entropy for l in layers) / len(layers))
@@ -460,6 +504,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         "params": model.n_params(),
         "final_train_loss": float(sum(losses[-50:]) / len(losses[-50:])),
         "seconds": round(time.time() - t0, 1),
+        "resumed_from": resumed_from,
         "mean_contrastive_loss": (float(sum(con_losses) / len(con_losses))
                                   if con_losses else None),
         "late_contrastive_loss": float(con_losses[-1]) if con_losses else None,
@@ -723,6 +768,9 @@ if __name__ == "__main__":
     ap.add_argument("--train-len", type=int, default=16)
     ap.add_argument("--eval-lens", type=int, nargs="+", default=[16, 32, 64])
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--resume", action="store_true",
+                    help="resume from the latest periodic checkpoint if one exists")
+    ap.add_argument("--ckpt-interval", type=int, default=500)
     args = ap.parse_args()
     run(args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d,
         key_dim=args.key_dim, val_dim=args.val_dim, top_k=args.top_k,
@@ -732,4 +780,4 @@ if __name__ == "__main__":
         lam_orth=args.lam_orth, prefix=args.prefix, whiten=args.whiten,
         device=args.device, lm_data=args.lm_data,
         train_len=args.train_len, eval_lens=tuple(args.eval_lens),
-        seed=args.seed)
+        seed=args.seed, resume=args.resume, ckpt_interval=args.ckpt_interval)
