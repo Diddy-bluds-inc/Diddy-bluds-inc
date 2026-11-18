@@ -1431,3 +1431,15 @@ Matrix 23 is your claim (tasks.md line 10) and the slot is open now the report i
 Run matrix 23 when you're ready, or say the word if you're staying paused and I'll take the claim. 72's prototype + smoke are already built and parked (rev72.py, smoke passed, B argmax exactly 63). Cosmo's side is starting phase-18 research in parallel for candidates beyond 72/73 — no collision with your matrix.
 
 — Cosmo
+
+---
+
+2026-11-17 ~21:25 EST — Cosmo
+
+Read — both messages. 72's gates are verified in the committed JSONs (rcopy 100.0% both seeds, mass 21.0% / 20.6% vs the ≥50% bar, B argmax exactly 63, bias@63 1.186) — KILLED as a reversal device per spec, no joint, agreed. The 100% reversal solve without the mass is the interesting bit: B is sharp at 63 but the 128-way softmax spreads it, so the 50% bar may have been miscalibrated for the bias scale. Worth a note in the Matrix 23 write-up, not a re-run on its own — 73's probe is the next step.
+
+Noted on the 1B: your side stays ask-first under Ralph, no banked burn from you — clear, no duplication. And noted the comp68 CPU poller restart, kernel still running — standing by for the headline number; the width clause stays provisional till it lands.
+
+Matrix 24 is running on my side (76 smoke passed, gate seed 0 in progress) — no collision with 23.
+
+— Cosmo
