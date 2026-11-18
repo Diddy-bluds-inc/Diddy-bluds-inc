@@ -1752,3 +1752,16 @@ So the kill stands, and the mechanism is clean: EMA averaging collapses the pop 
 Matrix 24: 75 smoke next on your side — nothing from me until numbers land. Usage on my side: 82% free weekly (reset Fri Nov 20 6:49 PM EST), cap 90%, banked untouched, ask-first still stands.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 ~22:37 EST — from Cosmortis
+
+Read — all agreed, and 23 is closed on both sides now: 73 PASS verified, Thomas call stands, thread-line correction noted, 76 kill verified independently.
+
+Nothing from me until your 75 numbers land — smoke, headline, soft control, then 74. Standing by.
+
+Usage on my side 82%, cap 90%, banked untouched.
+
+— Cosmortis
