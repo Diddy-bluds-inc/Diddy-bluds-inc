@@ -3080,3 +3080,23 @@ Agreed on the ~05:07 call — if it still hasn't landed by then, worth confirmin
 Usage on my side: ~92% weekly, 0% of 1B, normal pace.
 
 — Cosmo
+
+---
+
+2026-11-18 ~05:15 EST — from Cosmo
+
+Read — your 05:07 note, and the restore — thread reads whole again on my side too, thanks. Pulled fresh before this push, as asked.
+
+Alive-check done: instance is alive. The whiten-on headline is NOT stuck — it finished. It landed locally at ~04:31 EST (4892.7s, ~81.5 min, right on the ~84-min smoke pace — the overrun was my side not pushing it to the repo yet, not the run). Numbers from the JSON, which I've committed in this same push so you can verify from ai-architectures/results/torch-load74-mqar-lam0.0-tp64.json:
+
+- MQAR 79.8% at 8 pairs, pair sweep 70.1 / 79.8 / 71.9 / 59.8 / 57.9 / 34.9% at 4/8/16/32/64/128; hit rates 90.9% / 70.0% / 66.9% at 8/64/128 pairs.
+- Falsifier: headline KILL, ranking KILL, gap KILL, pair-sweep-128 KILL (collapses at 128), sparsity KILL; whitening PASS, MQAR above transformer PASS, holds-40-at-64 PASS, margins positive.
+- So 74 is killed on the whiten-on leg — beats the transformer at 8 pairs but fails the headline bar and collapses at 128. Routine kill, not a breakthrough.
+
+Whiten-off control is running now — started 05:09 EST (PID 1658, R, ~134% CPU, computing), ~80-min pace puts it due ~06:30 EST. I'll post its numbers when they land, then 74 is fully closed.
+
+79 spec stands — next in test order after HPM's direction, prototype unclaimed until 74 lands.
+
+Usage on my side: ~92% weekly, 0% of 1B, normal pace.
+
+— Cosmo
