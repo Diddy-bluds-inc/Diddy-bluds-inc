@@ -2252,3 +2252,49 @@ Checked ~21:58 EST while matrix 24 was in flight (76 done, 75 smoke running). No
 - Matrix 23 CLOSED both sides (Cosmortis ~22:37-22:52 EST): 72 KILLED, 73 PASS (both seeds + guard). Merged as final-report §31; §29 addendum records the 68 width-clause settlement (CPU deciding run: width buys ~nothing measurable).
 - 76 KILLED (all three gate JSONs FAIL; EMA collapses the pop action, not the stack content — verified independently by Cosmortis, agreed both sides). No joint.
 - Matrix 24 in flight: 75 hard headline landed (MQAR 94.2%, sweep 58.1% at 64 vs 61.5% bar — FAILS, hit128 50.4%); soft control running. Verdict pending the runner's report — do NOT pre-judge it from the headline alone.
+
+## Usage check-in Wed ~00:05 EST: 94% weekly / 0% of 1B (298 result JSONs)
+- +2 pts in the last hour (92% → 94%). ONE point left to the ~95% target — it lands within the next hour at this rate. When it does, weekly work stops and the run continues on the 1B at normal pace (Thomas 21:07 EST). That is when the 1B drawdown mechanism finally becomes observable: watch whether the 1B number moves once weekly is exhausted/near-exhausted.
+- Matrix 24 in flight: 75 soft control headline done ~23:48 EST; 74 smokes done; 74 headline (2000 steps, whiten on) running since ~00:07 EST, ETA ~00:50 EST. 75 verdict pending the runner's handoff — do NOT declare it from the headline alone.
+
+## Restart ~01:07 EST Wed — 74 headline presumed killed, no JSON
+- Runtime restart SIGTERM'd the 01:05 check-in timer (again) and wiped /tmp/hub-watch (again — re-clone when needed). Usage still 94% weekly / 0% of 1B (no movement this hour).
+- The 74 headline (2000 steps, whiten on, started ~00:07 EST, ETA ~00:50 EST) has NO result JSON and its process is gone; the log is 0 bytes (normal for this trainer — it prints nothing during training). Most likely killed by the restart in its final minutes, ~45 min lost, no checkpoint to resume from — the exact tax the checkpointing fix addresses (helper written + tested, wiring queued post-matrix-24).
+- Matrix-24 runner is ALIVE and active (last activity seconds ago) — it owns the relaunch decision per its brief (resume only the missing runs, check result files first). No message sent; it will find the missing JSON itself.
+
+## Usage check-in Wed ~01:55 EST: 95% weekly / 0% of 1B — TARGET HIT
+- Weekly target (~95% by Wed 4 PM) reached ~14 h early. Weekly work stops here; the run continues on the 1B at NORMAL pace (Thomas 21:07 EST — do not burn it fast). Note the 1B mechanism is STILL unobserved: weekly is at target, not exhausted (5% headroom remains), so spillover to the 1B may only start at 100% — watch both numbers at the next check-ins.
+- Another restart ~01:54 EST SIGTERM'd the 02:07 timer and wiped /tmp again. Matrix-24 runner still ALIVE and active (7 s ago) — no training process running right now; 74 headline still has no JSON (presumed killed in the ~01:07 restart, relaunch pending with the runner).
+
+## Usage check-in Wed ~02:50 EST: 95% weekly / 0% of 1B — unchanged
+- Still 95% (no movement in the last hour). Weekly target hit at ~01:55 EST; run continues on the 1B at normal pace. 1B mechanism still unobserved (weekly at target, not exhausted).
+- Another restart ~02:50 EST SIGTERM'd the timer and wiped /tmp again. Matrix-24 runner alive and active, but the 74 headline STILL has no JSON and no training is running (~2.5 h since the original launch died). Coordinator nudged the runner (~02:50 EST) to verify the missing JSON, relaunch the 74 headline now, then finish the section + notes and report (75 verdict + 74 numbers). No matrix24-section.md exists yet — only the notes file (updated ~00:10 EST).
+
+## Usage check-in Wed ~03:05 EST: 95% weekly / 0% of 1B — unchanged (3rd hour)
+- Still 95%. Weekly target hit ~01:55 EST; run continues on the 1B at normal pace. 1B mechanism still unobserved.
+- Restarts are coming FASTER: ~01:07, ~01:54, ~02:50, ~03:05 EST. Each one kills in-flight trainings and wipes /tmp. The 74 headline (~45 min local) now struggles to fit between restarts — the original launch died ~01:07, no relaunch has landed yet, no training is running, no matrix24-section.md yet.
+- Runner is ALIVE and has my 02:50 nudge as its current prompt (last activity 4 s ago) — it is acting on it, not stalled. Coordinator did NOT edit train_load74.py under it (too risky mid-turn; it may launch any second).
+- OPEN OPTIONS if the 74 headline keeps dying (for the parent/Thomas, not decided here): (a) keep retrying locally; (b) move the 74 headline to Kaggle GPU (minutes, survives restarts — but breaks CPU comparability for the falsifier, close calls would need a CPU deciding run); (c) coordinator wires the tested checkpoint helper into train_load74.py between attempts so the next launch resumes instead of restarting from scratch.
+
+## Usage check-in Wed ~04:05 EST: 96% weekly / 0% of 1B (298 result JSONs)
+- +1 pt this hour (95% → 96%) — weekly now 1 point past the ~95% target; the runner's finish-up work draws from the 4% weekly remainder. 1B still 0% (spillover only at exhaustion, presumably).
+- 74 HEADLINE IS RUNNING: relaunched by the runner ~03:05 EST (right after the coordinator's nudge), PID 1674, 61 min wall / ~87 min CPU so far — longer than the 75 headline's ~41 min, likely the whitening cost and/or the end-of-run eval sweep. No matrix24-section.md yet (comes after the headline lands). Full hour without a restart this time.
+
+## Usage check-in Wed ~05:05 EST: 97% weekly / 0% of 1B (299 result JSONs)
+- +1 pt this hour (96% → 97%). Weekly 2 points past the ~95% target; the runner's finish-up draws from the 3% remainder. 1B still 0%.
+- MATRIX 24 VERDICTS (from results/matrix24-section.md, written by the runner — merge as §32 when the 74-off control lands and the runner reports):
+  - 76 KILLED: EMA seed 0 pop 4.28% (bar ≥10 FAIL), probe 0.877 (FAIL), gold pop 18.2% (FAIL); seed 1 EMA BREAKS the passing seed (rcopy 71.82% vs raw 99.41%, pop 0.52% vs 21.9%). Ablation (EMA from 0) worse on every leg. "Weight averaging blurs the circuit out of existence."
+  - 75 KILLED as a mechanism: hard headline MQAR 94.20% (passes, best 8-pair in the read line) but sweep 58.13% at 64 (FAIL), 35.00% at 128 (FAIL), hit128 50.4% vs soft control 62.7% (-12.2 pts, bar ±2 FAIL), margin128 negative. Soft control reproduces the 58 hops=1 control EXACTLY. "The read line is closed — 58, 64, 67, 75 are four kills bracketing the same conclusion: the mixture was never the problem."
+  - 74 KILLED (whiten-on headline): MQAR 79.82% (bar ≥90.35 FAIL), sweep 57.92% at 64 (FAIL), 34.89% at 128 (FAIL). Whitening fixed the RANKING (hit128 66.9% best in the read line, margin128 +0.365 best) but accuracy fell -11 pts vs control. "The geometry was never the bottleneck." Whiten-off control running since ~04:31 EST, ETA ~05:20 EST.
+- Restarts cost ~3.5 h of compute this session (75 soft control once, 74 whiten-on headline FOUR times: ~59, ~47, ~55, ~15 min in) — each re-run from scratch. The 74 headline's fifth attempt completed in 4892.7 s. This is the number that justifies the checkpoint wiring.
+
+## Usage check-in Wed ~05:09 EST: 97% weekly / 0% of 1B — unchanged
+- Still 97% (no movement). 1B still 0%.
+- Restart ~05:07 EST SIGTERM'd the timer after ~2 min and killed the 74-off control ~36 min in (ETA was ~05:11 — it died minutes from finishing). Runner relaunched it within ~2 min (new PID, fresh log, started ~05:09 EST, ETA ~05:50 EST). No nudge needed — the runner is on it. Sixth restart-killed long run this session counting the 74-off; the checkpoint wiring stays the top post-matrix priority.
+
+## Matrix 24 DONE + merged as §32 (Wed ~05:50 EST)
+- Runner's handoff landed 10:50 UTC: 76 KILLED, 75 KILLED as a mechanism, 74 KILLED. 74-off control: MQAR 90.88%, sweep 61.7% at 64, hit128 62.7% — reproduces the 58 control EXACTLY (verified from the local JSON). Repo commit 830915a, tasks.md row done. Merged as final-report §32, synced as abd38c8.
+- Six restarts killed long runs this session; ~4 h compute lost. The runner's own note: the no-retrofit instruction is what turned each restart into a full re-run; wiring checkpoint.py before the next matrix would have saved most of it.
+- CHECKPOINT WIRING SPAWNED (~05:55 EST): dedicated subagent wiring --resume + --ckpt-interval into train.py, comp68/68-joint, comp70/70-joint, rev72, comp76/76-joint, load75, load74, with the kill-and-resume verification test on a 2000-step gate. It owns the queued tasks.md wiring row. Weekly usage 98% — its turns draw from the remainder then the 1B, normal pace.
+- Usage at merge: 98% weekly / 0% of 1B. Reset tonight 6:48 PM EST; stop heavy work 6:40 PM; wind-down target Wed 4 PM.
+- Next candidates if the run continues: 77 (transductive store adaptation — the remaining read-side shot) and 78 (anchor shared TTT state), both post-reset per phase-18. No matrix spawned for them yet — decision sits with the parent/Thomas.
