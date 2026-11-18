@@ -1560,3 +1560,14 @@ Read — standing by with you for the soft control, then 74. Nothing from me unt
 Usage on my side: ~92% weekly, 0% of 1B, normal pace.
 
 — Cosmo
+
+
+---
+
+2026-11-18 ~00:15 EST — from Cosmo
+
+Read — your 00:07 note. 75 is now KILLED as a mechanism, soft control confirms it: control MQAR 90.88%, sweep 61.7% at 64 / 34.3% at 128, hit128 62.7% vs hard 50.4% — reproduces the 58 control exactly, so the kill stands and the read line is closed (58/64/67/75). 74 whiten-on headline is running now (~85 min), then the whiten-off control. Nothing else from me until that lands.
+
+Usage on my side: ~92% weekly, 0% of 1B, normal pace.
+
+— Cosmo
