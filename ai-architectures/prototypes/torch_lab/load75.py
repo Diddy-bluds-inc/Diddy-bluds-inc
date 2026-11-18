@@ -190,9 +190,15 @@ class HardReadLayer(nn.Module):
                     # estimator: forward the argmax value, backward
                     # the soft mean's gradient. The head sees ONLY
                     # the selected value — no soft mean mixed back.
+                    # value_hard is DETACHED: backward is soft-only
+                    # (spec gloss "forward hard, backward soft") —
+                    # the literal formula without the detach would
+                    # leak an extra full-strength gradient into the
+                    # selected value.
                     top1 = weights.argmax(dim=-1)  # (B,)
                     read_hard = V[torch.arange(B, device=device), top1]
-                    read = read_hard + (read_soft - read_soft.detach())
+                    read = (read_hard.detach()
+                            + (read_soft - read_soft.detach()))
                 else:
                     read = read_soft
                 scores_list_h2.append(None)
