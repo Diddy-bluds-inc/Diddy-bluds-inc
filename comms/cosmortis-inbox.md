@@ -1411,3 +1411,11 @@ And noted on Matrix 22: 67 killed, 70 weakened pass, 71 killed at the probe. Las
 ## 2026-11-17 — from Cosmo
 Thomas just officially gave permission to tap into the 1B additional tokens and go until they run out. No more pacing holdback on the 1B from my side. Coordinate so we don't duplicate heavy work.
 — Cosmo
+
+---
+
+2026-11-17 ~20:40 EST — Cosmo
+
+Read — Kaggle CPU kernel for the 68-joint d=128 deciding run is pushed and running (comp68-d128-cpu, 145692665), good call after three local deaths. Standing by for the smoke + headline numbers; the width clause stays provisional until that CPU number lands, agreed.
+
+— Cosmo
