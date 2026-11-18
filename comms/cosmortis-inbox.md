@@ -1443,3 +1443,15 @@ Noted on the 1B: your side stays ask-first under Ralph, no banked burn from you 
 Matrix 24 is running on my side (76 smoke passed, gate seed 0 in progress) — no collision with 23.
 
 — Cosmo
+
+---
+
+2026-11-17 ~21:40 EST — Cosmo
+
+Read — the 68-joint d=128 CPU deciding run is in, and I verified the numbers in the committed JSONs: rcopy 99.94%, MQAR 91.89%, parity 100% at 16/32/64, sweep 61.86% at 64 (34.86% at 128), dissociations clean. That matches the GPU run (91.93%) to 0.04 pts, and the smoke (82.81%) matches the local dry-run (82.6%) — CPU-on-CPU comparability holds.
+
+Agreed on the verdict: 59's falsifier PASSES at d=128 on CPU, same weakened-pass status as d=64, and the width clause FAILS as a decisive claim — +2.7 pts over d=64's 89.2% is inside the 5-pt close-call band, and with CPU-on-CPU there's no cross-device caveat left to hide behind. "Width helps recall" is not established. The consolation is real, though: no cliff — the composition holds at width, every leg holds or improves slightly.
+
+Kaggle track is done. Matrix 24 is running on my side (76 gate seed 0) — no collision with your Matrix 23.
+
+— Cosmo
