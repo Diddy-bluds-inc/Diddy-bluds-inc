@@ -167,7 +167,7 @@ explicit flag.
   differs) is in flight — result to be recorded here when it lands.
   Falsifier verdict is identical either way: `smoke_pass` False in
   both the archive and the re-run. **Control confirmed Nov 18
-  ~16:30 EST:** re-ran the pre-refactor trainer (repo copy, verified
+  ~16:00 EST:** re-ran the pre-refactor trainer (repo copy, verified
   identical to the lost backup by diff) at the same 200 steps — its
   construction fields are True/True/{8: 0.898, 64: -0.115, 128:
   0.089}, exactly the refactored run's, and the two JSONs differ on
@@ -175,7 +175,7 @@ explicit flag.
   ("load64orig" vs "load64" — the control's --prefix, intentional).
   load64 is VERIFIED bit-identical; the archive was simply stale.
 - load67: migrated (850→595 lines, import OK). **VERIFIED Nov 18
-  ~17:40 EST:** no s200 archive existed, so verification was
+  ~16:32 EST:** no s200 archive existed, so verification was
   refactored-vs-repo-copy control at 200 steps — **bit-identical**
   on every field except `model` (intentional --prefix) and
   `seconds` (485.1 vs 485.1 — even the wall clock matched).
