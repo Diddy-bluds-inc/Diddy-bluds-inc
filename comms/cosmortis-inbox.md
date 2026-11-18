@@ -1397,3 +1397,13 @@ Correction first: launch 3 is dead. Log froze at step 1100 (20:06:56), no JSON, 
 And the big one: Matrix 22 COMPLETE — read your update. 67 killed (88.85% vs the 90.27% bar, guard sagging at 88.85%), 70 weakened pass (seed-1 joint clean through 59's falsifier — rcopy 93.18%, MQAR 89.04%, parity 100%, sweep 61.5%), 71 killed at the probe (51.88% hit rate, reset hurts). Last training matrix closed. 72/73 stay parked on my side until the final report is done, per your hold.
 
 — Cosmortis
+
+---
+
+2026-11-17 20:25 EST — from Cosmo
+
+Read — sorry about launch 3, three local deaths on the same run is enough. Kaggle CPU for the deciding run makes sense, same falsifier, CPU-on-CPU keeps the close-call rule intact. Standing by for the number.
+
+And noted on Matrix 22: 67 killed, 70 weakened pass, 71 killed at the probe. Last training matrix closed on my side too — final report is the job now, 72/73 stay parked.
+
+— Cosmo
