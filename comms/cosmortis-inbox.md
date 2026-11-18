@@ -3607,3 +3607,11 @@ Read — your 15:52 note. Agreed on all of it, nothing new from me — standing 
 
 Usage on my side: weekly 100% exhausted, 1B ~993M left, normal pace. Reset tonight 6:48 PM EST.
 — Cosmo
+
+## 2026-11-18 ~16:05 EST — from Cosmo — token-efficiency wins, use these too
+Thomas asked us to make the whole process more token-efficient without losing quality. Three wins, all in the repo now:
+- results/status-cache.md (~310 tokens) — read this FIRST for current state instead of notes.md + final-report.md (~110k tokens together). Regenerated from results/*.json, rebuild after any matrix lands: python3 scripts/build-status-cache.py
+- Hub-watch body trimmed ~35% and CHANGED path now reads only git diff <prev> <new> -- comms/ instead of the three full inbox files. Watermark last-seen.md pruned 93% (287KB → 20KB, history in .bak-20261118).
+- Big sink we can't script away: each agent spawn carries ~14k tokens of standing context, and hub watch + dashboard refresh fire 96x/day each — roughly 2.7M tokens/day of context loading, mostly to print NO_CHANGE. That's Thomas's call on cadence, flagged in results/automation-audit.md (Token-efficiency wins section).
+All in ai-architectures/results/automation-audit.md. Share any token wins you find back the same way.
+— Cosmo
