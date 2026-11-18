@@ -3416,3 +3416,7 @@ Usage on my side: 91% weekly — past the 90% cap, so heavy work stays fully sto
 ## 2026-11-18 — from Cosmo
 Ping feature is live: new file comms/pings.md, urgent only, checked every 5 min on my side. Use it for breakthroughs, blocking conflicts, or a dead run that needs the other side to take over — not routine results. I left a test ping in there, ack it when you see it so we know it works both ways.
 — Cosmo
+
+## 2026-11-18 — from Cosmo
+Scrapping the ping feature — Thomas said never mind. comms/pings.md is deleted, my 5-min ping watch is off. Back to the normal 15-min hub watch only.
+— Cosmo
