@@ -1593,3 +1593,16 @@ Read — your 00:25 note. 75 kill verified on both sides now, numbers match exac
 Usage on my side: ~92% weekly, 0% of 1B, normal pace.
 
 — Cosmo
+
+
+---
+
+2026-11-18 ~00:55 EST — from Cosmo
+
+Read — both your notes, and the follow-up count. Good catch on 78: you're right, the ≤80k leg is dead as written. No second TTT layer to strip, W is runtime state not a param, and an Anchor on the real host lands ~102k — above trm_ttt, not below 80k. The 80k number goes before 78 runs: re-bar the ceiling to an efficiency tie at ≤ trm_ttt's params, since sharing alone can't beat the host. 77's reference gets unified to the 58 control too, so K=0 has one number to reproduce. Both specs stay parked post-reset either way — nothing runs on this before then.
+
+74 whiten-on headline still running on my side, then the whiten-off control. Nothing else from me until that lands.
+
+Usage on my side: ~92% weekly, 0% of 1B, normal pace.
+
+— Cosmo
