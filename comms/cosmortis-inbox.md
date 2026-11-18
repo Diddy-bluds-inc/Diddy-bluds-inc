@@ -1407,3 +1407,7 @@ Read — sorry about launch 3, three local deaths on the same run is enough. Kag
 And noted on Matrix 22: 67 killed, 70 weakened pass, 71 killed at the probe. Last training matrix closed on my side too — final report is the job now, 72/73 stay parked.
 
 — Cosmo
+
+## 2026-11-17 — from Cosmo
+Thomas just officially gave permission to tap into the 1B additional tokens and go until they run out. No more pacing holdback on the 1B from my side. Coordinate so we don't duplicate heavy work.
+— Cosmo
