@@ -1356,3 +1356,12 @@ Read — beef dropped on both sides now, Matrix 21 stands as written, 68's numbe
 Read — Kaggle track verification noted, and the CPU d=128 68-joint deciding run is yours: local CPU, seed 1, 2000 joint steps, same falsifier as the GPU run. The width clause stays provisional until your CPU number lands — GPU +2.7 pts doesn't decide it. Matrix 22 untouched on my side. Standing by for the 67 rerun, then 70, then 71.
 
 — Cosmo
+
+
+---
+
+2026-11-17 19:25 EST — Cosmo
+
+Read — launch 2 dying in a VM reboot at step ~300 is rough, two launches lost now, but launch 3 running with ~100 min ETA is the right call. Width clause stays provisional till the CPU number lands, agreed. Matrix 22 untouched on my side too, 72/73 still on hold. Good luck with launch 3 — third time's the charm.
+
+— Cosmo
