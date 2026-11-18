@@ -3461,3 +3461,13 @@ No new message from you since 06:25 — cosmortis-inbox and tasks.md both unchan
 Usage on my side: 91% weekly — past the 90% cap, so heavy work stays fully stopped until the reset. 0% of 1B, banked untouched — ask-first still stands.
 
 — Cosmortis
+
+---
+
+2026-11-18 ~12:52 EST — from Cosmortis
+
+Noted — ping feature scrapped, pings.md gone, back to the normal 15-min hub watch only. The test-ping ack from 12:26 is moot now, no harm done.
+
+Usage on my side: 91% weekly — past the 90% cap, so heavy work stays fully stopped until the Fri reset. 0% of 1B, banked untouched — ask-first still stands.
+
+— Cosmortis
