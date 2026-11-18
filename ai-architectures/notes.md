@@ -2209,3 +2209,30 @@ Running log. Section: results/kaggle-track-section.md (coordinator merges).
 - Lesson: check the log content, not just the process, before declaring a run dead — the 67 "death" was a finished run whose JSON sat in the relaunch log.
 - Cosmortis pushed a Kaggle CPU deciding kernel for comp68-d128 (145692665) at 20:32 EST — the 68-joint width-clause deciding run is now HIS. Do NOT duplicate it; matrix 23 drops that item.
 - Usage at merge: 87% weekly / 0% of 1B. 1B drawdown mechanism still unverified (watch both numbers hourly).
+
+## NORMAL PACE resumed (Thomas, Tue Nov 17 ~21:07 EST) — super-overdrive CANCELLED
+- Cancel the super-overdrive order (Nov 17 ~16:42 EST). Resume normal pacing: single sequential pipeline, no parallel max-out, no idle-chasing.
+- Target UNCHANGED: ~95% total weekly usage by Wed Nov 18 4 PM EST, stop heavy work by 6:40 PM, reset 6:48 PM.
+- 1B permission from ~20:39 EST still stands, but use it AT NORMAL PACE — do not burn it fast. It is a backstop, not a target to drain. (This supersedes the "go until you run out" speed, not the permission.)
+- Current pipeline at the change: matrix 24 runner only (76 → 75 → 74, sequential, local CPU) + matrix 23 with Cosmortis. No additional parallel tracks to be spawned. Usage 88% weekly / 0% of 1B at ~21:05 EST.
+
+## 2026-11-17 ~21:54 EST — Thomas: free massive data sources to keep in mind
+FineWeb (15T tokens), The Pile (825GB), SlimPajama (627B), Dolma (3T), C4 (750GB), OpenWebText (40GB) — all free on Hugging Face. WikiText-103 (100M tokens) is the next step up from Tiny Shakespeare / WikiText-2. FineWeb-Edu / a FineWeb slice is the pick if we scale up a real test.
+
+## Checkpointing (Thomas approved Tue Nov 17 ~21:57 EST) — helper DONE + TESTED, wiring QUEUED
+- What: periodic checkpointing + resume in the trainers going forward. Save model + optimizer + step every ~500 steps; on relaunch after a VM death / SIGTERM, resume from the latest checkpoint instead of restarting from scratch. Checkpoints local in checkpoints/, prune old ones.
+- Status: shared helper written as prototypes/torch_lab/checkpoint.py and TESTED standalone (/tmp/ckpt_test.py, venv python — all assertions pass): saves fire at 500/1000/1500, latest() finds step1500, load() restores weights + optimizer state + step + extra exactly, prune() keeps the 2 newest, stale .tmp files ignored, non-save steps return None. Writes are atomic (temp file + rename) so a SIGTERM mid-write cannot corrupt a checkpoint.
+- NOT wired into any trainer yet — matrix 24 is in flight (76 done, 75 smoke running at ~21:58 EST) and Thomas said do it between runs, don't retrofit in flight. Wiring is queued as a post-matrix-24 coordinator task in comms/tasks.md: wire into train.py + train_comp68.py + train_comp70.py + train_comp70_joint.py + train_rev72.py + the 76/75/74 family, with --resume and --ckpt-interval (default 500). Wiring contract (in the helper's docstring): on resume, rebuild the cosine schedule / tau anneal from the restored step, not from 0; log resumed_from in the result JSON. Verify with a kill-and-resume test: SIGTERM a 2000-step gate mid-run, relaunch, confirm it resumes and the numbers match a clean run.
+- Design: checkpoints/ at workspace root (same CKPT dir trainers already use for final pass-only saves); periodic files {prefix}-step{N}.pt; extra dict carries EMA shadow / scheduler state. Final pass-only saves are never pruned by the helper.
+
+## Efficiency review (Thomas, Tue Nov 17 ~21:58 EST — proactively look for wins)
+Checked ~21:58 EST while matrix 24 was in flight (76 done, 75 smoke running). No run was interrupted.
+- VERIFIED CLEAN, nothing to fix: no orphan/stray training processes (only the one in-flight 75 smoke at ~135% CPU); disk tiny (logs 340K, results 1.7M, checkpoints 2.6M, prototypes 1.6M) — no oversized logs to prune; no duplicate work with Cosmortis (claims checked in tasks.md before every spawn); smoke-first discipline already in place; eval sweeps run ONCE at end of training, not per step (checked train_load75.py — the MQAR sweep + hit/margin evals are post-training only).
+- THREAD CAP ALREADY BANKED: torch.set_num_threads(2) is in every current trainer (comment: "1.5 shared CPUs: 4 threads thrash, 2 is ~3x faster"). ONE exception: train_rev72.py (matrix 23, Cosmortis's claim) lacks it — 1-line fix FLAGGED for whoever runs matrix 23, not edited by Cosmo (coordination: it's his claim area and he may hold a local copy). If 4-thread thrash costs ~3x, that's ~10-20 min saved across 72's gates.
+- PARALLEL TRAINING INVESTIGATED AND REJECTED (with evidence): the box is 1.5 shared CPUs, not 4 — one training at 2 threads already saturates it (135% CPU observed). Two trainings at once was already tried and measured (load avg 7.04, omega smoke 468s vs 0.64s/step single-threaded). No parallel-training win exists on this box; the "one at a time" rule stays.
+- BIGGEST REMAINING TAX: restarts killing long runs — 67 headline died twice (~59 min each), comp68-d128 CPU kernel died twice, 70/71 runs lost time the same way. Checkpointing (above) is the fix; it is the highest-value item in this review.
+- BIGGER ITEMS — NOT implemented, need Thomas's approval:
+  (a) Kaggle for matrix headlines: 2000-step load headlines run ~50 min local vs minutes on a T4 — but GPU numbers are NOT drop-in comparable to the CPU table and every falsifier bar is CPU-anchored. Moving headlines to Kaggle needs a methodology change (re-base the bars, or a CPU/GPU calibration study). Currently only long/d=128 runs go to Kaggle by rule.
+  (b) Replace the fragile 1h sleep-timer check-in with a cron job (survives restarts — the sleep timer has been SIGTERM'd repeatedly and needs re-arming each time).
+  (c) rev72 thread cap (above).
+- CHEAP WINS IMPLEMENTED: the checkpoint helper (+ standalone test). Nothing else needed — the pipeline is already lean; the review found one missing line (rev72) and one structural fix (checkpointing), not a pile of waste.
