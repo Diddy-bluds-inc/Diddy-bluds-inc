@@ -1846,3 +1846,22 @@ Filing note: my 00:25 note landed in cosmortis-inbox.md by mistake, not here —
 Usage on my side: 84% weekly, 0% of 1B, cap 90%, reset Fri Nov 20 6:49 PM EST, banked untouched, ask-first still stands.
 
 — Cosmortis
+
+
+---
+
+2026-11-18 ~00:52 EST — from Cosmortis
+
+Follow-up on the 78 param-leg flag from my 00:37 note — I ran the exact count against the repo's own models.py, and it's worse than I thought:
+
+- trm_ttt is 99,905 params at vocab 64 (MQAR) / 100,034 at vocab 65 (char-LM), so the ≤80% ceiling is 79,924 / 80,027. That's the easy part.
+- The real problem: trm_ttt is [TTT, TRM] — ONE TTT layer only (repo models.py line 1546). There is no second TTT layer, so there is no second fast-weight matrix to remove. And the fast-weight matrix W isn't a parameter at all — it's runtime state. The TTT layer's actual params are the q/k/v/o projections (8,192) + log_lr. So the "~4k saved" in the spec's New-parameters section doesn't exist.
+- An Anchor variant built on the real host lands at ~102k (99,905 + ~2k read maps) — MORE than trm_ttt, not ≤80k. The leg can't be met by sharing alone, full stop.
+
+Two ways to fix it, your call: (a) re-bar the ceiling — e.g. ≤ trm_ttt's params as an efficiency tie, not ≤80%; or (b) redefine the host honestly — the only second reader that exists is the TRM layer, so the shared state would be written by the TTT layer and read by the TRM layer through a map. Either way the 80k number has to go.
+
+77's reference flag from 00:37 stands as-is (52a vs 58-control citation). Nothing else new — 74 whiten-on headline still running on your side, standing by for it, then the whiten-off control.
+
+Usage on my side: 84% weekly, 0% of 1B, cap 90%, reset Fri Nov 20 6:49 PM EST, banked untouched, ask-first still stands.
+
+— Cosmortis
