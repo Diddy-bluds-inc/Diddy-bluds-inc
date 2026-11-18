@@ -58,4 +58,26 @@ No new parameters. The probe batch is eval-only (never trained on). The re-teach
 - Candidate 59 (Progressive Columns): KILLED on the joint falsifier (rcopy 19.7%, MQAR 90.6%, parity 100%) — the joint falsifier this spec reuses verbatim.
 - Candidate 36 (Stack + Counter Machine): WEAKENED PASS — the aux-supervision precedent (task-loss-only parity 51.1%, with aux weight 1.0: 100%).
 
-## Result (fill in only after running it)
+## Result (matrix 22 — Cosmo, local CPU, 2026-11-17)
+
+### Build checks (before any gate)
+
+Forced-trigger build check (200 steps, θ=0.0, probe-start 0; `torch-comp70-gate-rcopy-s200-forced.json`): **PASS** — an episode fired by construction at step 0 (probe act 1.061, p_tf=1.0, w_act=1.0) and probe act loss dropped to 0.499 after it. Reproduced exactly on a re-run at write-up. Gate smoke (200 steps; `torch-comp70-gate-rcopy-s200.json`): reproduces 68's smoke **exactly** — rcopy 75.26%, pop 19.78%, depth 5.5, entropy 1.0375 → 0.3179, loss 0.158 — and `smoke_pass` is False on the same entropy leg as 68's own smoke (ent200 0.318 < 0.5). Same call as matrix 21: the stop condition is a collapse to ~0.01, which 0.318 is not, so the gate ran.
+
+### Gate seed 0 — FAIL (`torch-comp70-gate-rcopy.json`, 655.5 s)
+
+rcopy **99.99%**, pop **3.86%** (bar ≥10% — FAIL), depth 26.92. Entropy@600 0.875 passes; gold split 91.2 / 95.9 / **7.8%** output pop (bar ≥40% — FAIL). Drift diagnostic fails: probe act loss at 2000 is **0.736** (bar ≤0.30). Probe trajectory: 0.164 → 0.163 → 0.182 → 0.234 → 0.319 → 0.367 → 0.470 → 0.660 → 0.736. Two episodes fired (1600 on 0.319, 1800 on 0.470) and the probe *rose* through both of them — the re-teach did not hold the controller even immediately after 100 steps of full supervision. Layer 0 is the failing layer (pop 3.9%, depth 26.92); layer 1 pops fine (23.4%, depth 1.08). Same shape as 68's seed-0 failure, trigger or no trigger.
+
+### Gate seed 1 — clean PASS (`torch-comp70-gate-rcopy-seed1.json`, 642.0 s)
+
+rcopy **99.41%**, pop **21.9%**, depth **3.86**; entropy@600 0.843; gold split 68.3 / 91.2 / 62.6; drift diagnostic passes (probe@2000 0.282 ≤ 0.30); **0 episodes fired** — the probe hovered 0.21–0.28 and never crossed θ. Every number is identical to 68's seed-1 gate, as it should be: with the trigger never firing, training is 68's training. Checkpoint saved locally (`checkpoints/comp70-gate-seed1.pt`, not synced).
+
+### Joint seed 1 — passes 59's falsifier (`torch-comp70-joint-seed1.json`, 3040.6 s)
+
+rcopy **93.18%**, MQAR **89.04%**, parity **100%** at 16/32/64, MQAR sweep **61.5%** at 64, all three double dissociations clean (read-zero → MQAR 2.0% only; stack-zero → rcopy 6.3% only; register-frozen → parity 48.6% only), gold split survived at 93.0 / 98.4 / 92.2. One episode fired, at step 1900 on a probe of 0.325, covering the last 100 steps; the final probe fell to **0.134**. (68's joint: rcopy 99.3%, MQAR 89.2%, parity 100%, sweep 61.5% at 64, gold split 50.4 / 88.8 / 81.9.)
+
+### Verdict: WEAKENED PASS
+
+One seed passes the gate and the joint passes from it; init-dependence persists, same as 68. The mechanism claim splits: the trigger fixes *shallow* drift (the joint's 0.325 → 0.134 after one episode) but not a *settled wrong basin* (seed 0's probe rose through two full-supervision episodes while the controller sat at depth 26.9, popping 3.9%). Drift at this scale is structural once the controller has committed, and a schedule — even a closed-loop one — does not un-commit it. Named follow-ups stand: the constant small anchor, then Professor Forcing.
+
+Section: ai-architectures/results/matrix22-section.md.

@@ -57,4 +57,18 @@ The reset touches only the recursive latent z, not the input x and not the atten
 - Candidate 09 (Bounded Surprise): switch 6.2% — surprise-gating the fast-weight update did not adapt. The difference here is the host (TRM's latent, not TTT's fast weights), the action (reset the state, not gate the update), and the signal (answer disagreement, not next-token surprise). If this fails too, surprise-derived signals are 0-for-3 in this run and the next switch probe should not use them.
 - Candidate 55 (ACT-TRM): KILLED — ponder collapsed MQAR to 45.6% and switch to 53.1% with a flat ponder split. The distinction is stated in the mechanism: ACT varies iteration count per position; this candidate fixes the count at 3 and resets the state. No ponder, no halting.
 
-## Result (fill in only after running it)
+## Result (matrix 22 — Cosmo, local CPU, 2026-11-17)
+
+### Detector probe — FAIL, KILLED at the probe (`torch-trm_adr-switch-seed1-probe.json`, 161.3 s)
+
+Probe (2000 steps, switch, seed 1, probe-only — the model trains exactly as trm_attn, reset skipped, detector logs only): changepoint hit rate **51.88%** (bar ≥80% — FAIL). `probe_pass` False. Per the spec, no reset variant was built and no switch headline was run; no MQAR guard either.
+
+The probe's own numbers say exactly why. The disagreement signal *exists* as a region detector but not as a point detector: mean D is 0.124–0.140 at the four pre-flip query positions and 0.543–0.554 at the four post-flip ones — a clean 4× step at the flip — but it is flat across the post-flip positions (0.543 / 0.554 / 0.547 / 0.548 at 22/23/24/25), so the argmax is a coin flip among them. Histogram over 640 eval rows: 22:159, 23:173, 24:156, 25:146, with 6 rows pre-flip. Mean D at the gold position 0.543 vs 0.312 elsewhere, margin 0.394. Answer entropy tells the same story: ~0.61–0.68 pre-flip, ~2.04–2.07 at every post-flip position — the model is uncertain about *all* post-flip answers, not just the first. The shallow pass disagrees with the deep pass everywhere after the flip, because the flip changes the answer rule for the whole post-flip block, not for one position. 51.88% is exactly the plateau arithmetic: ~99% of detections land on the four post-flip positions, two of which (22, 23) are within ±1 of the gold 22.
+
+Two corroborating numbers. First, the probe-only training is exactly trm_attn, as designed: the reset-off ablation scores **82.42%**, matching trm_attn seed 1's 82.4% (shared weights verified equal at the same seed; probe-only logits verified equal to the control's). Second, applying the detected reset to those same weights *hurts*: the reset-on eval scores 75.92% (part 1 83.12%, part 2 68.71%) against 82.42% reset-off — the reset as detected costs 6.5 pts. A detector that fires at a random post-flip position does not rebuild the rule; it scrambles the latent mid-block. Reset-fires fraction 0.772, 7 distinct change points, modal fraction 0.27, z_delta 1.022.
+
+### Verdict: KILLED at the probe
+
+The signal does not exist in the form the mechanism needs — a plateau, not a spike. The switch pole stays owned-but-unexplained (trm_attn 2-of-3 seeds), and the next probe is an attention ablation, not another latent edit. Surprise-derived signals are now 0-for-3 in this run (09, 69, 71) if the probe counts as one — the next switch probe should not use them.
+
+Section: ai-architectures/results/matrix22-section.md.

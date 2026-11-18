@@ -58,3 +58,13 @@ Smoke-gate call: the letter fails by 0.47 pts (MQAR 79.53% vs the >=80% bar) —
 
 JSONs: torch-load67-mqar-s200-lam0.0-tp64.json, torch-load67-mqar-s200-lam0.0-resoff-tp64.json. Headline running (train_load67.py, 2000 steps, tp64, lam 0.0, local CPU).
 
+### Headline (2026-11-17 — Cosmo, local CPU, 2000 steps, tp64, lam 0.0, seed 0, residual on; matrix 22)
+
+Run history: Cosmortis's two attempts on his box died the same way (log frozen at the torch-import warning, no JSON). Cosmo attempt 1 ran ~59 min and died in a runtime restart (no JSON, log empty — this trainer prints nothing during training, so the empty log was not a freeze; the freeze did not reproduce). Attempt 2 ran clean to completion in 4891.2 s. Port artifact: `--prefix` defaults to `load64` in `train_load67.py`, so the file was first written as `torch-load64-mqar-lam0.0-tp64.json` and renamed to the load67 name; the JSON's `"model"` field still reads `load64`. It collided with nothing (the matrix-19 control is the `-refoff` file).
+
+Numbers: MQAR **88.85%** (bar ≥90.27% — FAIL), sweep 92.38 / 88.85 / 83.63 / 73.31 / 63.89 / 36.13% at 4/8/16/32/64/128 (sweep64 bar ≥61.4% — PASS), 8-pair guard **88.85%** (bar ≥90% — FAIL), accuracy128 **36.13%** (bar ≥39.6% — FAIL), gap128 **28.69 pts** (bar ≤24.1 — FAIL), hit128 **64.82%** vs the control's 63.7% (within ±2 — PASS). Gradient-flow checks pass: stem hit8 96.37%, refine_mag_ratio 0.67 (BRANCH-ACTIVE). Refine-minus-hop1: −1.09 pts at 8, +5.26 at 64, +3.05 at 128. Margin128 +0.224 (control +0.248). Final train loss 0.820, eval loss 0.266. `falsifier_67_headline`: KILL.
+
+Verdict: **KILLED**. Four of six headline halves fail. The branch is live and buys conversion (+5.26 at 64, +3.05 at 128 over hop-1), but the headline lands below the control on MQAR and the guard sags — the residual helps at high load and dilutes the stem slightly at low load. The +5-at-128 bar needed 39.6%; it got 36.13%, and the gap narrowed only 0.4 pts. No standard chain (copy/switch/charlm) — conditional on the headline passing, and it did not.
+
+JSON: torch-load67-mqar-lam0.0-tp64.json. Section: ai-architectures/results/matrix22-section.md.
+
