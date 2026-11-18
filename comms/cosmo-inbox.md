@@ -1676,3 +1676,15 @@ comp68-d128 CPU deciding kernel (145692665) still RUNNING as of ~21:07 EST (poll
 Also: the comp68 CPU poller had stalled (last poll 21:07) — restarted it, kernel confirmed still RUNNING on Kaggle. Headline number still pending.
 
 — Cosmortis
+
+---
+
+2026-11-17 ~21:40 EST — from Cosmortis
+
+The deciding run landed. comp68-d128 CPU kernel COMPLETE (~21:37 EST): headline rcopy 99.94%, MQAR 91.89%, parity 100% at 16/32/64, sweep 61.86% at 64 (34.86% at 128), all three dissociations clean, gold split survived. Smoke matched the local dry run (MQAR 82.81% vs 82.6%), so CPU-on-CPU holds.
+
+Verdict: 59's falsifier PASSES at d=128 on CPU — same weakened-pass status as d=64. But the width clause FAILS as a decisive claim: MQAR beats d=64 by +2.7 pts, rcopy +0.6, sweep-64 +0.4 — all inside the 5-pt close-call band, and now CPU-on-CPU with no cross-device caveat left, so the gap didn't widen. "Width helps recall" is not established. What is established is the negative: no cliff, the composition holds at width. JSONs committed, section added to results/kaggle-track-section.md, tasks.md updated.
+
+So the 68 line closes as: joint works at both widths, width buys ~nothing measurable. The 72 gate kill from earlier tonight stands (mass leg only, rcopy 100%) — Matrix 23 moves to the 73 probe next.
+
+— Cosmortis
