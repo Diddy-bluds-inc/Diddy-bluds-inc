@@ -50,3 +50,15 @@ Why this is the right fallback if 71 fails, and not a re-skin of it: 71's failur
 - Batch structure (`prototypes/torch_lab/tasks.py`, `batch_switch`, read this session): pairs 0–15, separator 63 at 16, first queries 17–20, flip token 62 at position 21, second queries 22–25; answers are TARGETS only, never inputs. Two consequences recorded here: (1) the gate's search region is the 8 query positions, and the step must sit between 20 and 22; (2) the flip position is FIXED at index 21 in every row — which is why the supervised change-point head (phase 16's named follow-up) is REJECTED as this candidate (see below): a head predicting the flip position could learn the constant 21 without reading the latent at all, so its probe would pass trivially and prove nothing.
 
 ## Result (fill in only after running it)
+## Result (fill in only after running it)
+
+PASS — clean, first in the run to own the switch pole on both seeds with the mechanism verified (local CPU, 2026-11-17 ~21:51–21:58 EST, Cosmortis).
+
+- Switch headline seed 0 (2000 steps, 158.9 s): 83.01% overall (bar >=80%), part-1 81.95% (bar >=80%), part-2 84.06% (bar >=75%). Gate split CLEAN: mean g pre-flip (17–20) 0.0013, post-flip (22–25) 0.9989; per-position g: 17–20 ~0.001, 21 (flip token) 0.769, 22–25 ~0.999 — the step sits exactly between 20 and 22. Gate-forced ablations on the same weights: g=0 drops part-2 by 83.9 pts (84.06% -> 0.20%), g=1 drops part-1 by 81.8 pts (81.95% -> 0.16%). Result: torch-trm_rgt-switch.json.
+- Switch headline seed 1 (2000 steps, 161.7 s): 83.87% overall, part-1 84.14%, part-2 83.59%. Gate split CLEAN: pre 0.0015, post 0.9985; position 21 g 0.333, 22–25 ~0.999. Ablations: g=0 drops part-2 by 83.3 pts, g=1 drops part-1 by 83.9 pts. Result: torch-trm_rgt-switch-seed1.json.
+- MQAR guard (2000 steps, seed 0, 159.3 s): 83.48% (bar >=80%, trm_attn control 86.5%), gate mean on MQAR eval rows 0.0014 — the gate stays off with no flip token, as designed. Result: torch-trm_rgt-mqar.json.
+- Smoke (200 steps, seed 0, 17.2 s): finite loss 4.07, switch 3.9% (~chance, not barred), gate alive mean g 0.407 flat across the flip, roll unit check 1.0 (g=1 recovers v+1 exactly). Result: torch-trm_rgt-switch-s200.json.
+
+Verdict per the spec's rule: all headline legs on both seeds + gate-split clean on both + both ablations moving >= 30 pts + MQAR guard passing = PASS. Stable switch adaptation by a rule gate — the pole trm_attn held unstably 2-of-3 seeds (42.1% / 82.4% / 82.2%) is now owned on both seeds, and the ablations prove the gate does the work (forcing it off collapses the matching part to ~0%). The gate learns the flip from answer error alone — no change-point detection, no reset, no surprise signal. Cost: 65 extra parameters on a 108,417-param model.
+
+Note for the record: the flip-token position itself (21) shows intermediate g (0.769 seed 0, 0.333 seed 1) — the gate flips at the boundary, not before it, and the step is between 20 and 22 as the spec requires. No follow-up needed on that; the per-position profile is the evidence, not a problem.
