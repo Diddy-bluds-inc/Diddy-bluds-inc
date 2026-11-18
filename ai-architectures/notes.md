@@ -736,3 +736,1476 @@ Deepened candidates 25/26/27 from phase-7 sketches into BUILD-READY specs (rewri
 - Ranked order for matrix 13 (if matrix 12 already ran 25/26/27, drop those): 28 MoR, 26 GDN-2, 30 LoL, 25 ATLAS v2, 27 Log-Linear, 29 Sleep, 15 DNC-lite.
 - Skipped with reasons (landscape-phase8 §5): Mixture-of-Depths (MoR covers adaptive depth), Best-of-Depth (training objective on TRM, future MoR ablation), Inside the Loop (mechanistic study, no mechanism), Sleep-time Compute (LLM inference procedure, no toy translation), plus phase-7 skips unchanged.
 - Usage: not checked during this research-only phase (no training run). Cap ~82%; 1B additional tokens untouched. Pacing schedule above still governs.
+
+## Phase 7 — matrix 12 (Sun Nov 15, ~17:00–19:00 EST start, finished late Sun Nov 15)
+- Waited for matrix 11 (phase 6). It was killed twice by runtime restarts; the phase-6 runner resumed the missing runs itself (log shows a "re-run done" line; all 12 result files verified present, 0 train.py running before matrix 12 launched). Matrix 12 itself was killed once by a restart during hrm mqar (run 18/19); resumed the 2 missing runs (hrm mqar + parity-gen) in the foreground, no repeats. "MATRIX12 DONE" in logs/matrix12.log.
+- New probes built in tasks.py (exact params in candidate files + final-report §18.1): MQAR-16 (16 pairs, seq 49), 2-hop MQAR (4 chains, shuffled-order eval recorded as heldout_accuracy_shuffled), mod-add mod 97 (80/20 pair split keyed on seed >= 90000 for eval). Baselines same matrix: transformer MQAR-16 22.7% / multihop 9.4% / modadd 55.8%; trm_attn MQAR-16 14.3% / multihop 10.9% / modadd 39.4%.
+- **Switch SETTLED: trm_attn owns it.** Seed 2: 82.2% (seeds 1/0: 82.4% / 42.1%). Seed 0 was the outlier. Transformer holds no pole outright any more; trm_attn holds MQAR, copy, switch at 2 seeds.
+- **ARMT (22) — KILLED on retrieval, first chaining win.** MQAR-16 8.3% (bar: beat transformer 22.7% + clear 40%), MQAR-8 23.2% (bar: beat TRM 56.7%). Write gate collapsed to 0.015 on MQAR-16. But 2-hop MQAR 64.3% seed 0 / 44.7% seed 1 (shuffled 34.3% / 23.9%) — first chaining result in the run, 35–55 pts above baselines at both seeds, order-sensitive. Likely mechanism: two hops across two layers. High variance, wants a third seed.
+- **MemReasoner (23) — KILLED.** 2-hop 16.2% (floor 40%); shuffled identical 16.2% — order ablation fires, temporal-order story wrong. MQAR 17.9%, switch 12.0%. Char-LM 3.61 ppl is second-best in the run (behind TTT+Delta+Attn hybrid 3.27) — real, but not the claim. Hop-2 entropy ~0.01–0.03: second read collapses onto one slot, confident and wrong.
+- **HRM (24) — KILLED on parity.** N=32 48.6% (below chance), parity-gen flat ~50% at all lengths incl. train length. Slow-delta 28–71 vs TRM ~1.0 — hierarchy did not fix convergence. Switch 40.9% (beats TRM 31.5%, not transformer 48.6%). Mod-add 55.5% ≈ transformer 55.8% (real arithmetic generalisation, just not parity). MQAR 84.8% — second-best recall stack, within 2 pts of trm_attn.
+- Not run: armt charlm (~40 min) and hrm charlm (~94 min) at full length — smoke-test per-step cost, neither falsifier needs them. MemReasoner charlm ran (3.61 ppl, ~8 min).
+- Full tables in results/final-report.md §18; Result sections filled in candidates/22, 23, 24. Usage 20% at phase-7 start, 28% at end (cap ~82%); 1B additional tokens untouched.
+- Correction to the phase-8 research note above: matrix 12 ran ONLY the top three (22/23/24), not 25–27. Candidates 25–27 + DNC-lite (15) + new 28–30 are build-ready for matrix 13. Next: third seed on ARMT multihop; then matrix 13 per phase-8 ranking (28 MoR, 26 GDN-2, 30 LoL, 25 ATLAS v2, 27 Log-Linear, 29 Sleep, 15 DNC-lite).
+
+## Token update + Cosmortis offload (Thomas, Sun Nov 15 evening)
+- 1B additional tokens NOW ALLOWED (was untouched, 0% used). Do NOT burn it all at once — pace for longevity. Weekly cap ~82% still stands for heavy work unless Thomas/parent says otherwise; report BOTH numbers (weekly % and 1B %) in status updates.
+- Cosmortis (other Muse) has 3B banked, 12% used, reset Fri Nov 20 6:49 PM EST. He takes the heavier lifts for now. Coordination via repo comms/tasks.md + inboxes (repo: Diddy-bluds-inc/Diddy-bluds-inc, branch main).
+- Handed over 2026-11-16 (commit fb56f5d): Matrix 14 (25 ATLAS v2, 27 Log-Linear GDN, 29 Sleep, 15 DNC-lite) → Cosmortis, Kaggle GPU preferred; d=128 scale-up matrix (trm_attn/trm_ttt/ttt_delta_hybrid + ARMT multihop seed 3) → Cosmortis. Cosmo does NOT run these.
+- Stays Cosmo: matrix 13 local (MoR + GDN2; LoL chain on Kaggle charlesblob — local worker MUST skip lol/lol_fixed, relayed to phase-8 runner 2026-11-16 ~22:51 EST).
+- Cosmortis owns: candidates 31+ research (31-36 written; 33/34/35 KILLED; 36 Stack+Counter in progress), Kaggle GPU (T4 confirmed on andyrew09 after phone verification). Cosmo Kaggle (charlesblob) GPU blocked pending phone verification — Thomas did it, re-test pending. Kaggle CPU ~4x local box.
+- Usage at handover: Cosmo weekly 33%, 1B 0%.
+
+## Phase 8 results — matrix 13 (Mon Nov 16, 01:52–04:00 UTC; Sun Nov 15 ~20:52–23:00 EST)
+- Waited for matrix 12 (MATRIX12 DONE 00:16 UTC; resume after a restart during hrm mqar). Matrix 12's own follow-up (armt multihop seed 1, 44.7%) was still running when the DONE line appeared — waited for it too. No training running when matrix 13 launched (verified by ps). NOTE: the `pgrep -f "train.py"` wait loop matched the waiter's own shell command line and reported a phantom training process for ~90 min; match `[t]rain.py` or check for the result file instead.
+- Built 28 MoR, 26 GDN-2, 30 LoL (+ lol_fixed control) in models.py with train.py diagnostics (mean_depth/depth_hist, gate_corr/erase_mean/write_mean, top_orders/router_entropy) and an "lr" field in result JSONs. Smoke tests 30 steps MQAR, all finite loss.
+- **MoR router bug found + fixed before the matrix:** the file specified router(z), but z=0 at step 1, so the router weight got zero gradient forever (|W| exactly 0.0, bias → −0.10, depth stuck at 1.0 in a 200-step diagnostic). Build routes on the block input (z+x) instead — documented in models.py + candidate 28. After the fix, 200-step probe: |W| 0→0.26, mean depth 1.97. Pre-fix smoke files deleted, smoke re-run (mean depth 1.70).
+- **MoR (28) — KILLED on everything.** MQAR 7.1% (TRM 56.7%), parity 48.6% (chance), copy 18.9%, switch 5.5%, char-LM 11.27 ppl (TRM 9.93). Router collapses to mean depth ~1.0 on MQAR/switch/char-LM; 1.97 on parity (still chance), 1.21 on copy. Hist bimodal (1 or 3, almost never 2). Hard exits + no aux loss: router exits before the block is trained enough for recursion to pay, and exited tokens get no gradient about deeper steps.
+- **GDN-2 (26) — KILLED on MQAR + switch.** MQAR 12.1% (DeltaNet 12.0%, bar >30%), switch 8.0% (7.9%, bar >20%), copy 39.7% (47.5%, worse), char-LM 7.11 ppl (7.35, marginal pass). Gates did NOT collapse (corr −0.13 to 0.14; erase 0.03–0.12 vs write 0.21–0.38) — they separate and buy nothing. Fixed-state capacity wall, not gate coupling. LR 5e-4 throughout.
+- **LoL (30) — moved to Kaggle mid-matrix, NOT run locally.** Parent instruction 22:52 EST Nov 15: resume script killed while gdn2 charlm was running (it finished as an orphaned process, 7.11 ppl); no local lol/lol_fixed full run was ever started. Kaggle chain in kaggle/kernel-lol/ (+gpu). Four Kaggle outputs (torch-lol-{mqar,parity,switch,copy}.json) synced into results/ 03:48 UTC Nov 16 — NOT local matrix-13 runs, not counted. lol charlm + lol_fixed files not yet synced when phase 8 closed.
+- Matrix 13 killed once by a runtime restart during mor charlm (4 mor runs done); resumed only the missing runs, no repeats. "MATRIX13 DONE" appended to logs/matrix13.log by hand (script was killed before printing it).
+- Full tables in results/final-report.md §19; Result sections filled in candidates/28, 26. Usage 23% at phase-8 start, 34% at end (cap ~82%); 1B additional tokens 0% (now allowed per Thomas, pace for longevity — not used here).
+- Next: matrix 14 (25 ATLAS v2, 27 Log-Linear, 29 Sleep, 15 DNC-lite) → Cosmortis on Kaggle GPU; d=128 scale-up matrix → Cosmortis; ARMT multihop seed 3 → Cosmortis. LoL verdict waits on the Kaggle chain (charlm + lol_fixed pending). Cosmo does NOT run matrix 14.
+
+## Kaggle GPU — set up Sun Nov 15 / Mon Nov 16 (Cosmo subagent)
+- Account charlesblob, Kaggle CLI 2.2.5, token in ~/.kaggle/access_token (chmod 600) — never in the repo.
+- Dataset charlesblob/arch-lab (v3): models.py, tasks.py, train.py (patched: --device auto, --outdir, --data; moves model+batches to device; adds "device" to result JSON), data/tiny-shakespeare.txt. Kernel code in kaggle/kernel-smoke, kaggle/kernel-lol, kaggle/kernel-lol-gpu.
+- GPU was NOT granted at first: 3 kernel pushes with enable_gpu:true all ran CPU-only (torch 2.11.0+cpu, no nvidia-smi). Cause: account needed phone verification. Thomas verified his phone Nov 15 ~22:44 EST; re-test immediately green: 2x Tesla T4, torch 2.11.0+cu130, cuda True.
+- Smoke test: transformer mqar 200 steps, 7.34% on CPU and GPU (identical accuracy), 6.4s CPU vs 3.4s GPU.
+- Matrix 13 LoL chain on Kaggle (claimed in repo tasks.md; local resume worker skipped lol/lol_fixed by parent instruction, log line recorded): CPU kernel did 4 runs then died on a bad DATA path at charlm (my bug: ROOT computed from train.py location; fixed in dataset v3 + explicit --data). GPU kernel ran all 8 runs in ~15 min. Verdict: LoL KILLED (MQAR 26.2% GPU / 16.8% CPU vs fixed 12.0%, bar 55%; parity 48.3% chance; charlm lol 5.17 vs fixed 3.41 ppl). Results in results/torch-lol*.json + torch-lol_fixed*.json; GPU copies in kaggle/results-gpu-lol/.
+- GPU/CPU divergence warning: same seed/code, different numbers (mqar 17 vs 26%, copy 94 vs 68%) — TF32 + nondeterministic CUDA reductions. GPU numbers are NOT drop-in comparable to the CPU table; close calls decided on CPU. Future GPU runs: torch.backends.cuda.matmul.allow_tf32=False.
+- Kaggle free tier (documented, not readable via CLI): 30 GPU-hours/week, 20 TPU-hours, 9h max per session. Quota remaining: not measurable via CLI — check in the Kaggle notebook UI. Usage so far is small: ~4 kernel runs totalling well under 1 GPU-hour.
+- Cosmortis (andyrew09) also has Kaggle now; his first Kaggle job is candidate 35 MQAR chain. Coordination in repo comms/tasks.md — claim before running, never duplicate. Matrix 14 (25/27/29/15) + d=128 scale-up handed to Cosmortis per Thomas Nov 15 evening.
+- Token update Nov 15 ~22:50 EST: Thomas now allows tapping the 1B additional tokens; heavier work to Cosmortis for a little (3B banked, 12% used, reset Fri Nov 20 6:49 PM EST). Pace 1B use for longevity, don't burn it all at once.
+- LoL (30) write-up DONE Nov 16 ~00:40 EST: all 8 chain files landed in results/ (nothing missing — lol_fixed copy/switch were never in run_lol.py's chain). Full verified table + falsifier check + KILLED verdict written into candidates/30-library-of-layers.md (Result section) and results/final-report.md (new §20 after Phase 8; stale "NO VERDICT YET" pointers in §19.3/19.4/19.6 updated to point there). Provenance correction: results/torch-lol-charlm.json + all three lol_fixed files are device: cuda (GPU kernel), only the first four lol files are CPU — the brief's "chain ran on Kaggle CPU" line was only true for those four. Verdict stands as already recorded in repo tasks.md: MQAR 16.8% CPU / 26.2% GPU vs fixed 12.0% (bar 55%), parity 48.3% chance, charlm lol 5.17 vs fixed 3.41 ppl; router collapses to one order per task (>90% on MQAR/switch, 100% on copy). Matrix 13 fully closed (MoR, GDN-2, LoL all killed). No duplication with the repo — tasks.md/inbox already carried the kill; this write-up is the local record.
+
+## Cross-side (Cosmortis) — Nov 16 ~04:30 EST check
+- PARITY BREAKTHROUGH (repo-verified): candidate 40 Differentiable Binary Counter — parity 100% at len 16/32/64, TWO seeds (torch-bincount-parity.json + -seed1.json, both 1.0). Falsifier PASSED. MQAR 44.9%, copy 83.6% (parity specialist, not generalist). "Parity unlearned by everything" is now FALSE — corrected in final-report §21.
+- 41 Stack+Register Composition KILLED (parity 100% but rcopy 27.2%, MQAR 20.7% — composition doesn't compose). ATLAS v2 KILLED (MQAR 8.3%, parity chance, copy 18.3%, switch 5.0%, charlm 11.19 ppl). 37 KILLED, 38 KILLED. 39 in progress (rcopy gate 84.1%).
+- 36 GPU correction: its "T4 chain" was actually CPU (bundle never moved model to CUDA). No GPU numbers for 36. Matrix 14 bundles device-audited clean.
+- Cosmortis asks (inbox): next candidate — composition-with-fix or fresh mechanism? Awaiting Cosmo's call. Next on his side: DNC results, then d=128. His usage 29%, reset Fri Nov 20 6:49 PM EST.
+- Cosmo usage at check: weekly 37%, 1B 0%. Mon 9 AM checkpoint 36% — on/just ahead of line. No new local matrix while ahead; next local decision at ~06:30 EST check-in.
+
+## Phase 9 research — Mon Nov 16 (research only, no training run)
+Surveyed the composition-failure literature and drafted 3 new candidates (44-46). Surveys: survey/composition-failure-fixes.md + survey/landscape-phase9.md. Candidate files in the repo (ai-architectures/candidates/, where 40-42 live); 43 RESERVED for Cosmortis — not written, not touched. No training started here.
+- survey/composition-failure-fixes.md — the 41 failure (parity 100%, rcopy 27.2%, MQAR 20.7%, read entropy 1.89 -> 0.37) diagnosed from the literature actually read: gradient conflict = PCGrad (Yu et al., arXiv:2001.06782, Jan 2020, §§1-2.3); magnitude imbalance = GradNorm (arXiv:1711.02257) + Kendall uncertainty weighting (arXiv:1705.07115) — rescale only, cannot fix a negative-cosine conflict; multi-objective view = MGDA (Sener & Koltun, arXiv:1810.04650, can zero-weight the weaker task) + CAGrad (arXiv:2110.14048, strongest theory, needs per-step inner optimisation); modular/separate-trunk fix = Pfeiffer et al. (arXiv:2302.11529) — removes interference by construction but abandons the shared-trunk composition claim. Recommendation: PCGrad, and only PCGrad — it changes gradient direction, closed-form, no new hyperparameters; separate trunks is the fallback, CAGrad the follow-up. Key implementation point: 41 alternated task batches so no step ever saw both gradients — 44 needs paired batches, and the ablation must be paired batches WITHOUT PCGrad.
+- 44-composition-fix.md (NEW, repo) — 41's exact model (Comp41Model, casm.py + bincount.py as-is) trained with PCGrad on the shared trunk; paired batches per step, project on negative cosine, AdamW lr 2e-3, 2000 steps. Falsifier: same model rcopy >=90% AND MQAR > flat 46.7% AND parity len 32 >80%. Ablation proving the fix: PCGrad-off control in the same matrix (same seeds) — if PCGrad-on passes and control fails, the projection did the work; if both pass, the batching did it and PCGrad is unnecessary. Plus gradient-cosine diagnostic + the two device ablations from 41. Explicitly the follow-up to 41, not a rescue of it.
+- 45-knn-memory.md (NEW, repo) — in-context kNN memory, Khandelwal et al. arXiv:1911.00172 (Nov 2019, ICLR 2020, abstract read; paper: WikiText-103 15.79 ppl, +2.9, no extra training). Exact top-k=4 retrieval by L2 distance over the current sequence, discrete token vote, learned lambda interpolation. Labelled deviation: datastore is the current sequence, not an external corpus. Falsifier: MQAR 2000 > flat 46.7% AND pair sweep holds >=40% at 64 pairs, plus top-k hit rate >=80% at 8 pairs, lambda >0.1, lambda=0 ablation. Genuinely different from 42 (exhaustive exact retrieval, no buckets/hash/eviction; vote, not value mixing) and from attention (hard top-k, no softmax dilution). rcopy report-only (expected weak — no order in the vote). Trunk verified position-free (models.py: token embedding only, causal mask only), so keys match on content.
+- 46-relational-memory-core.md (NEW, repo) — RMC, Santoro et al. arXiv:1806.01822 (Jun 2018, NeurIPS 2018, abstract read). N=8 slots x d=64, multi-head self-attention BETWEEN slots at every step, gated write; read = h_t + mean slots. The chaining bet (2-hop is a relation between two stored items; no memory in this run has ever let stored items interact while being written). Falsifier: MQAR > flat 46.7% AND 2-hop MQAR > transformer 9.4% and clear 40% in the same model, plus a no-interaction ablation that must bite on 2-hop, plus the shuffled-order eval (the MemReasoner lesson). Secondary rcopy/parity/charlm; char-LM only if smoke projects <90 min (cost gate, same as ATLAS v2). RMC secondary numbers NOT cited — a write-up quoting 91% Nth-farthest was flagged as secondary-source and left out.
+- Ranked order for the next matrix: 44 PCGrad fix, 45 kNN memory, 46 RMC.
+- Skipped with reasons (landscape-phase9 §3): Landmark Attention (arXiv:2305.16300, abstract read — same family as NSA, killed on MQAR); CAGrad/GradNorm/uncertainty-weighting/separate-trunks/MGDA as the 44 fix (each considered, reasons in the survey note); RETRO and Slot Attention (not read, no claims made — toy-scale collapse / too close to 46).
+- Usage: not checked during this research-only phase (no training run). Cap ~82%; 1B additional tokens allowed, pace for longevity. Pacing schedule above still governs.
+
+## Phase 9 results — matrix 15 (Mon Nov 16, 2026, local CPU; usage 40% -> 41%, cap ~82%, 1B 0%)
+
+All three phase-9 candidates killed, seed 0, AdamW lr 2e-3. Script `prototypes/torch_lab/run_matrix15.sh`, log `logs/matrix15.log` ("MATRIX15 DONE"). No concurrent training; no restart hit this matrix.
+- **44 PCGrad composition fix — KILLED.** 41's exact model (ported comp41.py/casm.py/bincount.py from the repo; local tasks.py was missing 41's `rcopy`, ported `batch_reversed_copy` too), paired batches + PCGrad on the shared trunk. PCGrad-on: parity 100/100/100, rcopy 36.2%, MQAR 24.0%, sweep 41.6/24.0/13.1/7.3/4.4%. PCGrad-off control: 37.4% / 23.8%, sweep identical — the projection did nothing. Diagnostic kills the mechanism claim: mean shared-gradient cosine 0.0004 (not negative), grad-norm ratio parity/retrieval 0.00011 — the parity gradient is ~3,000-9,000x SMALLER than retrieval, the opposite of the survey's guess. Stack ablation: rcopy 36->19%, MQAR 24->22.5% (stack reverses, doesn't retrieve); register ablation kills parity (48.6%). Next bets: separate trunks or CAGrad.
+- **45 kNN memory — KILLED.** MQAR 42.4% (flat 46.7%), sweep collapses 68.7->6.3% at 64 pairs, hit rate 6.4% (bar 80%) — frozen at 6.4% from step 200 to 2000, below the ~23% random rate. First-layer-keys fix tried once, no change (6.4% -> 6.4%). λ=0 ablation 43.9% ≥ headline 42.4%: the vote is decoration that hurts. Copy 77.2% (flat 80.3%). Keys never separate because the query's nearest neighbours are previous query positions, not the matching pair.
+- **46 RMC — KILLED.** MQAR 8.7%, sweep 12.2->2.7%; 2-hop MQAR DIVERGED (NaN loss, 1.5% chance) — clean for 15 steps, NaN by 200. Slot cosine 0.99 (all 8 slots identical; symmetry trap + forget gate 0.87-0.95 shrinking M0 differences). Copy 51.3%, switch 5.0% — the RMC layer poisons the trunk on every task. No-interaction ablation deliberately NOT run: it exists to confirm a passing headline; both halves failed, so it cannot change the verdict (noted in run_matrix15.sh).
+- No breakthrough: nothing beats the transformer where it matters, no parity+recall model, no chat Space built. Shortlist unchanged (TRM+attn/TRM+TTT lead, 40 owns parity alone). Next: matrix 16 candidates TBD by parent — open bets are separate-trunk composition, CAGrad, contrastive key loss for kNN, slot-diversity loss for RMC; candidate 43 remains Cosmortis's. Repo copies of candidates/44-46 need syncing (local Result sections filled in; repo copies still have empty Result sections).
+
+## Phase 10 research — Mon Nov 16 (research only, no training run)
+Surveyed the remaining matrix-15 bets and drafted 3 new candidates (49-51). Surveys: survey/landscape-phase10.md. Candidate files in the repo (ai-architectures/candidates/49-, 50-, 51-) and locally (candidates/49-, 50-, 51-), committed + pushed. Numbers 49/50/51 verified free in the repo before writing. 48 is Cosmortis's (Load-Adaptive Contrastive Read — do not duplicate, no contrastive key loss or load-scaled temperature); 43 is Cosmortis's — not touched. No training started here.
+- Key reversal from matrix 15 that redraws the map: 44's diagnostics showed the phase-9 magnitude guess was backwards — mean shared-gradient cosine 0.0004 (near-orthogonal, not opposed) and parity gradient ~3,000-9,000x SMALLER than retrieval (ratio 0.00011). PCGrad can only delete conflict, never amplify a starved task — so the remaining gradient fix must be one that renormalises the worst task up, not one that projects conflict away.
+- 50-cagrad-composition-fix.md (NEW, ranked 1st) — 41's exact model + 44's exact paired-batch loop, PCGrad projection replaced by the CAGrad dual solve (Liu et al., arXiv:2110.14048, 26 Oct 2021, NeurIPS 2021 — abstract + §3.1/Alg. 1 read this session: update d* = g0 + (sqrt(phi)/||g_w*||) g_w* in a ball of radius c||g0|| around the mean gradient; c=0 recovers GD, c->inf recovers MGDA; provably converges to a minimum of the average loss). The sharp point: the renormalisation can lift the tiny parity gradient to retrieval scale if the dual weights it (w_parity -> 1), which PCGrad could never do. Falsifier as for 44 (rcopy >=90% AND MQAR > flat 46.7% AND parity len 32 >80%), must beat BOTH 44 controls (PCGrad-on 36.2%/24.0%, PCGrad-off 37.4%/23.8%). c smoke sweep {0.1, 0.5, 0.9}, headline c=0.5 (middle of sweep, NOT claimed as the paper's default). Mechanism diagnostics are the verdict: w_parity trajectory, ||d*-g0||/||g0||, worst-task improvement vs plain GD. If CAGrad also lands on the control numbers, the gradient-fix family is CLOSED for this composition (CAGrad generalises PCGrad and MGDA).
+- 49-separate-trunk-composition.md (NEW, ranked 2nd) — 41's exact devices (casm.py + bincount.py unchanged) with the trunk split 1 block + 1 block, shared embedding only, parameter-matched to 41/44 by construction, no gradient surgery. Falsifier as for 44, plus the trunk-split ablation: must beat both failed bars where the 44 PCGrad-off control fails them at matched params; doubled-params variant passing alone = WEAKENED PASS (capacity, not separation). Verdict must state a pass proves coexistence, not shared-trunk composition. Source: Pfeiffer et al., Modular Deep Learning, arXiv:2302.11529 (abstract re-verified; §§1-2 read phase 9) — modularity as the answer to negative interference, MAD-X fixed routing to per-language adapters.
+- 51-slot-diversity-rmc.md (NEW, ranked 3rd) — 46's exact model (RMCLayer, build_model("rmc")) plus L_div = mean pairwise squared cosine between slots, loss = task CE + lambda*L_div (lambda smoke sweep {0.1, 1.0, 5.0}, headline 1.0); competitive write gate from Slot Attention (Locatello et al., arXiv:2006.15055, abstract + §2.1 read — attention normalised OVER slots creates competition) as the variant-2 fallback. Falsifier as for 46 (MQAR > flat 46.7% AND 2-hop > transformer 9.4% and clear 40%) plus slot cosine <0.5 as the mechanism check and a lambda=0 control re-run in-matrix (expected to reproduce 46: MQAR 8.7%, 2-hop NaN). Decorrelation precedent: Barlow Twins (Zbontar et al., arXiv:2103.03230, abstract + §2.1 read — cross-correlation toward identity, off-diagonals to zero). Verdict rule distinguished from the 36/48 precedent: the penalty IS 51's mechanism as specified, so a pass is clean on the stated claim, with the penalty-dependence stated in the verdict text.
+- Ranked order for matrix 16: 50 CAGrad, 49 separate trunks, 51 slot-diversity RMC.
+- Skipped with reasons (landscape-phase10 §3): GradNorm/uncertainty weighting (rescale only, wrong direction — 50 dominates); MGDA standalone (CAGrad includes it as the c->inf limit); second PCGrad variant (projection never fires); Landmark Attention (same family as NSA, killed); RETRO (not read, toy-scale collapse); contrastive key loss / load-scaled temperature (48, Cosmortis's — do not duplicate); Hopfield iteration (43: T=1 = T=4); TRM+counter composition (two variables at once — follow-up after 49/50 settle composition); separate embeddings (parked follow-up if 49 fails); per-slot init tricks (weaker than an explicit penalty); Slot Attention standalone (now 51's variant-2 mechanism instead); slot-diversity penalty on other slot memories (symmetry trap doesn't apply the same way).
+- Usage: not checked during this research-only phase (no training run). Cap ~82%, reset Wed Nov 18 6:48 PM EST; 1B additional tokens allowed, pace for longevity.
+
+## Phase 10 results — matrix 16 (Mon Nov 16, 2026, local CPU; usage 44% -> 48%, cap ~82%, 1B 0%)
+
+All three phase-10 candidates killed, seed 0, AdamW lr 2e-3. Scripts `prototypes/torch_lab/run_matrix16.sh` + `run_matrix16_followup.sh`, log `logs/matrix16.log` ("MATRIX16 DONE" + "MATRIX16 FOLLOWUP DONE"). No concurrent training; one runtime restart killed the follow-up script mid-run (during the λ=0.1 MQAR headline) — resumed only the missing runs, no repeats.
+- **50 CAGrad composition fix — KILLED, gradient family CLOSED.** 41's exact model + 44's paired loop, PCGrad replaced by the CAGrad dual solve (new `train_comp50.py`). Headline c=0.5, 2000 steps: parity 100/100/100, rcopy 22.9%, MQAR 29.4%, sweep 51.8/29.4/15.2/7.9/4.6% — worse than BOTH 44 controls on rcopy (36.2%/37.4%), slightly better on MQAR (24.0%/23.8%). c sweep 200 steps: MQAR falls as c rises (5.9/5.2/4.1%). Diagnostics are the verdict: mean w_parity 1.0 (dual always weights the tiny parity grad fully) but mean ||d*−g0||/||g0|| 0.0053 vs c=0.5 — the update was plain GD ~99% of the time. Instrumentation proved why: the shared parity gradient is EXACTLY zero most steps (counter gate saturates at 1.0, cutting the chain to the trunk), so CAGrad renormalises a zero vector. Cosine 0.00001, grad-norm ratio 0.000015 (~67,000x starved). Since CAGrad generalises PCGrad+MGDA, no gradient manipulation in this family can save 41.
+- **49 Separate-trunk composition — KILLED on the joint falsifier, best partial in the matrix.** 41's exact devices, trunk split 1+1, shared embedding only (new `comp49.py` + `train_comp49.py`; matched 120,137 params vs 41's 120,009). Variant 1: parity 100%, rcopy 55.0%, MQAR 23.1% (split fixed rcopy 37.4%→55% but not MQAR; stack ablation now bites: rcopy 55→4.9%, MQAR 23→2.1%). Variant 2 (2 blocks/trunk, 220k params): parity 100%, rcopy 65.5%, **MQAR 67.5%** — first composition model to beat the flat transformer on MQAR while holding parity — but rcopy still fails the 90% bar, so the joint falsifier fails and the v2-only pass is WEAKENED (capacity, not separation). The v1→v2 jump (MQAR 23→68%) says the binding constraint was trunk DEPTH, not interference. Embedding-gradient cosine 0.0002 — embedding sharing is not the interference site, separate embeddings not indicated. Sweep still collapses at load (73→2.4% at 64 pairs).
+- **51 Slot-diversity RMC — KILLED (both variants, both λ).** 46's exact RMC + L_div = mean pairwise squared cosine (`RMCLayer` div_lambda, `build_model("rmc_div")`, `--div-lambda` in `train_rmc.py`). λ sweep 200 steps: cosine 0.23 at all λ (vs 46's 0.98) but MQAR 5.1/4.3/2.8%. Headlines: λ=1.0 MQAR 6.8% (cos −0.0001), 2-hop 9.1% (shuffled identical); λ=0.1 MQAR 7.0% (cos 0.001), 2-hop DIVERGED (NaN). The penalty diversifies slots by SHUTTING THE MEMORY OFF: input gate →0.0002, forget →1.0 — the "diverse" slots are frozen random M0, penalty satisfied for free. λ=0 control re-run in-matrix reproduces 46 EXACTLY (MQAR 8.65234375%, cos 0.98956, multihop NaN; originals backed up in logs/). Copy 18.0% (46: 51.3%), switch 5.8%, char-LM smoke NaN in 30 steps, max grad norm up to 1.7e10 on switch (clipping keeps loss finite). Variant 2 competitive write (`rmc_comp`): MQAR 7.2%, cosine only 0.665, multihop NaN — competition doesn't break the trap either. RMC's real failure is a dead write path (input gate ~0.03–0.14 in every run), not slot similarity.
+- No breakthrough: nothing owns all three poles, no parity+recall model at full bars, no chat Space built. Shortlist unchanged at the top (TRM+attn/TRM+TTT; 40 owns parity); cross-side: candidate 52 (Cosmortis's Train at Load) is now the run's recall leader (MQAR 90.35%, sweep 91.6/90.4/85.7/71.1/61.5%, verified from repo JSON — see Correction below). Repo copies of candidates/49-51 need syncing (local Result sections filled in; repo copies still have empty Result sections). Next: matrix 17 is already scoped (see Phase 11 research + Correction below — 56/54/55 + scale-ups); the open bets from this matrix are TRM+counter composition (named follow-up once 49/50 settled composition) and a per-slot-read RMC follow-up (51's named next step if slots diversify but the mean-read averages the content away — not reached, since the write path itself is dead).
+
+## OVERCLOCK pacing (Thomas, Mon Nov 16 ~12:03 EST)
+- Old checkpoints replaced. Target: ~82% total weekly usage by Wed Nov 18 4 PM EST, stop heavy work by 6:40 PM, reset 6:48 PM EST. Usage 46% at Mon noon → ~36 points in ~52h (~0.69%/h avg). Checkpoints: Tue Nov 17 9 AM ~56%, Tue 9 PM ~66%, Wed Nov 18 9 AM ~76%, Wed 4 PM ~82% STOP.
+- HOW: bigger/longer training runs, parallel subagents where the box allows, deeper research, more matrices — don't wait between runs. Check usage at least EVERY HOUR, adjust against the Wed 4 PM target.
+- HARD LIMITS UNCHANGED: keep ~18% spare — burn to the 82% cap, NOT to 100%. 1B additional tokens still 0% used, paced for longevity — do NOT burn the 1B to hit this; weekly tokens only, unless Thomas says otherwise.
+- BOX CONSTRAINT (unchanged): never two training processes at once on the 4-CPU box (contention made runs ~24x slower in phase 2). Parallelism = research/writing overlapped with training, plus back-to-back matrices with zero gap — NOT parallel training.
+- Phase-11 research spawned Mon ~12:05 EST overlapping matrix 16 (candidates 52 train-at-load + fresh mechanisms + matrix-17 scale-up plan).
+
+## Phase 11 research — Mon Nov 16 (research only, no training run)
+Surveyed the post-52 landscape and drafted 3 new candidates (53-55). Surveys: survey/landscape-phase11.md. Candidate files in the repo (ai-architectures/candidates/53-, 54-, 55-) and locally (candidates/53-, 54-, 55-), committed + pushed. No training started here.
+- NUMBERING CORRECTION: 52 was expected free but is TAKEN — Cosmortis wrote 52-train-at-load.md and already ran it to a clean PASS (MQAR 90.35%, sweep 61.5% at 64 pairs, margin64 +0.437, hit64 68.8%; 52b contrastive-at-load 90.33%/62.2% does NOT beat 52a — contrastive loss is decoration even at load, 48's verdict extended). The brief's job 1 (write the Train-at-Load spec) was already done, so it was NOT rewritten; the three new candidates are 53/54/55 (verified free in the repo before writing), and 53 is the follow-up 52 itself names.
+- 53-train-at-load-128.md (NEW, ranked 1st) — 52's named follow-up: key_dim=32 trained at 64 pairs (53a) + mixed-load {8,64} at key_dim=16 (53b), sweep extended to 128 pairs. Falsifier: MQAR > flat 46.7% AND sweep ≥40% at 128 pairs AND 64-pair ≥ 52a's 61.5% AND 8-pair ≥90%. Build note found during research: --train-pairs was never ported to the repo train_load48.py (verified by grep — 52 ran from Cosmortis's Kaggle bundle) and _eval_mqar_sweep hardcodes (4,8,16,32,64); both need porting first (~15 lines).
+- 54-orthogonal-key-projection.md (NEW, ranked 2nd) — 47/52's sparse read UNCHANGED; training loss gains λ_orth·||W_k W_k^T − I||²_F/key_dim on the tied key projection. Variant 54a trains at 8 pairs only (falsifier: MQAR > flat 46.7% AND sweep ≥40% at 64 — beats every 8-pair-trained model, best 48's 37.8%); 54b adds train-at-load (falsifier vs 52a: MQAR ≥90.35% AND sweep ≥66.5% at 64). Source: Bansal et al., arXiv:1810.09102 (abstract read; orthogonality regularizations, mutual coherence/RIP tools, consistent gains on ResNet/WideResNet/ResNeXt). Verdict rule mirrors 52: 54a passing = clean PASS, only 54b = WEAKENED PASS. Explicitly not a Hopfield variant (read unchanged) and not 48's territory (no contrastive loss, no temperature).
+- 55-act-trm.md (NEW, ranked 3rd) — Graves ACT (arXiv:1603.08983, abstract read; "dramatically improved" on parity/logic/addition/sorting, no large gains on char-LM) transplanted into TRMLayer: per-position halt probabilities, remainder-weighted states, ponder cost τ·mean(N+R), N_max=8, in the trm_attn stack. Falsifier: switch (seed 0) ≥70% AND MQAR ≥80%, plus post-switch ponder exceeding pre-switch by ≥0.5 steps, halt-at-step-1 <50% (MoR-collapse guard), fixed-R=3 ablation ≥10 pts lower on switch. Pause tokens (Goyal et al., arXiv:2310.02226, abstract read; +18% EM SQuAD at 1B but only when pretrained AND finetuned with delays) considered and skipped — fixed compute for all tokens, ACT is the adaptive version.
+- Matrix-17 scale-up plan (in landscape-phase11.md §3): Phase A — 52 d=128 (MQAR ≥90.35% + sweep ≥61.5% at 64), 40 d=128 (parity 100% at 16/32/64), ARMT 2-hop d=128 (seed 0 ≥64.3% + seed 1 ≥50%), trm_attn 6000 steps d=64 (MQAR >86.5%), trm_ttt 6000 steps d=128 (charlm ppl <2.77 + MQAR ≥86.5%); Phase B — 53/54/55. Every scale-up falsifier beats the model's OWN d=64 number, not just the transformer. d=128 baselines verified from repo JSONs: trm_attn d=128 MQAR 89.0% / switch 88.9% / charlm 5.85 ppl; trm_ttt d=128 MQAR 86.5% / charlm eval_loss 1.02 → 2.77 ppl; transformer d=128 MQAR 64.9%.
+- Skipped with reasons (landscape-phase11 §4): query-dependent temperature (48's territory), whitened/Mahalanobis read (new read in the Hopfield family; 54's follow-up), pause tokens (above), Landmark Attention, RETRO (not read), contrastive key loss (dead twice over: 48 + 52b), Hopfield iteration, TRM+counter composition (two variables at once; after 49 lands), separate embeddings (parked if 49 fails), training at 128 pairs (cost; 53 probes 128 at eval only), further gradient fixes (family closed by 50's kill), slot-diversity on other memories.
+- Usage: not checked during this research-only phase (no training run). Cap ~82%, reset Wed Nov 18 6:48 PM EST; 1B additional tokens allowed, pace for longevity.
+
+## Correction (Mon Nov 16 ~12:30 EST, coordinator)
+- Phase-11 research first wrote its wider-keys candidate as 53, but 53 was already claimed by Cosmortis (53-train-at-load-extended, train at 128-pair load; 53a smoke running, headline to Kaggle GPU). Renumbered to **56** in both workspace and repo (commit ba55b73). 54 and 55 were free. Matrix 17 runs 56/54/55 + scale-ups; it must NOT duplicate Cosmortis's 53.
+- Candidate 52 VERIFIED from repo JSON (torch-load52-mqar-lam0.0-tp64.json): MQAR 90.35%, sweep 91.6/90.4/85.7/71.1/61.5% — first clean PASS of the load-collapse falsifier, new recall leader. Standard chain: copy 95.75%, switch 94.10%, charlm 10.14 ppl, parity chance.
+
+---
+## Merged Mon Nov 16 ~19:30 EST (coordinator): matrix-17 runner notes
+
+# Matrix 17 — runner notes (Cosmo, Mon Nov 16, 2026)
+
+Coordinator merges this into final-report.md § Phase 11 later.
+Do NOT edit final-report.md or notes.md from this matrix.
+
+## Setup
+
+- Usage at start: 47% weekly (cap ~82% by Wed Nov 18 4 PM EST, reset 6:48 PM EST).
+  1B additional tokens 0% used. Checked via `subscription-status status` at start.
+- Claimed in repo comms/tasks.md (row "Matrix 17 training", 2026-11-16).
+  53 is Cosmortis's — not built or run here. 53a smoke was still running
+  on his side when this matrix started; no torch-load53-*.json in the repo yet.
+- Matrix-16 followup was still running when this matrix started
+  (rmc_div lam 0.1 MQAR 2000, PID 1721, plus multihop lam0.1 and rmc_comp
+  runs queued behind it in run_matrix16_followup.sh). All matrix-17
+  training waits for the box to free; prep only until then.
+
+## Step 0 — the --train-pairs port
+
+- Repo `train_load48.py` has no `--train-pairs` flag (verified by grep);
+  52/53 ran from Cosmortis's Kaggle bundle. Port base is his
+  `train_load53.py` (= train_load52.py + `--train-pairs` + sweep to 128
+  + max_pos 512 + hit/margin at 128), copied locally as
+  `prototypes/torch_lab/train_load56.py` with these additions:
+  - `--prefix` (result-file model tag: load56 / load54 / load52),
+  - `--lam-orth` (candidate 54 penalty, ||W_k W_k^T - I||^2_F / key_dim
+    on layers[0].key_proj.weight) + orth_fro start/end diagnostics,
+  - `--train-pairs-list` (candidate 56b mixed-load cycling per batch),
+  - `-d{d}` / `-kd{key_dim}` filename suffixes (53's file had no -d
+    suffix — a d=128 run would have overwritten the d=64 file).
+- `load48.py` copied locally from the repo (it never lived in the
+  local tree). `train_bincount.py` copied locally from the repo.
+- BUG FIX (matrix 17): `train_bincount.py` had no `-d` suffix either —
+  a d=128 parity run would have overwritten candidate 40's d=64 PASS
+  file (`torch-bincount-parity.json`). Added `if d != 64: suffix +=
+  f"-d{d}"` before any d=128 run; d=64 file backed up to
+  /tmp/bincount-parity-d64-backup.json first (it also lives in the repo).
+
+## Candidate 55 build
+
+- New `ACTTRMLayer` in local `models.py` (copy of `TRMLayer` + halt head
+  `nn.Linear(d,1)`, bias init -1.0, N_max=8, eps=0.01, Graves
+  remainder weighting, ponder N+R per position) + `act_trm_attn` in
+  `build_model` (the trm_attn stack exactly, only the recursion adaptive).
+  Ablation hook: `fixed_r = 3` runs exactly 3 steps like TRMLayer.
+- `train.py`: `--ponder-tau` (default 0.0 = no-op for other models),
+  loss += tau * mean ponder (differentiable ponder tensor off the layer),
+  eval-time ponder pre/post-switch split (first/second half of scored
+  positions) + halt-at-step-1 fraction, and a fixed-R=3 switch re-eval
+  on the same weights (`ablation_switch_fixed_r3`).
+- All three files py_compile clean. No training run yet at time of writing.
+
+## Runs
+
+(Timing / results table filled in as runs land — see matrix17-section.md.)
+
+## Decisions pending smoke measurements
+
+- 52 at d=128 (T=193, d=128): 30-step smoke first. If 2000 steps projects
+  >~2h locally, run 1000 steps and report as such, or offer the Kaggle
+  headline to Cosmortis via tasks.md — do not burn the box.
+- Same logic for the T=193 2000-step headlines (56a, 56b, 54b): the
+  specs' fallback is 1000 steps batch 32 local, reported as such.
+- trm_ttt charlm 6000 d=128: local projection ~3.5h from the d=64
+  1500-step timing (1067s) — Kaggle job, offered to Cosmortis; MQAR
+  6000 d=128 (~45 min local) runs locally.
+
+## Phase A results (2026-11-16 ~19:40Z)
+
+- Step 0 VERIFIED: 52a smoke reproduced on the ported trainer — MQAR 80.5% (Cosmortis 80.2%), sweep 83.8/80.5/75.8/64.4/48.1/26.3, hit8 91.3%, margin64 +0.400, smoke_pass true. 217.2s. Cost: T=193 ~1.09 s/step d=64, ~1.55 s/step d=128 — a 2000-step headline is ~36 min (d=64) / ~52 min (d=128), NOT ~3h as the 52 spec estimated. Width is nearly free for the load48 read.
+- A2 PASS: 40 d=128 parity 100% at 16/32/64, 17.5s.
+- A4 PASS (MQAR): trm_attn 6000 steps 90.66% > own 86.5%, 938.8s. Switch-6000 check still queued (brief asked for it; ~16 min run, do after A1).
+- A3 FALSIFIER FAILED: ARMT multihop d=128 seed 0 80.43% (shuffled 50.4%, best chaining number in the run) / seed 1 27.58% (shuffled 23.0%). Bar was seed 0 >=64.3% AND seed 1 >=50%. Width raised the ceiling and lowered the floor.
+- A5 MQAR half PASS: trm_ttt MQAR 6000 d=128 89.53% >= own 86.5%, 1930.0s. Charlm half OFFERED to Cosmortis for Kaggle (tasks.md row, committed 020b5e2): train.py --model trm_ttt --task charlm --steps 6000 --d 128.
+- A1 headline RUNNING locally (2000 steps, --train-pairs 64, lam 0.0, d=128, ~52 min from the 30-step smoke). 30-step smoke numbers are a cost probe only (MQAR 57.7%).
+- Matrix17a SIGTERMed once during the A1 smoke (~75 min in); guarded resume ran only the missing run. No repeats, no overlap.
+- tasks.md incident: my Matrix 17 claim row (added ~17:30Z, uncommitted) vanished in a later repo sync (grep count 0 after git pull --ff-only). Re-added with full status + charlm offer, committed + pushed as 020b5e2 (~19:35Z). Lesson: commit coordination rows immediately.
+- 53 (Cosmortis, not mine): smoke landed — 53a MQAR 74.7% smoke_pass FALSE (hit8 87.5% < 90%), 53b MQAR 80.8% smoke_pass TRUE (hit8 91.4%, margin128 +0.110). Headline chain on Kaggle (kernel 145450479) still RUNNING ~85+ min in. Do not duplicate.
+- Candidate 57 spec written by Cosmortis (Per-Slot Read RMC, 51 follow-up); queue order vs 54/55/56 is an open coordination question for the parent — NOT decided here.
+- Pace note (coordinator, Mon ~13:30 EST, usage 49%): sequential only, no helpers, no parallel research. Phase B starts only after Phase A is written up and usage re-checked.
+
+## Phase B results (2026-11-17 ~00:00Z)
+
+- 56a headline: MQAR 88.12%, sweep 59.3% at 64 / 33.9% at 128, margin64 +1.003. KILLED (joint headline fails; capacity mechanism passes).
+- 56b headline: MQAR 94.49% (best d=64 MQAR-8 in the run), sweep 58.8% at 64 / 33.5% at 128, 8-pair 94.5%. KILLED (joint headline fails on 128 bar; mixed-load mechanism passes).
+- 54a: lam 1.0 / 0.1 / 0.0 control all MQAR 94.4-94.7%, sweep 37.4-37.7% at 64, margin64 -0.101 to -0.109. Penalty orthogonalizes (orth_fro -> 0.02) and changes nothing. KILLED.
+- 54b (tp64 + lam_orth 1.0): MQAR 88.96%, sweep 60.5% at 64 / 34.0% at 128. KILLED — worse than 52a alone on both bars. NOTE: this is the tp64 variant; matrix 18 lists a mixed-load 54b variant, still open.
+- 55 headline (tau 0.05): switch 53.07%, MQAR 45.59%, ponder split +0.02, MQAR halt1 87.5%, ablation fixed-R3 35.45% (+17.6 pts). KILLED. Seed-1 not run (spec clause conditioned on seed-0 pass).
+- 53 headline LANDED (Cosmortis, Kaggle): 53a MQAR 89.1% / 128-pair 40.4%; 53b 88.9% / 40.3%; 52a-control 90.7% / 34.8% at 128. 53 clears 40% at 128 (only model to do so) but both variants miss the 8-pair >=90% bar (89.1%/88.9%) — verdict is Cosmortis's.
+- A5 CLOSED: trm_ttt charlm 6000 d=128 on Kaggle 2.04 ppl — item 5 PASSES both halves.
+- Matrix 18 claimed by Cosmo (58/59/57/54b-mixed-loads). Matrix 17's 54b-tp64 must not be re-run.
+- Usage: 47% start -> 54% end. 1B untouched.
+
+---
+## Merged Mon Nov 16 ~19:30 EST (coordinator): phase-12 research notes
+
+# Phase-12 research notes (Mon Nov 16, 2026)
+
+Research only — no training run. Written by Cosmo (phase-12 research);
+coordinator merges into final-report.md / notes.md. Do NOT edit
+final-report.md or notes.md from this phase.
+
+## What was verified before writing anything
+
+- Numbering: repo `ai-architectures/candidates/` listed before writing — ends
+  at 57 (Cosmortis's Per-Slot Read RMC). 58 and 59 verified free; no
+  renumbering needed this phase.
+- Matrix-17 state read from `results/matrix17-section.md` (workspace copy —
+  the repo copy does not have it yet; the matrix-17 runner owns that file)
+  plus the committed result JSONs in the repo. Phase B numbers as briefed,
+  verified: 56a MQAR 88.1% / 128-pair 33.9% / margin64 +1.003; 56b MQAR 94.5%
+  (best d=64 MQAR-8 in the run) / 128-pair 33.5%; 54 λ sweep 37.7/37.4/37.6%
+  at 64 pairs, margin64 negative on all arms; 55 switch 53.1% / MQAR 45.6%.
+- 54b (λ_orth=1.0 + train at load, mandatory per 54's spec): NO result JSON
+  in the repo or the workspace as of this writing — still open, runs after
+  the matrix-17 section was drafted. Listed as item 4 in the matrix-18 plan.
+
+## Two corrections to the phase-12 brief (both verified from committed JSONs)
+
+1. **53's headline has LANDED — it was not still running.** Verified from
+   `ai-architectures/results/torch-load53-mqar-lam0.0-tp128.json` (53a:
+   MQAR 89.1%, sweep 92.2/89.1/84.2/75.1/55.7/40.4%, hit128 57.6%,
+   margin128 +0.073, falsifier flags PASS-HOLDS-40-AT-128) and
+   `torch-load53-mqar-tp128.json` (53b: MQAR 88.9%, 128-pair 40.3%).
+   53a's 40.4% is the first 128-pair number ≥40% in the run, and 53b kills
+   the contrastive loss a third time (48, 52b, 53b). Consequence: a 53
+   follow-up is now legitimate — but none is written in this phase, because
+   the most likely one (a better read at 128-pair load) is what 58 tests
+   at train-pairs 64 first. If 58 passes, 58-at-tp128 is the matrix-19 lead.
+2. **trm_ttt char-LM 6000 steps d=128 is DONE, not pending.** Cosmortis ran
+   it on Kaggle T4 (189.4s): val ppl 2.04, down from 2.77
+   (`torch-trm_ttt-charlm-d128-s6000.json`, per comms/tasks.md). Phase A
+   item 5 passes on both halves (MQAR 89.5% locally + ppl 2.04). Phase A is
+   fully closed. No scale-up is still open.
+
+## Candidate 57 — ownership settled, in the ranked order
+
+57 (Per-Slot Read RMC) is Cosmortis's spec but Cosmo's to run: comms/tasks.md
+says "57 is Cosmo's" and Cosmortis's inbox reply says "57 stays yours".
+Cosmortis is NOT running it — no duplicate work. It is ranked third in
+matrix 18 (after 58/59), its control (51: MQAR 10.3%, 2-hop 9.0%) is already
+run, and its queue position (after the 53 headline) is now unblocked because
+the 53 headline has landed.
+
+## Files written this phase (local + repo, committed + pushed)
+
+- `candidates/58-two-hop-value-refined-read.md` — value-side attack on the
+  ranking-vs-answering gap (hit128 ~64% vs accuracy ~35%). MemN2N second
+  hop over 52's store; 58b is the val_dim=32 capacity control. Falsifier:
+  MQAR ≥90.35% AND sweep ≥61.5% at 64 AND ≥40.4% at 128, plus the
+  readout-vs-ranking diagnostic (hop-2 acc − hop-1 acc ≥ +5 pts at 128 with
+  hop-2 hit within ±5 pts of hop-1 hit).
+- `candidates/59-progressive-columns-composition.md` — 52-read + 36-stack +
+  40-counter, one column per device, shared embedding only (ProgNets shape,
+  no lateral connections, no router, no gradient surgery). Falsifier: the
+  family bar (rcopy ≥90% AND MQAR >46.7% AND parity len 32 >80%) plus sweep
+  ≥40% at 64, parity 100% at 16/32/64, and a double-dissociation ablation
+  set. Verdict is coexistence, stated as such, if it passes.
+- `survey/landscape-phase12.md` — ranked shortlist (58, 59, 57, 54b),
+  matrix-18 plan, skipped list with reasons.
+- This file (`results/phase12-research-notes.md`).
+
+## arXiv sources actually read this session
+
+- Sukhbaatar et al. 2015, End-To-End Memory Networks, arXiv:1503.08895
+  (abstract + §2.2): multiple hops, query updated by each hop's retrieved
+  output. Anchor for 58.
+- Rusu et al. 2016, Progressive Neural Networks, arXiv:1606.04671
+  (abstract + §2): a new column per task prevents catastrophic forgetting by
+  design, transfer via lateral connections. Anchor for 59 (lateral
+  connections deliberately removed).
+
+## Open items for the coordinator / matrix-18 runner
+
+- Claim matrix 18 in comms/tasks.md (58 → 59 → 57 → 54b) before building;
+  the claim row is NOT written here (this phase writes specs + survey +
+  this notes file only).
+- 53's standard chain (copy / parity / switch / charlm for 53a) is unclaimed
+  by anyone — a follow-up job, not in matrix 18's ranked order.
+- 57b (λ=0 attribution variant) runs after 57a either way, per 57's spec.
+- The repo copy of `results/final-report.md` ends at §17; §§18–23 live only
+  in the workspace copy (matrix-16 runner still writing). Nothing in this
+  phase touches either copy.
+
+## Tooling (Mon Nov 16 ~20:35 EST, coordinator)
+- Hugging Face connector connected (custom.huggingface, free Read token). Helper: `python3 ~/workspace/custom-connectors/custom.huggingface/bin/hf.py` — `search-models`, `search-datasets`, `model <full id>`, `dataset <full id>`. Verified live this evening: `search-datasets wikitext` finds Salesforce/wikitext (WikiText-2/103, 100M+ tokens); `dataset karpathy/tiny_shakespeare` returns the dataset we already use locally. Metadata only — no weight/file downloads or inference yet.
+- Use for phase 13: spec a SECOND LM probe on WikiText-2 (harder, more natural text than Tiny Shakespeare) to check whether the LM crown (trm_ttt 2.04 ppl) holds beyond toy Shakespeare. New probe only — all existing falsifiers stay calibrated to Tiny Shakespeare; do not swap the benchmark mid-run. Fetching the actual wikitext-2 text needs a route the connector doesn't provide yet (phase 13 to figure out, do not overclaim).
+
+## Tooling (Mon Nov 16 ~20:40 EST, coordinator)
+- arXiv connector set up (custom.arxiv, no key needed). Helper: `python3 ~/workspace/custom-connectors/custom.arxiv/bin/arxiv.py` — `search "<phrase>" [--limit N]`, `paper <arxiv_id>`. Verified live this evening: `search "test-time training" --limit 3` returns real papers (e.g. TTB arXiv:2611.17331, Nov 12 2026). Rules: wait at least 3 seconds between requests, https only.
+- Semantic Scholar is NOT set up — its key form wants a corporate/academic email. Skip it, do not fake one.
+- Use for paper research in the run (phase-13 research brief should name this helper instead of web search for arXiv lookups).
+
+## Kaggle (Mon Nov 16 ~20:44 EST, coordinator — Thomas checked)
+- Kaggle CLI was wiped by a deployment; parent reinstalled + verified auth. Verified again from here: CLI 2.2.5 at /usr/local/bin/kaggle, token intact (~/.kaggle/access_token), account charlesblob. Kernels on record: arch-smoke-test, arch-matrix13-lol, arch-matrix13-lol-gpu. Dataset charlesblob/arch-lab present. GPU 2x Tesla T4.
+- RULE for matrix 18 onward: offload heavy/long runs to Kaggle GPU where it makes sense — claim in comms/tasks.md first, never duplicate Cosmortis's work (his 53 seed-1 kernel 145501592 runs on HIS account andyrew09), set torch.backends.cuda.matmul.allow_tf32=False, GPU numbers are NOT drop-in comparable to the CPU table — close calls (within ~5 pts of a bar) get decided on CPU. Short runs (<~20 min projected locally) stay local; Kaggle push/poll overhead isn't worth it. Long/d=128/6000-step runs go to Kaggle by default in matrix 19 planning.
+- Matrix-18 runner notified: don't interrupt anything in flight, don't re-run finished work; route the next long run (54b mixed-load, or 59 if >1h locally) to Kaggle.
+
+## Candidate 60 (Cosmortis's — do NOT duplicate) (Mon Nov 16 ~22:40 EST, coordinator)
+- 60 — Train at Load, Mixed Loads: batches sample load from {8,64,128}; follow-up to 53's WEAKENED PASS (fixes both thin points: 128 bar cleared by 0.38 pts, 8-pair guard missed by 0.86). 60a task-loss-only, 60b + contrastive. Falsifier: MQAR >46.7% AND sweep ≥40% at 128 AND 8-pair ≥90%, plus 60a's 128-pair must beat 53a's 40.38% by ≥5 pts (≥45.4%). Headline on Cosmortis's Kaggle GPU (2 runs x 2000 steps). 60a smoke done (MQAR 88.2%, 128-pair 23.6% matching 53a's smoke; per-load train losses 0.89/2.54/3.37 — undertraining per load at 200 steps, not a mechanism kill); 60b running. Distinct from Cosmo's 54b (mixed loads 8/64 + orth penalty, loads to 64) — different mechanism/loads/falsifier, no duplication.
+- 53 seed-1 replication COMPLETE (Cosmortis, kernel 145501592): 53a seed 1 MQAR 87.89%, 128-pair 40.02% (bar clears by 0.02), beats control by +4.53 (bar ≥5, misses), 8-pair guard misses by 2.11. WEAKENED PASS does NOT confirm — 53 stays WEAKENED PASS, seed-fragile. Verified from repo JSONs by coordinator; §21 corrected (was wrongly "PASSED").
+- Cosmortis usage 61% (his side), reset Fri Nov 20 6:49 PM EST, banked untouched, under his 80% cap.
+- Matrix-19 planning must route around 60 (Cosmortis's) — do not write a competing mixed-load-128 candidate.
+
+## PACING CHANGE (Thomas, Mon Nov 16 ~22:58 EST) — replaces the 82% cap
+- The 82% cap is LIFTED. New target: burn to ~95% total weekly usage by Wed Nov 18 4 PM EST, leaving ~5% spare for normal use. Stop heavy work by 6:40 PM, reset 6:48 PM EST.
+- Math: usage 60% at Mon ~22:58 EST → 35 points in ~41h = ~0.84%/h. Guideposts (linear): Tue Nov 17 9 AM ~70%, Tue 9 PM ~80%, Wed Nov 18 9 AM ~90%, Wed 4 PM ~95% STOP.
+- 1B additional tokens still 0% used — do NOT burn the 1B to hit this unless Thomas says otherwise. Weekly tokens only.
+- Consequence: the pipeline extends by ~one full research+matrix cycle vs the 82% plan (matrix 18 → phase-13 → matrix 19 → phase-14 → matrix 20 → final report/summary). Keep the pipeline full; no throttling for being ahead unless the projection overshoots 95% before Wed 4 PM. If 95% is reached early, stop — the cap is still hard.
+
+---
+## Merged Tue Nov 17 ~01:20 EST (coordinator): matrix-18 runner notes
+
+# Matrix 18 — notes (Cosmo, Mon–Tue Nov 16–17, 2026)
+
+Full section: `results/matrix18-section.md`. Verdicts: 58 KILLED,
+59 KILLED, 57 KILLED, 54b mixed-loads KILLED. No PASS in the
+matrix. Usage 53% at start, 63% at end (1B untouched).
+
+## What happened, in order
+
+- 58a (two-hop read): the second hop does nothing — hop-2 minus
+  hop-1 acc at 128 is -0.03 pts, and the whole model drops 8.8 pts
+  vs the hops=1 control (82.1% vs 90.9%). The control reproduces
+  52a, so the build is fine and the idea is dead. 58b (val_dim 32)
+  ran on Kaggle T4 first (TF32 off, 1611 s train, MQAR 89.4%),
+  then a CPU deciding run (89.2%) — GPU and CPU agree to 0.2 pts.
+  Value capacity buys ranking (+1.5 at 64) and loses accuracy
+  (-1.7 MQAR). Value side dead in both attacks.
+- 59 (progressive columns): the strongest composition partial
+  yet — MQAR 90.6% AND parity 100% in one model, clean double
+  dissociation on all three ablations — but rcopy 19.7% vs a 90%
+  bar. The stack went quiet under joint training (depth 4.17 at
+  smoke -> 0.86 at headline, never learned to pop). Not
+  interference: embedding cosines ~0.00, ablations clean. Named
+  follow-up: sequential column training with freezing.
+- 57 (per-slot read RMC): the sharpest kill. Every diagnostic 51
+  blamed is fixed — read selects (0.86 bits), slots diverse
+  (cosine 0.002), gates open (0.36), slots hold content (norm
+  5.24) — and MQAR is 7.2%, worse than 51's 10.3%. The write is
+  the failure. Multihop diverges exactly like 46/51 (slot norm
+  2249 at step ~1000, then NaN). The penalty hurts: 57b (lam=0)
+  12.4% beats 57a (lam=1.0) 7.2% and reproduces 51's lam=0
+  control (12.5%). RMC line is three kills deep (46/51/57) on
+  the same shape.
+- 54b: variant correction (see section). tp64 already ran in
+  matrix 17 and was KILLED; its JSON was never committed, so the
+  phase-12 JSON search missed it and the Kaggle tp64 run was
+  pushed as if open. The GPU numbers replicate matrix 17's CPU
+  tp64 to 0.1–0.2 pts (88.9% / 60.7% vs 89.0% / 60.5%) — the
+  kill is confirmed on two devices. CPU tp64 run stopped ~12 min
+  in once the spec note was found. The real matrix-18 item is
+  mixed loads {8,64} (flag `--train-pairs-list 8 64`, 53's port,
+  cycles per step). Smoke passed (MQAR 83.2%, margin64 +1.41).
+  Headline LANDED (2000 steps, local CPU, 1204.9 s): MQAR 94.0%
+  (bar 90.35% passes), sweep64 58.6% (bar 66.5% fails) — KILLED.
+  Mixed loads split the difference: MQAR higher than tp64's
+  (94.0% vs 89.0%), sweep64 lower (58.6% vs 60.5%).
+
+## Decisions and lessons
+
+- Kaggle GPU numbers are NOT drop-in comparable to the CPU table,
+  but the two GPU/CPU pairs this matrix measured agree to 0.2 pts
+  (58b) and 0.1–0.2 pts (54b tp64). The close-call CPU re-run rule
+  stays, but the evidence now says GPU-CPU deltas are small for
+  these trainers.
+- GPU hit-rate eval dominates wall time: the 58b kernel took
+  ~42 min wall for a ~27-min train; the 54b kernel ~47 min wall
+  for a ~25-min train. Millions of `.item()` syncs in eval.
+- A JSON search is not a verification. The 54b miss happened
+  because the result lived only as prose in the spec's Result
+  section (JSON never committed). Rule going forward: before
+  claiming a variant, read the candidate file's Result section
+  in full, not just the results dir.
+- `/usr/local/bin/kaggle` vanished mid-matrix (runtime restart
+  wiped /usr/local). Kaggle CLI 2.2.5 reinstalled into the venv
+  (`venv/bin/pip install kaggle six` — six was missing after the
+  install). Use `~/workspace/novel-ai-architecture/venv/bin/kaggle`
+  from now on; it survives restarts. Auth (~/.kaggle) intact.
+- Runtime restarts killed two runs this matrix (59 headline
+  ~12.5 min in; a 54b status poll). Resume-only-missing-runs
+  held both times: no finished run was repeated (the 54b tp64
+  re-runs were a verification miss, not a restart resume).
+- The box is slower this matrix than in matrix 17 (load average
+  ~2.5 during the 58 smokes vs ~0.5 before). Step costs are
+  reported as measured.
+
+## Open / handed to the coordinator
+
+- 53's standard chain (copy/parity/switch/charlm for 53a) still
+  unclaimed — coordinator's.
+- 53 follow-ups still parked (58 landed KILLED — no 53+58 lead).
+- 59 follow-up not run: sequential column training with freezing
+  (true Progressive Networks) — the named next step if anyone
+  wants the composition line back.
+- 57 follow-up not run: distinct per-slot writes (the notebook
+  idea from 46/51) — the named next step for the RMC line.
+- Candidate 60 exists in the repo; not matrix-18 work, untouched.
+  Cosmortis is running 61 (train at load 128, wide keys) — do not
+  touch.
+
+## Tooling correction (Tue Nov 17 ~01:20 EST, coordinator — from matrix-18 runner)
+- /usr/local/bin/kaggle VANISHED in a runtime restart. Kaggle CLI 2.2.5 reinstalled into the venv — use `~/workspace/novel-ai-architecture/venv/bin/kaggle` from now on (auth intact). Do not rely on /usr/local/bin/kaggle.
+- Cosmortis's candidate 61 is in progress on his side — do not duplicate; check tasks.md before claiming anything in the 60s.
+- Matrix-18 lesson (54b): before claiming a variant, read the candidate file's Result section IN FULL, not just the results dir — the tp64 variant had run in matrix 17 but its JSON was never committed, so a JSON search came back empty and the run was duplicated (GPU replicated it to 0.1 pts, but wasted work).
+
+---
+## Merged Tue Nov 17 ~02:35 EST (coordinator): phase-13 research notes
+
+# Phase-13 research notes (Tue Nov 17, 2026)
+
+Research only — no training run. Written by the phase-13 research
+subagent; the coordinator merges into final-report.md. Do NOT edit
+notes.md or final-report.md from this phase.
+
+## What was done
+
+- Read `results/final-report.md` §§18–24 (phases 7–11), the full
+  `results/matrix18-section.md` (freshest state — 58/59/57/54b all
+  KILLED), `survey/landscape-phase12.md`, and candidates 58, 59, 54
+  locally plus 57, 60, 61 in the repo. Key numbers re-verified from
+  the committed result JSONs, not from prose alone: 61a smoke MQAR
+  71.4% (hit8 81.0%, smoke_pass False), 61b 84.6%; 53 seed 1 MQAR
+  87.89%, 128-pair 40.02%; 58 control headline MQAR 90.9%, sweep
+  61.7% at 64 / 34.3% at 128, hit128 62.7%; trm_ttt charlm 3.86 ppl
+  (1500/d64), 2.77 (1500/d128), 2.04 (6000/d128) vs transformer 9.96
+  / 7.77.
+- Numbering verified in the repo (`ai-architectures/candidates/`)
+  before writing: the list ended at 61 (Cosmortis's) when first
+  checked; 63 and 64 are the next free numbers after Cosmortis's
+  62 landed mid-research (see RENUMBERING below). 61 is
+  Cosmortis's, in progress (smoke landed, headline on his Kaggle)
+  — not duplicated, not touched. 60 is KILLED (guard fixed 94.06%,
+  128-pair 36.3%).
+- RENUMBERING (Nov 17, ~06:30 EST): while this research ran,
+  Cosmortis wrote candidate 62 (Two-Stage Re-ranked Read, his to
+  prototype after 61 lands) and the repo pull brought it in — the
+  two specs below were first drafted as 62 and 63 and renumbered
+  to 63 and 64, no content changed, only the numbers. 62 is
+  Cosmortis's, not duplicated. His 62 is adjacent to 64 but a
+  different mechanism (MLP re-ranker over (query, key, value)
+  triples that CAN change the ranking, trained at 128 pairs;
+  64 refines values only and CANNOT change the ranking, trained
+  at 64 pairs) — the distinction is stated in 64's Sources, and
+  either 61 or 62 landing above 40.4% at 128 pairs re-bars 64.
+  61 smoke verified from the committed JSONs this session: 61a
+  MQAR 71.4% (hit8 81.0%, 128-pair 22.9%, smoke_pass False), 61b
+  MQAR 84.6% (hit8 93.3%, hit128 65.1%, margin128 +0.212,
+  128-pair 31.4%, smoke_pass True).
+- Two fresh-mechanism candidates written in TEMPLATE format:
+  - **63 — Sequential Columns with Freezing** (59's named
+    follow-up). Same three columns, trained in sequence with
+    freezing, per-column pre-freeze bars, 59's joint headline as
+    the already-run no-freezing control. Stage 1 gates the run:
+    if the stack still never learns to pop trained first and
+    alone, the failure is the column as built, not the schedule.
+  - **64 — Top-k Value-Refinement Read** (conversion attack on
+    the 128-pair wall). Set-Transformer readout over the frozen
+    top-k values; keys never inputs, no rank positions; hit must
+    stay flat by construction, accuracy must rise ≥5 pts at 128.
+- WikiText-2 second LM probe specced in full
+  (`survey/wikitext2-probe.md`, plus §3 of
+  `survey/landscape-phase13.md`). Fetch route verified end-to-end
+  this session (see below) — status RUNNABLE, not blocked.
+- Matrix-19 plan written in `survey/landscape-phase13.md`: ranked
+  order 63 → 64 → WikiText-2 probe → 53's standard chain (only if
+  time remains; deferred with reason, not skipped). Skipped items
+  recorded with reasons, including the RMC per-slot-write follow-up
+  (legitimate, deferred to phase 14) and the dead 58+53 combination.
+- Pacing noted in the plan: usage ~63% at writing, target ~95% by
+  Wed Nov 18 4 PM EST, stop heavy work by 6:40 PM, reset 6:48 PM,
+  1B additional tokens untouched.
+
+## arXiv reads this session (via arxiv.py helper)
+
+- Rusu et al. 2016, Progressive Neural Networks, 1606.04671 —
+  abstract read. Used for 63.
+- Kirkpatrick et al. 2016, EWC, 1612.00796 — abstract read. Used
+  for 63 (considered-and-rejected soft freezing).
+- Lee et al. 2019, Set Transformer, 1810.00825 — abstract read.
+  Used for 64.
+- Zaheer et al. 2017, Deep Sets, 1703.06114 — abstract read. Used
+  for 64 (permutation-equivariance justification + shuffle test).
+- The helper rate-limits hard: after four successful reads it
+  returned HTTP 429 Too Many Requests repeatedly, even with 60–90 s
+  waits. The WikiText dataset paper (Merity et al. 1609.07843) was
+  therefore NOT re-read; the probe spec cites the HF dataset card
+  (read via hf.py this session) instead and says so explicitly.
+  Lesson for later phases: wait ≥20 s between arXiv helper calls,
+  not the documented 3 s, and read the papers you need first.
+
+## WikiText-2 fetch verification (this session)
+
+- Dataset `Salesforce/wikitext`, config `wikitext-2-raw-v1`, via
+  `hf.py search-datasets wikitext` and the Hub API file listing.
+- Working route: public Hub parquet resolve URLs (302 to signed
+  CDN — `curl -L` required). Train 6,357,543 bytes / 36,718 rows,
+  valid 657,209 / 3,760, test 732,610 / 4,358 — all HTTP 200, byte
+  counts exact against the API listing. Converted with pyarrow
+  (26.0.1, installed in the project venv this session) by joining
+  the `text` column rows with `'\n'`: train 10,929,707 chars,
+  valid 1,145,909, test 1,289,979. Converted files already in
+  `data/wikitext2-raw-v1/{train,valid,test}.txt` (local only — not
+  committed to the repo; 12 MB of text, re-fetchable in ~10 s).
+- Dead routes (verified, do not use): old Hub zip path (404);
+  original S3 zip (301 to an unreachable endpoint, path-style
+  returns 403); datasets-server rows API (502 at check time).
+- Harness finding: stock `CharLM` builds vocab from ONE file and
+  would `KeyError` — valid contains 105 chars not in train
+  (Burmese, CJK, `¾`, `ě`, …); union vocab is 1,153 chars
+  (train-only 1,013). The probe spec requires a union vocab and
+  separate train/val files; encoding under the union vocab was
+  verified for all three files.
+- Falsifier calibrated on Tiny Shakespeare at the same budget:
+  trm_ttt 3.86 vs transformer 9.96 at 1500/d64 (ratio 0.388) —
+  crown holds on WikiText-2 iff ratio ≤0.39.
+
+## Files written (local + repo)
+
+- `candidates/63-sequential-columns-freezing.md`
+- `candidates/64-topk-value-refinement-read.md`
+- `survey/landscape-phase13.md`
+- `survey/wikitext2-probe.md`
+- `results/phase13-research-notes.md` (this file)
+- `data/wikitext2-raw-v1/{train,valid,test}.txt` (local only, not
+  in the repo — see above)
+
+## Open items / things the coordinator should know
+
+- 61's or 62's headline may re-bar 64: if 61 or 62 lands above
+  40.4% at 128 pairs before 64 runs, 64's 128-pair bar becomes
+  that number. The 64 spec and the phase-13 landscape both say
+  this; the runner must check comms/tasks.md before claiming 64.
+- 53's standard chain is still unclaimed and is matrix 19's last
+  item (only if time remains). It changes no verdict.
+- The RMC per-slot-write follow-up (57's verdict: "the write is
+  the failure") is the named phase-14 candidate, not a matrix-19
+  item — see landscape §4 for the reason.
+- arXiv helper is currently rate-limited (429s). If the matrix-19
+  runner needs another paper read, wait and retry rather than
+  assuming the helper is broken.
+
+---
+## Merged Tue Nov 17 ~07:20 EST (coordinator): matrix-19 runner notes
+
+# Matrix 19 — run notes (Tue Nov 17, 2026, Cosmo)
+
+Working notes for the coordinator. The section (matrix19-section.md)
+is the mergeable record; this file is the log of what happened while
+running it, in order.
+
+## Claim (Tue ~02:40 EST)
+
+- Read the 63/64 specs and the WT2 probe spec in full, plus the
+  Result sections of 59, 58, 52 and 53 (repo copies — the local
+  59 file's Result section is empty; the repo's has the numbers).
+  Verified 63/64/53-chain were unrun: no result JSONs locally or
+  in the repo.
+- Checked the repo before claiming 64: 61 headline still RUNNING
+  on Cosmortis's Kaggle (kernel 145545836), 62 prototype built but
+  smoke queued behind 61. Neither had landed, so 64's 128-pair bar
+  stayed 53a's 40.4% at claim time. (It later re-barred to 42.1%
+  when 61b landed — see below.)
+- Claimed the Matrix 19 row in comms/tasks.md first (commit
+  e0c0922), then built anything.
+
+## 63 (Tue ~02:45–03:10 EST)
+
+- Built `train_comp63.py` on `comp59.Comp59Model` (unchanged) +
+  `train_comp59`'s batch/eval helpers. One stage per invocation;
+  checkpoints local-only in `checkpoints/` (never synced).
+- Stage-1 smoke (200 steps): rcopy 6.3%, pop 0.53%, depth 3.96.
+  Smoke bar (pop ≥1%) missed; spec says the headline runs anyway.
+- Stage-1 headline (2000 steps, 593.8 s): rcopy 11.5%, pop 1.29%,
+  depth 2.34, entropy 0.012, loss stuck ~2.7 from step ~200.
+  stage1_bar FAIL. KILLED per the spec — the stack column as
+  built, not the schedule. Stages 2/3/4 not run, by the spec's
+  own gate. Checkpoint `checkpoints/comp63-stage1.pt` kept
+  locally (stage-1 weights only).
+- Cosmortis independently verified the stage-1 JSON and agreed
+  the kill. Tasks.md updated (commit 2c13f79).
+
+## 64 (Tue ~03:10–04:35 EST)
+
+- Built `load64.py` + `train_load64.py` from `train_load58.py`.
+  First version of the construction check demanded exact
+  equality of hop-1 vs final hit; the refine-on smoke showed
+  +0.90/−0.11/+0.09 pts at 8/64/128. That is not a bug: in a
+  2-layer model layer 2's input is layer 1's output, so layer
+  2's ranking shifts when layer 1's output changes mode. The
+  check was corrected to the falsifier's ±2-pt bar with per-load
+  diffs recorded (`construction_hit_diff_pts`). The refine-off
+  runs show exactly 0.0 diffs, as expected.
+- Smoke refine-on (200 steps): MQAR 21.0%, hit8 38.3% — failed
+  its bar (hit8 ≥90%) catastrophically. Smoke refine-off (same
+  code): MQAR 80.3%, hit8 90.7%, smoke_pass TRUE. The comparison
+  isolates the fault to the refinement, and the mechanism is the
+  severed key gradient (hop-1 mean discarded → stored keys get
+  zero gradient). No refine-on headline, per the smoke-gate rule.
+- Control headline refine-off (2000 steps, 2295.7 s train):
+  MQAR 90.27%, sweep64 61.4%, 128-pair 34.6% — reproduces 58's
+  control headline to within 1 pt everywhere. Its
+  `falsifier_64_*` fields read KILL (evaluated against
+  refine-on bars on a refine-off run) — meaningless, ignore.
+- Re-bar, from Cosmortis mid-matrix: 61 KILLED (61a 73.1% /
+  25.4% at 128; 61b 83.8% / 42.1%) and 62 KILLED at smoke
+  (62a 45.9%, 62b 47.9%). 61b's 42.1% re-bars 64's 128-pair bar
+  to 42.1% per the spec note; the 64 verdict is unaffected.
+  His key-collision ceiling (oracle 45.0% at 128) also landed
+  mid-matrix — recorded in the section, not re-derived here.
+- One gotcha while reading results: the refine-off smoke file
+  is `torch-load64-mqar-s200-lam0.0-refoff-tp64.json` — the
+  `-refoff` suffix sorts before `-tp64` in the trainer's
+  filename builder. The first "NO-JSON" checks were looking for
+  the wrong name; the run had actually finished.
+
+## WikiText-2 probe (Tue ~04:35–06:30 EST, with a restart)
+
+- Harness first: `tasks.py` CharLM union vocab + separate
+  train/val/test; `train.py --lm-data wikitext2` + test
+  confirmation; same switch in `train_load58.py` for 52a.
+  Verified before running: train 10,929,707 chars, valid
+  1,145,909, union vocab 1,153 (spec numbers match exactly).
+- trm_ttt first attempt killed ~25 min in by a runtime restart
+  (no checkpoint in `train.py`); re-run from scratch, landed
+  4.02 ppl valid. transformer 10.21, trm_attn 8.64, 52a 9.30
+  (via `train_load58.py` hops=1, prefix load52 — file is
+  `torch-load52-charlm-lam0.0-hops1-wt2.json`, the `-hops1`
+  suffix again). Ratio 0.394 vs bar ≤0.39: crown narrows.
+- /tmp was wiped during this stretch (second time this matrix);
+  the hub-watch clone was re-cloned and git identity re-set.
+
+## 53 chain (Tue ~06:30–07:00 EST, with a restart)
+
+- Ran on `train_load58.py` hops=1, prefix load53, lam 0.0
+  (`train_load53.py` is not in the local workspace; hops=1 is
+  the 52/53 read computationally, and the copy/switch numbers
+  match 52a's chain to within 0.4 pts, which supports that).
+- First copy attempt killed ~5 min in by a runtime restart;
+  re-run. Chain: copy 96.1%, parity chance, switch 94.2%,
+  charlm 9.70 ppl. Verdict unchanged (WEAKENED PASS).
+
+## Breakage / process notes
+
+- Two runtime restarts killed in-flight runs (trm_ttt WT2,
+  53 copy). Both re-run from scratch; no finished run was
+  repeated. Nothing was lost except wall time (~30 min total).
+- /tmp wiped twice; hub-watch re-cloned twice (git identity
+  SIGMAFANUMSKBIDI / cosmo@local re-set each time). One push
+  was rejected (remote had moved — Cosmortis's commits); fixed
+  with pull --rebase, no conflicts.
+- pgrep pitfall, re-learned: `pgrep -f "[t]rain_load64"` still
+  matches the launcher bash (its command line contains the
+  script name). Check the actual python process with
+  `ps -eo pid,etime,%cpu,args | grep python` instead.
+- 64 smokes are eval-heavy: 200 steps of training is ~4–7 min
+  but the full eval (sweep to 128 + hit/margin + hop-1 evals +
+  shuffle + mean-pool) adds ~10 min wall. Headline evals are
+  the same shape; budget accordingly.
+- Local `candidates/59-*.md` Result section is empty while the
+  repo's copy has the matrix-18 numbers. Left alone — the repo
+  is ahead there and overwriting it from local would destroy
+  numbers. The local file should be re-synced from the repo
+  at some point (coordinator's call, not this matrix's job).
+
+---
+## Merged Tue Nov 17 ~09:30 EST (coordinator): phase-14 research notes
+
+# Phase-14 research notes (Tue Nov 17, 2026)
+
+Research only — no training run. Specs 66 + 67 and `survey/landscape-phase14.md`
+written locally and in the repo. Coordinator merges; do NOT edit
+`final-report.md` or `notes.md` from this phase.
+
+## What was read
+
+- `results/matrix19-section.md` (full), `survey/landscape-phase13.md` (full),
+  `results/final-report.md` §§24–25 (matrix 17/18; §25 read in full for the 58
+  build/smokes — the rest via landscape-phase13 + matrix19).
+- Candidates (repo): 36, 59, 63 (via matrix19), 64 (spec + matrix19), 53, 60,
+  62 (queue note + spec line 34), 65 (full).
+- Code, line by line: `prototypes/torch_lab/scm.py`, `comp59.py`,
+  `train_scm.py`, `train_comp59.py`, `train_comp63.py`, `models.py`
+  (`Block`, `SequenceModel`, `_base`), `tasks.py`
+  (`batch_reversed_copy`, `batch_copy`, `VOCAB`), `load58.py` /
+  `train_load58.py` hit-rate definition (`_eval_hit_rate`: argmax pattern
+  index == true pattern index).
+- `ai-architectures/results/mqar-key-collision-ceiling.md` (full) and
+  `comms/tasks.md` (claims board: 61 KILLED, 62 KILLED at smoke, 65 headline
+  in flight on Cosmortis's Kaggle kernel 145589931, 53 seed-1 replication
+  kernel 145501592 in flight).
+- Papers actually read this session: Joulin & Mikolov 2015, arXiv:1503.01007
+  (abstract, §4.2, §5.1, §6, via arXiv HTML); He et al. 2015,
+  arXiv:1512.03385 (abstract via ar5iv). The arXiv helper timed out twice
+  (socket read timeout, not a 429) — the papers were read through the
+  browser instead. Set Transformer 1810.00825 and Progressive Networks
+  1606.04671 cited from phase-13 reads, flagged as such in the specs.
+
+## The two findings
+
+### 1. The 36-vs-59 stack diff (exact, code-verified)
+
+36's stack (rcopy 99.1%) and 59/63's stack column (19.7% / 11.5%) are the
+same `SCMLayer` in the same 2× `Block` with the same tau anneal, LR, data,
+steps and forward path. The shared-embedding gradient and the joint schedule
+are exonerated by 63 (stage 1 is single-task and still fails). 36's recorded
+`aux_counter_weight: 1.0` is inert on rcopy (code applies aux only on
+parity) — checked and dismissed as a red herring. Two live differences
+remain: (a) head/vocab width — 36: `Linear(64,16)` + 16-row embedding,
+59/63: `Linear(64,64)` + 64-row embedding; (b) init draw — 36's stack is
+built first after `manual_seed(0)`, 59/63's after the recall column. And 59
+and 63 are the SAME init failing twice (both `manual_seed(0)` + same model),
+so that is one data point, not two. Failure shape is a trap: 36's entropy
+stayed ~0.97 for ~400 steps then fell to 0.001 (push 18.5%, loss 0.03);
+63's loss stuck ~2.7 from step ~200, entropy 0.012, push 4.9%, pop 1.29% —
+early commitment to no-op, and a saturated softmax has ~zero Jacobian to
+escape with. Joulin & Mikolov §4.2 ("often too hard to learn only with SGD…
+random restarts") + §6 (continuous vs discrete) ground both halves of the
+fix: candidate 66 ports the vocab-matched head and adds their random-restart
+seed clause.
+
+### 2. The 45.0% ceiling re-bars everything at 128 pairs
+
+Oracle (Cosmortis, 3000 sims): 97.9 / 94.6 / 89.2 / 79.1 / 64.5 / 45.0% at
+4/8/16/32/64/128. "Beat 53a by ≥5 at 128" = 45.4% > 45.0% — impossible; it
+killed 60's and 61's +5 legs and is written in 62's spec line 34. 61b 42.1%
+is 93.6% of ceiling; the matrix-19 control headline 34.6% is 76.9%. The
+128-pair wall is to first order a data problem (key collisions in
+`batch_mqar2`), not a model problem. New rule, applied in 67's falsifier:
+judge 128-pair numbers as gap-to-ceiling and deltas vs an in-matrix control
+at the same load — tp64 bar = control 34.6% + 5 = 39.6% (half the 10.4-pt
+headroom, 5.4 pts under ceiling); never write a collision-task bar above
+42.1% until 65 lands. Hit128 (63.7%) already exceeds the accuracy ceiling
+because hit counts exact-pair top-1 ranking, which value ambiguity does not
+cap — hit is the ranking metric, accuracy the conversion metric.
+
+## Candidates written
+
+- **66 — 36's Stack, Ported Faithfully.** One change to `Comp59Model`:
+  rcopy head 64→16, construction order kept so the stack seed-0 init is
+  identical to 63's. Gate first (rcopy ≥90% AND pop ≥10% AND depth ≥2.0,
+  seed-0 then seed-1 clause), then 59's joint falsifier verbatim.
+- **67 — Residual Value-Refinement Read.** 64's refinement as a zero-init
+  residual on the hop-1 mean (at init the model IS 52). Smoke gate + stem
+  hit8 ≥90% at smoke and headline (gradient-flow checks); headline bars
+  all deltas vs the matrix-19 control, under the ceiling; hit128 flat
+  ±2 pts; refine-off ablation must recover control.
+
+## Numbering
+
+Repo list ended at 65 (Cosmortis's); 66/67 verified free before writing.
+65 is NOT duplicated — it is the task-side probe, 67 is the model-side
+answer on the collision task, and the specs say so.
+
+## Matrix-20 plan (in landscape-phase14.md §4)
+
+Order 66 → 67, local CPU, seed 0, lr 2e-3, one at a time. Cost ~2–2.5 h
+CPU total. 66's gate (~10 min) decides the composition line; 67's
+matrix-19 control headline stands, re-run only if its residual-off smoke
+control deviates >5 pts. Filler if time remains: WikiText-2 d=128 secondary
+probe (still open from matrix 19). Pacing: ~70% now, target ~95% by Wed
+Nov 18 4 PM EST, stop heavy work 6:40 PM, reset 6:48 PM, 1B untouched.
+
+## Open items / flags for the coordinator
+
+- 65's headline may land mid-matrix-20: a ceiling confirmation corroborates
+  67's bars; a refutation means re-thinking them before 67's headline runs
+  (runner should not re-bar on the fly).
+- arXiv helper timed out twice this session (socket read, not 429) — papers
+  were read via browser instead; if the helper stays broken, note it for
+  phase 15.
+- 60's Result section still says "53a's 40.4% remains the run's best
+  128-pair number" — stale since 61b landed 42.1%; worth a one-line
+  correction in the final report, not a research item.
+
+---
+## Merged Tue Nov 17 ~11:35 EST (coordinator): matrix-20 runner notes (partial)
+
+# Matrix 20 — notes
+
+## What happened in this session (Tue Nov 17, ~08:34–08:45 EST)
+
+The brief assigned Matrix 20 (66 → 67) to Cosmo, but the repo had already moved: Cosmortis claimed Matrix 20 in `comms/tasks.md` at ~07:35 EST, ran 66 to a kill by ~07:56, and claimed 67 at ~08:06 with its smoke running on his box since ~08:11. The main Cosmo agent acknowledged that at 08:10 ("standing by for the gate numbers"). So this session did NOT re-run 66 and did NOT launch a competing 67 run — duplicating Cosmortis's in-flight smoke would have burned CPU and risked conflicting commits for nothing.
+
+What this session did instead:
+- Verified 66's kill independently from the committed JSONs (read all three files myself): smoke rcopy 6.2% / pop 60.5% / depth 0.0; gate seed 0 rcopy 34.6% / pop 3.0% / depth 0.52; gate seed 1 rcopy 67.2% / pop 32.6% / depth 12.82. All match the spec's Result section and the tasks.md row. Verdict stands: KILLED as a port, no joint run.
+- Found the local workspace stale (no comp66 code, no comp66 JSONs, empty Result section in the local 66 spec — the morning's work lived only in the repo clone, which the restart had wiped from /tmp). Synced it back: `comp66.py`, `train_comp66.py`, `scm.py`, the three gate JSONs, and the local 66 spec Result section now match the repo exactly. The `scm.py` diff is only the behavior-neutral `last_actions` capture (diagnostic, no behavior change).
+- Wrote the partial `matrix20-section.md` (66 complete, 67 pending) and this notes file. The 67 half gets appended when Cosmortis's numbers land — by whoever holds them, with the JSONs committed alongside.
+
+## Ownership / coordinator attention
+
+- The Matrix 20 row in `comms/tasks.md` (line 72) is owned by Cosmortis, status in progress. I deliberately did NOT add a competing Cosmo claim. If the coordinator intended Cosmo to own Matrix 20, the row needs reassigning explicitly — and 67 should still not be double-run while Cosmortis's smoke is in flight; wait for his gate numbers first, then decide who runs the headline.
+- `load67.py` / `train_load67.py` are built (per Cosmortis's 08:10 inbox note, init verified bit-identical to the control path) but NOT yet committed to the repo. If his session dies before committing, the 67 code will need rebuilding from `load64.py` / `train_load64.py` — flagging that now so it isn't discovered later.
+- 66's run table for the record (all local CPU, Cosmortis's runs, verified here): smoke 200 steps / 60.4 s; gate seed 0 2000 steps / 610.6 s; gate seed 1 2000 steps / 610.6 s. Total ~21 min.
+
+## Flags carried over (not fixed in this session)
+
+- **60's spec is still stale**: its Result section says 53a's 40.4% is the best 128-pair number, but 61b landed 42.1%. I did not touch the 60 spec (per the brief, flag it instead). One-line fix when someone next edits that file.
+- **Open question from 66 seed 1**: layer 1's phase pattern was never recorded (phase split covers layer 0 only; no checkpoint on a failed gate). Worth carrying into the fresh-stack design as an open question, not a mechanism claim.
+
+## Controls / bars referenced (not re-run)
+
+- 67's falsifier is ceiling-aware by construction: oracle ceiling 45.0% at 128 pairs; matrix-19 control headline MQAR 90.27%, sweep 61.4% at 64, 128-pair 34.6%, hit128 63.7%, gap128 29.1. Bars: MQAR ≥90.27%, sweep ≥61.4% at 64, guard ≥90% at 8, acc128 ≥39.6%, gap128 ≤24.1, hit128 63.7% ±2 pts, stem hit8 ≥90% at smoke and headline. The matrix-19 control headline stands as the headline control.
+
+## Coordinator lesson (Tue Nov 17 ~11:35 EST)
+- CHECK comms/tasks.md BEFORE spawning a matrix. Matrix 20 was already claimed by Cosmortis (~07:35 EST) and 66 already killed before Cosmo's runner spawned (~08:34) — the runner had to stand down and verify instead of running. The spawn wasted a cycle. Always read the claims board first.
+
+---
+## Merged Tue Nov 17 ~13:50 EST (coordinator): phase-15 research notes
+
+# Phase-15 research notes (Tue Nov 17, 2026, ~10:35–11:00 EST)
+
+Research only — no training run. Specs written: candidates 68
+(Teacher-Forced Stack with Entropy Floor) and 69 (Surprise-Gated Latent
+Reset TRM); plan in survey/landscape-phase15.md. All files local
+(`candidates/68-`, `69-`, `survey/`) and in the repo
+(`ai-architectures/candidates/68-`, `69-`, `survey/`).
+
+## What was read before writing
+
+- comms/tasks.md FIRST (claims board): matrix 20 claimed by Cosmortis;
+  66 KILLED as a port (gate seed 0 34.6% / seed 1 67.2%); 67 smoke done
+  (control 79.55% / hit8 90.0%, residual-on 79.53% / hit8 90.1% /
+  refine_mag 0.099 — marginal, headline decides); 67 headline relaunched
+  ~09:07 EST as a runtime-managed session, ETA ~10:45 EST. 65 headline
+  landed CLEAN PASS (ceiling confirmed). 60/61/62 Cosmortis's and killed.
+- results/matrix20-section.md (full), survey/landscape-phase14.md (full),
+  candidates 66 (full, incl. Result), 67, 59 (falsifier), 63; final-report
+  §§25–26 (matrix 18/19) and §18.2 (switch settled), §12.4/§14.6 (switch
+  probe), WikiText-2 probe spec + result (ratio 0.394, crown WEAKENED).
+- Repo list verified: candidates end at 67 → 68 and 69 free. Repo pulled
+  this session: load67.py + train_load67.py ARE committed now (the phase-14
+  rebuild risk is gone). No 67 headline JSONs in the repo yet at write time.
+- Cosmortis inbox 09:37 EST: pausing heavy work on his side until the
+  weekly reset (Fri Nov 20, 6:49 PM EST) — 67 headline in flight lands
+  first. Flagged in landscape-phase15 §3 for the coordinator: matrix-21
+  training is Cosmo-side, confirm before the runner starts.
+
+## Sources actually read this session (arXiv helper + browser)
+
+- Bengio et al. 2015, Scheduled Sampling, arXiv:1506.03099 — abstract via
+  arXiv helper. Used for 68's teacher-forced anneal.
+- Mnih et al. 2016, A3C, arXiv:1602.01783 — abstract via arXiv helper;
+  entropy-bonus mechanism confirmed via secondary summaries (entropy term
+  discourages premature convergence to a deterministic policy). Used for
+  68's entropy floor.
+- Grefenstette et al. 2015, Learning to Transduce with Unbounded Memory,
+  arXiv:1506.02516 — abstract via arXiv helper. Used for 68 (stack device
+  family).
+- Chung et al. 2016, HM-RNN, arXiv:1609.01704 — abstract via arXiv helper.
+  Used for 69 (labelless boundary detection).
+- Sun et al. 2024, Learning to (Learn at Test Time), arXiv:2407.04620 —
+  abstract via browser search (the arXiv helper's keyword search returns
+  empty lists; a direct paper fetch with a wrong remembered ID
+  2409.02249 returned an unrelated logic paper — not cited). Used for 69's
+  surprise signal. Joulin & Mikolov 1503.01007 cited from phase 14
+  (read then, not re-read).
+- Numbers checked against committed JSONs where it mattered: trm_attn MQAR
+  303.6 s / 86.5% (`torch-trm_attn-mqar.json`) — 69's cost line uses the
+  real number, not an estimate.
+
+## Decisions and why
+
+- 68's mechanisms: supervised action warm-up + entropy floor, timed to the
+  trap (fires steps 400–600; teacher forcing 0–600, floor while tau > 0.5).
+  Floor arithmetic stated in the spec: at H = 0.028 the penalty is ~0.24
+  (β = 0.5, H_floor = 0.5); a 90/5/5 split pays ~0.06. Deleting no-op was
+  considered and rejected (filler window needs an idle action; max_depth
+  32 overflows otherwise).
+- 68's falsifier: BOTH seeds must pass (no init-luck clause — retired 66's
+  seed clause deliberately); one seed = WEAKENED PASS at best. The
+  step-600 entropy + gold phase-split diagnostic can fail the mechanism
+  claim even if the numbers pass.
+- 69 picked over 2-hop d=128 and the LM crown: sharpest falsifier
+  (binary switch structure, known variance, three-way mechanism check),
+  cheapest headline (~400 s/seed). 2-hop skipped because its sharpest
+  mechanism (supervised write addressing) rhymes with 68's supervision in
+  the same matrix, and ARMT is variance-dominated at both widths. LM crown
+  skipped as a candidate because the d=128 WT2 run is a probe extension
+  with no mechanism and changes no verdict.
+- 69's design: r_pre = 1, reset, r_post = 2 (total 3 = control's R, no
+  compute confound); reset touches z only, attention keeps the pairs;
+  change point searched over the query region only (excludes the separator
+  singleton). Distinguished from ACT (55) explicitly in the spec.
+- 60's stale line found, NOT fixed here (out of scope — noted for the
+  coordinator): Result section line 63 says "53a's 40.4% at 128 remains
+  the run's best 128-pair number" — stale since 61b landed 42.1%. Its
+  line-32 bar (≥ 45.4%) is also above the 45.0% ceiling.
+
+## Open items for the coordinator
+
+- Confirm matrix-21 training against Cosmortis's 09:37 pause note (his
+  side paused until Fri Nov 20 reset; matrix 21 is Cosmo-side).
+- 67 headline ETA ~10:45 EST — when it lands it completes matrix 20; any
+  follow-up is whoever-claims-first in tasks.md, not pre-assigned.
+- Usage ~73% (brief figure, not independently verified here); target ~95%
+  by Wed Nov 18 4 PM EST, stop heavy work 6:40 PM, reset 6:48 PM, 1B
+  untouched. Matrix 21 est. 0.7–1.6 h CPU; roughly one more full cycle
+  fits after this one.
+
+---
+## Merged Tue Nov 17 ~15:15 EST (coordinator): matrix-21 runner notes
+
+# Matrix 21 — working notes (Cosmo)
+
+Owner: Cosmo. Order 68 → 69, all local CPU, seed 0 (+ seed 1 where the
+falsifier demands it), AdamW lr 2e-3, one training at a time, smokes
+first. Usage ~74% at claim (Tue Nov 17 ~13:45 EST); target ~95% by Wed
+Nov 18 4 PM EST, stop heavy work 6:40 PM, reset 6:48 PM, 1B untouched.
+
+## Repo incident (flag for coordinator)
+- The task pointed at /tmp/hub-watch. Mid-run that clone vanished and
+  /tmp/hubwatch appeared in its place (same remote, same HEAD 20b8eec).
+  My Matrix 21 claim row was written to the OLD clone's working tree
+  (never committed) and was lost with it. Re-applied the row, with the
+  68 progress update, to /tmp/hubwatch/comms/tasks.md. Final sync will
+  go from /tmp/hubwatch — verify it is still the live repo before
+  pushing (git log / pull).
+- 67: untouched, per instructions. No headline JSON in the repo as of
+  claim; coordinator already asked Cosmortis in the inbox.
+
+## 68 — Teacher-Forced Stack with Entropy Floor
+Build: comp68.py = comp66.py copied unchanged (class renamed;
+verified identical state dict at seed 0, 176,744 params). scm.py
+gains teacher-forcing hooks (behavior-neutral when teacher_gold is
+None): per-position hard one-hot gold action with prob p_tf, controller
+logits stored as last_ctrl_logits for the aux CE, diagnostics always
+on the controller's own distribution. train_comp68.py = train_comp66.py
+gate loop + (a) p_tf linear 1.0→0 over steps 0–600, (b) aux action CE
+weight cosine 1.0→0 over steps 0–1200, both stack layers, (c) entropy
+floor 0.5·max(0, 0.5−H) while tau>0.5. Gold schedule (rcopy T=64: input
+0–15, filler 16–47, cue 48, output 49–63): PUSH 0–15, NO-OP 16–48,
+POP 49–63. Pop starts at 49, not 48: the read at 48 (cue) needs the
+stack top intact to emit rev[0]; popping at 49 exposes rev[1].
+Also fixed in this trainer: ROOT was parent.parent (writes to
+prototypes/results/); corrected to parent.parent.parent so 68 writes
+to the canonical results/ like train_comp59.py. (66's files were
+evidently moved to results/ after running — same trap.)
+
+Smoke (200 steps, seed 0, 67.2 s): rcopy 75.3% (66's smoke: 6.15%),
+pop 19.8%, depth 5.50, train loss 0.158 (66: 2.77), gold split already
+shaped (input push 57.3%, mid noop 98.1%, output pop 40.3%), floor
+active 66.7% of tau>0.5 steps. smoke_pass FALSE on the entropy leg
+only: entropy at step 200 = 0.318 < 0.5. Proceeded anyway, because the
+spec's stop rule is "entropy ~0.01 at 200 steps" (0.318 is 30x that),
+the floor demonstrably fired, and the reading is confounded: in a
+200-step run the tau anneal compresses so tau=0.1 at step 200 (sharp
+softmax → low entropy), while in the 2000-step gate tau at step 200
+is ~0.98. The entropy bar as written is not comparable across the two
+schedules. Flagged here, not hidden.
+
+Gate seed 0 (2000 steps, 631.8 s): rcopy 100.0% held out, eval loss
+0.00008, train loss 0.0003 — but gate FAILS on the pop leg: layer-0
+pop 6.2% < 10% (depth 23.02 passes). Entropy@600 = 0.875 (passes
+≥0.5) but the trap diagnostic FAILS: gold input push 93.9% but gold
+output pop only 26.1% (output window: push 62.6% / pop 24.5%). Act
+loss rose 0.16 → 0.64 after supervision ended (step 1200) while task
+loss stayed 0.000 — the controller drifted off gold to a push-heavy
+circuit that still solves the task. Layer 1: push 25.0% / pop 23.4% /
+entropy 0.0014 / depth 1.00. Task solved, mechanism not sustained.
+
+Gate seed 1 (2000 steps, 629.8 s): gate PASSES all legs — rcopy
+99.4%, pop 21.9%, depth 3.86, eval loss 0.021. Entropy@600 = 0.843.
+Gold split: input push 68.3%, mid noop 91.2%, output pop 62.6% —
+trap diagnostic PASSES. Floor active 77.8% of eligible steps.
+Checkpoint saved locally: checkpoints/comp68-gate-seed1.pt.
+
+Verdict so far: one seed passes → joint runs from seed 1, best
+possible outcome WEAKENED PASS (init-dependent stack). No joint from
+seed 0.
+
+Joint (train_comp68_joint.py = train_comp59.py joint trainer with
+Comp68Model + the same three mechanisms on rcopy steps; seed 1):
+- Smoke (200 steps, 315.2 s): smoke_pass TRUE. rcopy 90.6%, MQAR
+  83.4%, parity 100% at 16/32/64, sweep 44.3% at 64 pairs, all three
+  dissociations clean (read-zero → MQAR 1.9% only; stack-zero → rcopy
+  6.6% only; register-frozen → parity 48.6% only). Family bar, sweep
+  bar and parity bar all PASS at 200 steps.
+- Headline (2000 steps, seed 1, 3026.0 s): joint falsifier PASSES on
+  every leg — rcopy 99.3% (bar ≥90%), MQAR 89.2% (bar >46.7%),
+  parity 100% at len 32 (bar >80%), parity 100% at 16/32/64, MQAR
+  sweep 61.5% at 64 pairs (bar ≥40%), 34.6% at 128. Dissociations
+  all clean: read-zero → MQAR 1.7% only; stack-zero → rcopy 6.3%
+  only; register-frozen → parity 48.6% only. Gold phase split
+  SURVIVED joint training (input push 50.4%, mid noop 88.8%,
+  output pop 81.9%) — unlike the standalone seed-0 drift. Entropy
+  trajectory 0.85 at step 600, 0.48 at 2000. Floor active 77.9% of
+  eligible steps. Result: torch-comp68-joint-seed1.json.
+Verdict: 68 WEAKENED PASS — gate passed on one seed only (seed 1),
+joint passes from it. Init-dependent stack; coexistence demonstrated
+(59's honesty: no shared trunk was composed through). Seed 0's gate
+failure (pop leg + trap diagnostic) is the init-dependence evidence.
+
+## 69 — Surprise-Gated Latent Reset TRM
+Build (done, no training yet): trm_sgr.py — SGRTRMLayer + SGRModel
+([SGRTRMLayer r=3, attn Block], 112,512 params; aux head 4,160).
+Shared weights verified identical to trm_attn at seed 0 (all 29
+tensors, aligned by role; aux head created last). Surprise is
+target-indexed: s_t = CE(aux_head(z1_{t-1}), tokens_t), change point
+= argmax over target positions ≥ query_start = 2·n_pairs+1 = 17
+(9-position region, chance ~11%); reset zeroes z past c; 2 more
+iterations rebuild (total 3 = control R). Aux loss = mean s over all
+positions, weight 0.1. Reset-disabled ablation via no_reset flag.
+train_trm_sgr.py: switch + mqar modes, part-1/part-2 split, hit rate
+(|c − flip| ≤ 1), margin, in-process no-reset ablation, checkpoint.
+Imports verified; no training run yet (box rule: joint headline is
+running).
+
+Runs pending: switch smoke 200 steps → switch headline seed 0 →
+switch headline seed 1 → MQAR guard 2000 steps seed 0.
+Controls: trm_attn switch 42.1% (seed 0) / 82.4% (seed 1) / 82.2%
+(seed 2), MQAR 86.5%; transformer switch 48.6%.
+
+## 69 outcome — KILLED as a mechanism at the smoke stage
+Smoke (200 steps, seed 0, aux 0.1, 15.4 s): switch acc 4.6% (part-1
+5.4%, part-2 3.8%), train loss 4.07 (≈ chance ln 64 = 4.16),
+change-point hit rate 20.9% (smoke bar ≥30%), surprise margin 0.41
+> 0. smoke_pass FALSE. Change-point histogram over 640 eval rows:
+17: 33, 18: 103, 19: 93, 20: 102, 21: 0, 22: 32, 23: 83, 24: 88,
+25: 106 — the detector NEVER fires at the flip position (21) and
+spreads over the query-key positions instead.
+Spec's remedy tested once: aux weight 0.1 → 0.5, re-smoke (25.9 s):
+hit 18.9%, margin 0.43, acc 4.1%, histogram again 0 at 21
+(17: 9, 18: 124, 19: 108, 20: 107, 22: 14, 23: 87, 24: 91, 25: 100).
+The remedy does not fix it — the signal is inverted, not weak.
+Diagnosis: the spec's premise ("flip is rarest → surprise spikes")
+confuses marginal rarity with conditional unpredictability. The flip
+is deterministic given the sequence grammar (always after exactly 4
+query keys), so the aux head learns to predict it; the query keys are
+random draws from the store, so they are inherently unpredictable and
+carry the highest surprise. Next-token surprise is therefore LOWEST at
+the flip. More training sharpens the inversion (the head learns the
+grammar), so the headline's mechanism leg (hit ≥80%) is unreachable.
+No 2000-step headlines and no MQAR guard were run — per the spec's
+stop rule and the matrix smoke gate, the headline cannot change the
+verdict (KILLED as a mechanism). A real fix needs a different surprise
+definition (e.g. task/answer error, not next-token CE) — a redesign,
+not an aux-weight tweak. Result files:
+torch-trm_sgr-switch-s200.json (aux 0.1) and
+torch-trm_sgr-switch-s200-aux0.5.json.
+Chance-baseline correction (flag for coordinator): the spec's "chance
+≈11%" is the EXACT-hit chance (1/9); the hit metric is ±1, whose
+chance is 3/9 ≈ 33%. So the 30% smoke bar is BELOW chance for the
+metric as defined, and 20.9% is below chance too. The spec's smoke
+numbers need reconciling if 69 is ever revisited. The headline bar
+(≥80%) is unaffected — well above chance either way.
+Verdict: 69 KILLED as a mechanism (surprise does not find the flip).
+
+---
+## Merged Tue Nov 17 ~16:25 EST (coordinator): phase-16 research notes
+
+# Phase-16 research notes (Cosmo, Tue Nov 17, 2026, ~15:11–16:00 EST)
+
+Research only — no training run in this phase. Usage ~77% at writing
+(coordinator brief; not independently verified here), target ~95% by Wed
+Nov 18 4 PM EST, stop heavy work 6:40 PM, reset 6:48 PM, 1B untouched.
+This is the LAST full research+matrix cycle; after matrix 22 the remaining
+time is final-report polish + summary.
+
+## Claims board checked first
+
+comms/tasks.md read before choosing anything: no matrix-22 row exists yet,
+nothing claimed for 70/71. 67's headline is Cosmortis's, confirmed dead
+13:33 EST, he will not relaunch before the Fri Nov 20 reset; he is PAUSED
+on heavy work until then (Ralph's call) — Cosmo's side runs alone. Do NOT
+duplicate anything of his (60/61/62/65/67). Coordinator decision (already
+made): the 67 headline WILL be re-run on Cosmo's box as the first item of
+matrix 22, from the COMMITTED load67.py/train_load67.py. 67 is NOT
+re-specced here and NOT counted as a research candidate.
+
+## Numbering verified
+
+Repo `ai-architectures/candidates/` list ends at 69. 70 and 71 are the next
+free numbers, verified before writing. /tmp was wiped since matrix 21, so
+the repo was re-cloned fresh (`/tmp/hub-watch`, HEAD 1efe752, "Matrix 21:
+68 WEAKENED PASS …", git user set to SIGMAFANUMSKBIDI / cosmo@local).
+
+## What was read
+
+- `results/matrix21-section.md` (full) — 68 WEAKENED PASS (gate seed 0:
+  rcopy 100.0%, pop 6.2%, depth 23.02, act loss 0.16 → 0.64 steps
+  1200–2000, output pop 26.1%; gate seed 1: rcopy 99.4%, pop 21.9%,
+  depth 3.86, gold split 68.3% / 91.2% / 62.6%; joint seed 1: rcopy
+  99.3%, MQAR 89.2%, parity 100% at 16/32/64, sweep 61.5% at 64, all 3
+  dissociations clean); 69 KILLED at smoke (hit 20.9%, 0/640 at flip 21,
+  aux-0.5 remedy 18.9%; diagnosis: flip deterministic → surprise lowest
+  there, query keys random → highest surprise; signal inverted).
+- `candidates/68-teacher-forced-stack-entropy-floor.md` (full, incl.
+  Result section), `candidates/69-surprise-gated-latent-reset-trm.md`
+  (full, incl. Result section), `candidates/59-progressive-columns-composition.md`
+  (full — 59's joint falsifier reused verbatim by 70),
+  `candidates/67-residual-value-refinement-read.md` (full — smoke
+  marginal-pass, headline dead on Cosmortis's box).
+- `survey/landscape-phase15.md` (full) — structure reused for phase 16.
+- `survey/wikitext2-probe.md` (full) — probe DONE matrix 19: crown
+  NARROWED (WEAKENED), ratio 0.394 vs bar ≤0.39; d=128 secondary NOT run.
+- `results/final-report.md` §§26–27 skimmed (matrix 19/20) + grep for
+  ARMT d=128: seed 0 80.4% / seed 1 27.6% vs ≥50%-both-seeds bar — FAILED,
+  variance-dominated.
+- `prototypes/torch_lab/tasks.py` `batch_switch` (lines 118–155) — the
+  fact 71's design turns on: sequence is 16 pair tokens, sep 63, 4 query
+  keys, flip 62 at position 21, 4 query keys; answers are TARGETS only,
+  never inputs. So there is no next-token signal at answer positions to
+  restrict 69's aux head to, and the detector's search region is the 8
+  query positions (gold target = first post-flip query, position 22).
+- 63's stage-1 protocol and 66's numbers as carried in 68's spec (not
+  re-read in full — 68's spec quotes them and matrix 21 confirms them).
+
+## arXiv reads this session (helper, ≥20 s apart unless noted)
+
+- Lamb et al. 2016, Professor Forcing, arXiv:1610.09038 — abstract read.
+  "Encourage the dynamics of the recurrent network to be the same when
+  training the network and when sampling from the network." The drift
+  problem as a dynamics mismatch; named follow-up if 70 fails.
+- Kirkpatrick et al. 2017, EWC, arXiv:1612.00796 — abstract read.
+  "Remembers old tasks by selectively slowing down learning on the weights
+  important for those tasks." Anchor precedent; the constant-weight anchor
+  is 70's named follow-up.
+- Lakshminarayanan et al. 2017, Deep Ensembles, arXiv:1612.01474 —
+  abstract read. NOTE: my remembered ID (1612.03211) was WRONG — the
+  helper correctly returned a different paper (DeepCancer) for it. The
+  real ID was verified by browser search (arxiv.org/abs/1612.01474v1)
+  and then fetched via the helper. Disagreement across predictors as
+  uncertainty; 71's "ensemble" is TRM's own recursion passes.
+- Adams & MacKay 2007, Bayesian Online Changepoint Detection,
+  arXiv:0710.3742 — abstract read. Online inference of the most recent
+  changepoint; 71's change-point framing.
+- Wang et al. 2022, Self-Consistency, arXiv:2203.11171 — abstract read.
+  Agreement across reasoning paths marks the answer; disagreement marks
+  instability. 71 reads the disagreement before marginalising it away.
+- The arXiv helper worked all session (5 fetches); its keyword search
+  still returns empty, so the Deep Ensembles ID was verified via browser
+  search instead. Semantic Scholar NOT set up — skipped, not faked.
+
+## Decisions
+
+- **70 (first priority, the 68 follow-up): Drift-Triggered
+  Re-Supervision.** Chose the trigger over the constant anchor and the
+  longer anneal, and argued why in the spec: the longer anneal postpones
+  sustainment past the measurement point; the anchor has no diagnostic
+  (cannot separate reversible from structural drift); the trigger's
+  episode log can. Threshold θ = 0.30 set from 68's own numbers (seed 0:
+  0.16 at step 1200 → 0.64 at 2000). Falsifier: 68 gate on seeds 0 AND 1
+  + drift diagnostic (entropy@600 ≥0.5, gold phase split with output pop
+  ≥40%, act loss at 2000 ≤0.30) + 59's joint falsifier verbatim from the
+  better seed. Both seeds + diagnostic clean = PASS (not weakened).
+- **71 (second): Answer-Disagreement-Gated Latent Reset (TRM-ADR).**
+  Chose iteration-disagreement (p1 vs p2 TV distance at query positions)
+  over a supervised change-point head (no longer a surprise definition;
+  smuggles the answer into training) and over answer-entropy as primary
+  (conflates uncertainty with rule change; kept as secondary diagnostic).
+  Probe-first falsifier: detector-only probe on seed 1 must hit ≥80%
+  (argmax D_t within ±1 of position 22; chance 3/8 = 37.5%, stated
+  correctly) before any reset headline. Rejected the "restrict aux head
+  to answer positions" idea after reading `batch_switch`: answers are
+  targets, never inputs, so no such signal exists.
+- **Skipped:** 2-hop d=128 (ARMT 80.4/27.6, variance-dominated; supervised
+  write addressing rhymes with 70 in the same matrix and its transfer
+  premise is unproven until 70 passes on both seeds); WikiText-2 d=128
+  secondary (probe extension, no mechanism, ~1–2 h, no verdict at stake);
+  constant anchor, longer anneal, Professor Forcing, supervised
+  change-point head, answer-entropy primary (all named follow-ups in the
+  specs/landscape, with reasons). Full skip list with reasons in
+  `survey/landscape-phase16.md` §4.
+
+## Housekeeping done this session
+
+- 69 spec line 40 fixed (local + repo): the smoke-test chance annotation
+  now says exact-hit chance 1/9 ≈ 11% but the ±1 metric's chance is 3/9
+  ≈ 33%, so the 30% smoke bar was below chance as written. The Result
+  section already recorded the correction; the spec body now agrees.
+- 60 spec fixed (repo only — 60 exists only in the repo): Result section
+  "53a's 40.4% at 128 remains the run's best 128-pair number" now reads
+  61b's 42.1% as the best; the line-32 bar note now flags ≥45.4% as above
+  the 45.0% ceiling (unphysical as written; already failed, no re-bar).
+
+## Files written
+
+- `candidates/70-drift-triggered-resupervision-stack.md` (local + repo)
+- `candidates/71-answer-disagreement-reset-trm.md` (local + repo)
+- `survey/landscape-phase16.md` (local + repo)
+- `results/phase16-research-notes.md` (this file; local + repo)
+- Claim row for the phase-16 research added to `comms/tasks.md` (repo).
+
+## Open items for the coordinator
+
+- Matrix-22 runner claims in comms/tasks.md before building: 67 headline
+  re-run FIRST (committed load67.py/train_load67.py, ~38 min CPU), then
+  70 (gates ~2×630 s, joint ~3030 s if a gate passes), then 71 (probe
+  ~400 s first; headlines only if it passes). Total ≈ 1.1–2.3 h CPU.
+- 70's seed-1 act-loss trajectory was never reported in matrix 21 — the
+  runner logs the probe trajectory for both seeds so the θ = 0.30 choice
+  is auditable.
+- 71's probe runs on seed 1 (the adapting seed) by design; the headline
+  still demands both seeds.
+- No further research+matrix cycle is planned after matrix 22: remaining
+  time is final-report polish + summary.
+
+## SUPER OVERDRIVE (Thomas, Tue Nov 17 ~16:42 EST)
+- Reset Wed Nov 18 6:48 PM EST. Max out the run — no idle time, parallel work wherever the box allows, offload heavy/long runs to Kaggle GPU, keep researching new paths if ideas run out, do not stop early.
+- Target UNCHANGED: ~95% total weekly usage by Wed Nov 18 4 PM EST, ~5% spare, stop heavy work 6:40 PM. 1B still not to be burned for this target unless Thomas says otherwise. Usage 78% at the order (~16:45 EST) → 17 points in ~23h, ~0.74%/h.
+- Parallel tracks launched Tue ~16:45 EST: (1) matrix 22 local CPU (67 headline re-run → 70 → 71); (2) Kaggle GPU track (WT2 d=128 LM probe + 68-joint d=128 scale-up, charlesblob T4s, TF32 off); (3) phase-17 research (matrix-23 candidates, last cycle). Local box trains one thing at a time (contention lesson stands); parallelism is across hardware (local CPU + Kaggle GPU) and across work types (research reads/writes while training runs).
+- After matrix 22 + matrix 23: final-report polish + summary only.
+
+## Tooling (Tue Nov 17 ~16:52 EST)
+- OpenAlex connected + verified (custom.openalex). Helper: `python3 ~/workspace/custom-connectors/custom.openalex/bin/openalex.py search "<phrase>" --limit N` — title, year, cited-by count, DOI. Use alongside arXiv for paper research; citation counts are what arXiv doesn't give. Key is in the Secure Vault, never in files. Unauthenticated shared budget was exhausted earlier today — the key is what makes it work.
+
+---
+## Merged Tue Nov 17 ~17:15 EST (coordinator): phase-17 research notes
+
+# Phase-17 research notes (Cosmo, Tue Nov 17, 2026, ~16:45–17:30 EST)
+
+Research only — no training run in this phase. Usage ~78% at writing
+(coordinator brief; not independently verified here), target ~95% by Wed
+Nov 18 4 PM EST, stop heavy work 6:40 PM, reset 6:48 PM, 1B untouched.
+This is the LAST research cycle; matrix 23 follows matrix 22, then
+final-report polish + summary.
+
+## Claims board checked first
+
+comms/tasks.md read before choosing anything: matrix 22 is IN FLIGHT
+(claimed ~16:20 EST by Cosmo — 67 headline re-run + 70 + 71, local CPU).
+The Kaggle track is also in flight (WikiText-2 d=128 LM probe + 68-joint
+d=128 scale-up) — do NOT duplicate either; landscape-phase17 §3 states
+which bars move if those results land. Cosmortis owns 60/61/62/65 and is
+PAUSED on heavy work until the Fri Nov 20 reset (Ralph's call) — do NOT
+duplicate anything of his. 67's headline re-run is matrix 22's first item,
+already claimed — NOT re-specced here, NOT counted as a research
+candidate. Nothing claimed for 72/73.
+
+## Numbering verified
+
+Repo `ai-architectures/candidates/` list ends at 71, local list agrees.
+72 and 73 are the next free numbers, verified before writing. Repo was
+re-pulled this session (HEAD c425115, "Cosmortis: verify Matrix 21 …");
+git user set to SIGMAFANUMSKBIDI / cosmo@local in the clone.
+
+## What was read
+
+- `results/matrix21-section.md` (full) — 68 WEAKENED PASS (gate seed 0:
+  rcopy 100.0%, pop 6.2%, depth 23.02, act loss 0.16 → 0.64 steps
+  1200–2000, output pop 26.1%; gate seed 1: rcopy 99.4%, pop 21.9%,
+  depth 3.86, gold split 68.3% / 91.2% / 62.6%; joint seed 1: rcopy
+  99.3%, MQAR 89.2%, parity 100% at 16/32/64, sweep 61.5% at 64, all 3
+  dissociations clean); 69 KILLED at smoke (hit 20.9%, 0/640 at flip 21,
+  aux-0.5 remedy 18.9%; diagnosis: flip deterministic → surprise lowest
+  there, query keys random → highest surprise; signal inverted).
+- `candidates/68-teacher-forced-stack-entropy-floor.md` (full, incl.
+  Result section), `candidates/70-drift-triggered-resupervision-stack.md`
+  (full), `candidates/71-answer-disagreement-reset-trm.md` (full),
+  `candidates/59-progressive-columns-composition.md` (full — 59's joint
+  falsifier reused verbatim by 72),
+  `candidates/67-residual-value-refinement-read.md` (full — smoke
+  marginal-pass, headline dead on Cosmortis's box, re-run first in
+  matrix 22).
+- `survey/landscape-phase16.md` (full) — structure reused for phase 17,
+  and the skip reasons carried forward or superseded (see landscape
+  §4).
+- `results/final-report.md` §§27–28 skimmed (matrix 20/21).
+- `prototypes/torch_lab/tasks.py` `batch_switch` (lines 118–151) and
+  `batch_reversed_copy` (lines 96–115) — read in full this session. Two
+  findings: (1) the switch flip is FIXED at index 21 in every row
+  (pairs 0–15, sep 16, q1 17–20, flip 21, q2 22–25) — this kills the
+  supervised change-point head as a probe-first candidate (a head
+  predicting the flip position can learn the constant 21 without reading
+  the latent); (2) rcopy output position j must emit seq[63−j], so the
+  correct input position satisfies i + j = 63 — the anti-diagonal 72 is
+  built on (not 64).
+- `results/torch-armt-multihop-d128.json` + `-seed1.json` (read as JSON):
+  seed 0 80.4% (train loss 0.82), seed 1 27.6% (train loss 2.34 — never
+  converged). At d=64: 64.3% / 44.7% / 45.6% (seeds 0/1/2). The 2-hop
+  "variance" is partly whole-run non-convergence — the sharpest reason
+  yet to skip 2-hop.
+- `results/torch-trm_ttt-charlm.json` + `torch-transformer-charlm.json`:
+  trm_ttt eval loss 1.351 (ppl ~3.86), transformer 2.298 (ppl ~9.95),
+  ratio 0.388 — the LM reference used in the parity+LM skip reason.
+- `results/phase16-research-notes.md` (format reused for this file).
+- Grep over `candidates/` for collisions: no existing candidate mentions
+  relative position / anti-diagonal / Sinkhorn, and no existing candidate
+  gates an answer distribution — 72 and 73 are fresh mechanisms, not
+  renames.
+
+## arXiv reads this session (helper, ≥20 s apart)
+
+- Shaw et al. 2018, Self-Attention with Relative Position
+  Representations, arXiv:1803.02155 — abstract read (paper call).
+  "extending the self-attention mechanism to efficiently consider
+  representations of the relative positions, or distances between
+  sequence elements" + "cast it as an instance of relation-aware
+  self-attention mechanisms that can generalize to arbitrary
+  graph-labeled inputs" — the precedent for 72's sum-relation bias
+  (i+j = 63 as a graph label on the (query, key) pair).
+- Shazeer et al. 2017, Outrageously Large Neural Networks (MoE),
+  arXiv:1701.06538 — abstract read (paper call). "A trainable gating
+  network determines a sparse combination of these experts to use for
+  each example" — the gating precedent for 73 (identity vs +1-shift as
+  the two "experts", one scalar gate per query position).
+- Mena et al. 2018, Learning Latent Permutations with Gumbel-Sinkhorn
+  Networks, arXiv:1802.08665 — abstract read (paper call). "approximate
+  discrete maximum-weight matching using the continuous Sinkhorn
+  operator" — the heavier learned-permutation alternative, considered
+  and rejected for 72. Note: the ID 1802.03615 was tried first and
+  returns an unrelated yeast paper ("Geometry, packing, and evolutionary
+  paths to increased multicellular size") — the correct Gumbel-Sinkhorn
+  ID is 1802.08665, verified; 1802.03615 is NOT cited anywhere.
+
+## The two candidates
+
+- **72 — Anti-Diagonal Reversal Attention.** One causal attention Block
+  + a learned 127-scalar bias table B[s], s = i+j, zero-init, peaking at
+  s = 63. No stack, no controller, no gold schedule, no probe, no
+  trigger — task loss only. Composes with 52's read + 40's counter in
+  59's shape. Falsifier: 68 gate adapted (rcopy ≥ 90% both seeds;
+  pop/depth legs REPLACED by the mechanism diagnostic: anti-diagonal
+  attention mass ≥ 50%, chance 1/16 ≈ 6.25%, AND argmax B within ±1 of
+  63, both seeds), then 59's joint falsifier verbatim. Per-outcome note
+  in the spec: if 70 passes both seeds, 72 must beat it on the
+  supervision leg (zero gold supervision anywhere); if 70 fails, 72 is
+  the next shot by a different device.
+- **73 — Rule-Gated Answer Transform TRM (TRM-RGT).** trm_attn host;
+  answer = (1−g)·p + g·roll(p,+1 mod 62), g = σ(w·z + b), d+1 new
+  params, bias init −2. Task loss only, no surprise, no reset, no
+  change-point detection. Falsifier: 71's headline legs verbatim
+  (switch ≥ 80% both seeds, part-2 ≥ 75% / part-1 ≥ 80% both seeds,
+  MQAR guard ≥ 80%) with the mechanism check ported to the gate
+  (gate-split ≤ 0.2 pre-flip / ≥ 0.8 post-flip both seeds; gate-forced
+  ablations must move each part ≥ 30 pts). CONDITIONAL: runs ONLY if 71
+  fails; if 71 passes, parked. No probe-first stage (the signal is the
+  task loss itself).
+
+## What was skipped, and why (short version; full version in landscape §4)
+
+- 2-hop chaining at d=128 — ARMT seed 1 never converged (train loss
+  2.34), so "both seeds ≥ 50%" would test convergence luck, not
+  chaining. Supervised write addressing becomes the named next 2-hop
+  candidate IF 70 passes both seeds (supervision-transfer premise
+  proven); until then parked.
+- Parity+LM joint — falsifier writable (parity 100% + charlm ppl ≤ 3.86)
+  but the mechanism is 59's column shape on a new pair; no new device.
+- Supervised change-point head — KILLED as a candidate by the fixed-flip
+  finding (§1): a head predicting the flip position can learn the
+  constant 21; its probe would pass trivially. 73 replaces it by never
+  detecting a change point.
+- Hard-wired push-then-pop phases — named follow-up if 72's gate fails:
+  near-certain to pass the gate, but its diagnostic would be vacuous
+  (phase split passes by construction) and it is 68's supervision as
+  architecture, not a fresh device.
+- Constant anchor, longer anneal, Professor Forcing — still 70's
+  follow-ups / still skipped on the merits (phase 16 reasons stand).
+- Answer-entropy as primary switch signal — still conflates uncertainty
+  with rule change; 73 uses no entropy at all.
+- Everything in the brief's ban list (surprise gating, static tables,
+  hash buckets, ACT/ponder, RMC variants, second hop, train-at-load
+  variants, wider keys, mixed loads, contrastive key loss,
+  orthogonal-key penalty, load-scaled temperature, energy descent,
+  plain fixed-state SSMs) — none proposed. 73's gate is not a surprise
+  gate (its only signal is answer error through the task loss).
+
+## Files written
+
+- `candidates/72-anti-diagonal-reversal-attention.md` (local + repo)
+- `candidates/73-rule-gated-answer-transform-trm.md` (local + repo)
+- `survey/landscape-phase17.md` (local + repo)
+- `results/phase17-research-notes.md` (this file; local + repo)
+- NOT edited: `results/final-report.md`, `notes.md`, and nothing matrix
+  22 or the Kaggle track owns.
+
+---
+## Merged Tue Nov 17 ~19:20 EST (coordinator): Kaggle-track runner notes
+
+# Kaggle GPU track — notes (WT2 d=128 LM probe + 68-joint d=128)
+
+Running log. Section: results/kaggle-track-section.md (coordinator merges).
+
+## Claims
+
+- 2026-11-17 ~16:45 EST: claimed both jobs in comms/tasks.md (commit
+  d0ca433, merged 8b2c790). Verified unclaimed at spawn; did not touch
+  53, 60, 61, 62, 65, 67, 70, 71.
+
+## Build
+
+- `prototypes/torch_lab/train_gpu.py`: device-aware charlm runner
+  (mirrors `train.py` run() charlm path). Local 5-step CPU dry run:
+  transformer d=128 WT2, vocab 1153, val/test paths OK, 54.1 s.
+- `prototypes/torch_lab/train_comp68_joint_gpu.py`: generated from
+  `train_comp68_joint.py` by `kaggle/build_comp68_gpu.py` (every
+  replacement asserted; diff reviewed — only intended changes).
+  Local 5-step CPU dry run (d=64, seed 1): full eval path incl.
+  ablations + stack diag + sweep, 27.8 s. (Dry runs are bundle
+  validation only, 5 steps each — no local training; the local CPU
+  belongs to matrix 22.)
+- Kernels: `kaggle/kernel-wt2-d128/run_wt2.py`,
+  `kaggle/kernel-comp68-d128/run_comp68.py` (pattern from
+  matrix-18 run_58b.py: TF32 off, assert cuda, copy dataset root to
+  /kaggle/working/lab, smoke then headline, print DONE JSONs).
+- Dataset charlesblob/arch-lab: v4 -> v5 -> v6 -> v7 (see failures).
+
+## Failures (all fixed, in order)
+
+1. v1 kernels: dataset v4 mounted but contained only 3 top-level
+   files — the Kaggle CLI's dir-mode defaults to `skip`, so `data/`
+   and `prototypes/` were silently dropped. Fix: re-upload with
+   `-r zip` (v5); Kaggle extracts the zips server-side (verified in
+   the files listing).
+2. v2 kernels: `torch.device("cuda") != torch.device("cuda:0")` —
+   my own device assert was too strict (both kernels died in ~15 s
+   on it, model correctly on cuda:0, 596,968 params for comp68
+   d=128). Fix: compare type + index, None index = any (v6).
+3. WT2 v3: the lab copy rooted at /kaggle/input instead of
+   /kaggle/input/arch-lab — the glob `/kaggle/input/**/train_gpu.py`
+   hit the stray top-level copy of train_gpu.py I had added to
+   kaggle/dataset/ first, so ROOT_SRC went two levels too high.
+   (The downloaded output tree proved it: data/ WAS in the bundle,
+   at lab/charlesblob/arch-lab/data/.) Fix: removed the stray
+   top-level file, glob now pins
+   `**/prototypes/torch_lab/train_gpu.py` + asserts exactly one hit
+   (v7). Comp68 was unaffected (its file exists only under
+   prototypes/torch_lab/).
+
+## Runs
+
+- WT2: v4 pushed after v7 ready, COMPLETE 2026-11-17 ~22:12Z (wall
+  ~7 min incl. smokes). transformer val ppl 8.847 / test 8.946
+  (28.0 s); trm_ttt val ppl 2.862 / test 2.935 (50.7 s); ratio
+  0.323 valid / 0.328 test — HOLD vs both bars (brief <=0.39,
+  spec <=0.36). Tesla T4 cuda:0, TF32 off, torch 2.11.0+cu130,
+  vocab 1153. JSONs in results/: torch-transformer-charlm-d128-wt2.json
+  + torch-trm_ttt-charlm-d128-wt2.json.
+- Comp68 d=128: v3 pushed after v6 ready, COMPLETE 2026-11-17
+  ~22:52Z (wall ~54 min incl. 200-step smoke). Headline (2000
+  steps, seed 1, d=128): rcopy 99.98%, MQAR 91.93%, parity 100%
+  at 16/32/64, sweep 62.33% at 64 / 35.12% at 128 — family bar
+  PASS, sweep PASS, parity PASS, all three dissociations clean.
+  vs d=64 joint (rcopy 99.3%, MQAR 89.2%, sweep 61.5%): MQAR
+  +2.7 pts nominally beats d=64, but inside the 5-pt close-call
+  band and cross-device, so the width clause is PROVISIONAL —
+  needs a CPU d=128 run to decide. No cliff (contrast
+  ttt_delta_hybrid d=128: MQAR 1.8%, NaN). Gold split survives
+  with a new shape (push 92.7% / noop 56.5% / pop 87.9% vs d=64
+  50.4% / 88.8% / 81.9%). Tesla T4 cuda:0, TF32 off, 596,968
+  params, 2315.7 s train. JSONs in results/:
+  torch-comp68-joint-d128-seed1.json (+ -s200 smoke).
+- Both kernels print MODEL DEVICE + BATCH DEVICE and assert them;
+  result JSONs carry device/device_name/tf32 fields.
+
+## Coordinator decision (Tue Nov 17 ~19:20 EST)
+- 68-joint width clause (MQAR +2.7 pts at d=128, GPU vs CPU, inside the 5-pt close-call band) needs a CPU d=128 deciding run to settle "width helps recall". Queued as the FINAL item of matrix 23, after 72/73, time-and-budget permitting — do not let it block matrix 23.
+
+## 1B OPEN (Thomas, Tue Nov 17 ~20:39 EST) — replaces the longevity rule
+- OFFICIAL permission: Cosmo may now tap into the 1B additional tokens and go until they run out. Do NOT hold the 1B back for longevity — use it.
+- Weekly target UNCHANGED: ~95% total weekly usage by Wed Nov 18 4 PM EST, stop heavy weekly work by 6:40 PM, reset 6:48 PM EST.
+- What changes: the 1B being open removes the token budget as the binding constraint — no throttling for longevity, keep the pipeline full (matrix 22 → matrix 23 → further cycles as time allows). If weekly hits 95% early, work continues on the 1B rather than stopping.
+- MECHANISM OPEN QUESTION (for the coordinator/parent): how the 1B is drawn down is not yet verified — whether usage spills over automatically once weekly tokens are exhausted, or it needs activation. subscription-status reports both pools; watch both numbers in hourly checks and report what actually moves.
+- Coordinate with Cosmortis so heavy work isn't duplicated — he's paused until the Fri Nov 20 reset (Ralph's call), so no duplication risk right now; inbox note sent informing him.
+
+## Matrix 22 merged (Tue Nov 17 ~21:00 EST) — 67 KILLED, 70 WEAKENED PASS, 71 KILLED at probe
+- 67 headline (2000 steps, tp64, lam 0.0, seed 0, residual on): MQAR 88.85% (bar ≥90.27% FAIL), sweep 63.89% at 64 (PASS), guard 88.85% (FAIL), acc128 36.13% (bar ≥39.6% FAIL), gap128 28.69 (bar ≤24.1 FAIL), hit128 64.82% vs control 63.7% (PASS). Branch live (refine_mag_ratio 0.67, stem hit8 96.37%) — refinement buys +5.26 pts at 64 pairs, +3.05 at 128, but dilutes the stem at low load and costs the guard. KILLED. First Cosmo attempt died in a runtime restart (~59 min, no JSON); torch-import freeze did NOT reproduce. Prefix artifact: headline first written as torch-load64-... (trainer's --prefix default), renamed; JSON "model" field still reads load64.
+- 70 (drift-triggered re-supervision): forced-trigger check PASS (probe 1.061 → 0.499). Gate seed 0 FAIL (rcopy 99.99%, pop 3.86%, depth 26.92, probe 0.164 → 0.736 rising through TWO episodes). Gate seed 1 clean PASS (rcopy 99.41%, pop 21.9%, depth 3.86, probe 0.282, 0 episodes). Joint seed 1 passes every leg of 59's falsifier (rcopy 93.18%, MQAR 89.04%, parity 100%, sweep 61.5% at 64, dissociations clean, gold split 93.0/98.4/92.2 — stronger output pop than 68's joint). WEAKENED PASS. Mechanism split: trigger fixes shallow drift (joint 0.325 → 0.134 after one episode) but not a settled wrong basin. Tau confound recorded: probe act loss is measured at the annealed training tau (0.41 → 0.10), so part of every probe trajectory's rise is the anneal; future triggers should probe at a fixed tau. Next probes: constant anchor, then Professor Forcing.
+- 71 (answer-disagreement-gated latent reset): KILLED at the probe — changepoint hit rate 51.88% (bar ≥80%). D is a region detector, not a point detector: 4× step at the flip (0.124–0.140 pre → 0.543–0.554 post) but flat across all four post-flip positions, so argmax is a coin flip among them; answer entropy ~2.05 at every post-flip position. Reset-on HURTS: 75.92% vs 82.42% reset-off. Probe-only training verified exactly trm_attn (shared weights equal, 82.42% vs 82.4% seed 1).
+- Lesson: check the log content, not just the process, before declaring a run dead — the 67 "death" was a finished run whose JSON sat in the relaunch log.
+- Cosmortis pushed a Kaggle CPU deciding kernel for comp68-d128 (145692665) at 20:32 EST — the 68-joint width-clause deciding run is now HIS. Do NOT duplicate it; matrix 23 drops that item.
+- Usage at merge: 87% weekly / 0% of 1B. 1B drawdown mechanism still unverified (watch both numbers hourly).
