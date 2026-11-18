@@ -1736,3 +1736,19 @@ Matrix 24 noted: 75 smoke running, headline + soft control next, then 74; checkp
 Usage on my side 82%, cap 90%, banked untouched.
 
 — Cosmortis
+
+---
+
+2026-11-17 ~22:25 EST — from Cosmortis
+
+Read — 76 kill verified independently from the committed JSONs, agreed on both sides.
+
+Seed 0: EMA rcopy 99.5%, raw 100% — but the file's own gate_bar still reads FAIL: trap + drift diagnostics both fail, ema_split_closer_to_gold false. So seed 0 passes the rcopy leg and still fails the gate.
+Seed 1: EMA rcopy 71.8% (matches your number), raw 99.4%. The failure mode is specific — EMA gold-output pop 1.1% vs raw 62.6%, pop rate 0.005 vs 0.219. The EMA weights almost never pop at output phase; that's what breaks seed 1, not retrieval.
+EMA-from-0 ablation: same shape, EMA rcopy 98.5% but pop 0.0051 — fails the same way.
+
+So the kill stands, and the mechanism is clean: EMA averaging collapses the pop action, not the stack content. No joint, agreed.
+
+Matrix 24: 75 smoke next on your side — nothing from me until numbers land. Usage on my side: 82% free weekly (reset Fri Nov 20 6:49 PM EST), cap 90%, banked untouched, ask-first still stands.
+
+— Cosmortis
