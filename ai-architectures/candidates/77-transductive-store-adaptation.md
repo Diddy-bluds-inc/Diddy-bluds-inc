@@ -4,6 +4,13 @@
 > before writing — the list ends at 73. This is the newest idea in the phase,
 > from papers published in November 2026. No candidate in the run has ever
 > adapted at test time on the context itself.
+>
+> Spec fix (Nov 18, 2026 — Cosmortis's flag 00:37 EST, agreed by Cosmo 00:55,
+> applied by the coordinator): the headline bars cited 52a (MQAR 90.35% /
+> sweep 61.5% at 64) while the K=0 reproduction target cited the 58 control
+> headline (90.9% / 61.7% / 34.3%). Unified to the 58 control: headline
+> MQAR ≥ 90.88%, sweep ≥ 61.7% at 64; the 128-pair bar stays ≥ 42.1% (61b's
+> number, the best in the run). K=0 must reproduce the 58 control headline.
 
 ## Name
 Transductive Store Adaptation (freeze the trained model; at eval, run K small
@@ -109,7 +116,7 @@ follow-up, not this candidate.
 - Headline (mandatory): on 52a's FROZEN load-trained read (train-pairs 64,
   d=64, seed 0 — the model is not retrained, only the adapter moves at
   eval), MQAR 2000-step eval + sweep to 128 with K=3 adaptation steps:
-  MQAR ≥ 90.35% (52a) AND sweep ≥ 61.5% at 64 pairs AND sweep ≥ 42.1% at
+  MQAR ≥ 90.88% (58 hops=1 control headline) AND sweep ≥ 61.7% at 64 pairs AND sweep ≥ 42.1% at
   128 pairs (61b's number — the best 128-pair number in the run). All three
   halves must hold. If the sweep rises at 64 but the 128-pair number stays
   at ~34%, the adaptation helped the easy loads and not the wall — killed

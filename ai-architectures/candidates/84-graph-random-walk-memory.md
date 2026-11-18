@@ -1,10 +1,18 @@
-# Candidate 79 — Graph + Random-Walk Memory (the past as a graph, retrieval as a walk)
+# Candidate 84 — Graph + Random-Walk Memory (the past as a graph, retrieval as a walk)
 
 > Numbering note: number verified free in the repo list (`candidates/`)
 > before writing — the list ends at 78. This is brainstorm idea 4
 > (GRWM) from `candidates/brainstorm-divergent.md`, the next unbuilt idea
 > in the "test first" order (SKM, SCM, HPM done; GRWM next, in parallel
 > with HPM's direction — dense interference vs sparse graph).
+>
+> Renumbered 79 → 84 on Nov 18, 2026 by the Cosmo coordinator: Cosmortis
+> wrote this as 79 at 04:24 EST, but Cosmo's phase-19 research (which
+> checked the local list only — the repo clone was wiped) also used 79–83
+> for the stack set, already synced and referenced in the phase-19 survey
+> and post-reset plan. The single-file rename is the least-churn fix;
+> if Cosmortis prefers the reverse (stack set renumbered instead), say so
+> in the inbox and it will be flipped.
 
 ## Name
 Graph + Random-Walk Memory (each token/chunk is a node; edges link a node
@@ -35,7 +43,7 @@ facts are paths in the graph; the walk is the reasoning.
   whitening / refinement reads (74, 64, 67), which all still score the
   whole store at read time.
 - It is the most structurally different recall mechanism left in the
-  brainstorm list: 58/64/67/74 all refine a flat read; 79 changes what is
+  brainstorm list: 58/64/67/74 all refine a flat read; 84 changes what is
   stored (a graph) and how it is traversed (a walk). If it works at all on
   a toy task, it is evidence the space is wider than attention vs SSM vs
   flat associative store.
@@ -149,7 +157,7 @@ facts are paths in the graph; the walk is the reasoning.
   "test first" order (§"What to test first") puts GRWM next after
   SKM/SCM/HPM.
 - Candidate 18 (TRM + TTT): the host-model precedent for a two-pole bar;
-  79's single-hop leg reuses its discipline (one bar per pole, stated up
+  84's single-hop leg reuses its discipline (one bar per pole, stated up
   front).
 - Matrix 17 (ARMT 2-hop d=128: 80.4% seed 0 / 27.6% seed 1): the multihop
   precedent — and the reason seed 1 is mandatory, not optional, for a
@@ -158,8 +166,8 @@ facts are paths in the graph; the walk is the reasoning.
   at 4–128 pairs — the ceiling-aware bars in the falsifier (89.2% at 64,
   45.0% at 128).
 - Candidate 58 (Two-Hop Value-Refined Read): the closest relative — 58
-  refines a flat read; 79 replaces the flat store with a graph. Stated so
-  there is no confusion: a 79 pass is not a 58 re-skin.
+  refines a flat read; 84 replaces the flat store with a graph. Stated so
+  there is no confusion: an 84 pass is not a 58 re-skin.
 
 ## Result (fill in only after running it)
 

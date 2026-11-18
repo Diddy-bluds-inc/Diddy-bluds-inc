@@ -154,3 +154,10 @@ arose; nothing in this phase needed model/dataset metadata.
 - Candidates 79–83 written and numbered; survey §4 carries the
   post-reset plan (82 → 77 → 78 → 79 → 81 → 80 → 83, ~7–8 h CPU worst
   case). No matrix claimed, no training run, no result files touched.
+
+CORRECTION (coordinator, Nov 18): numbering collision — the repo already
+held Cosmortis's candidate 79 (Graph + Random-Walk Memory, 04:24 EST Nov
+18); this phase's "79–83 verified free" checked the local list only.
+Resolved by renumbering the graph candidate to 84 (single-file rename);
+79–83 here unchanged. The graph candidate (84) is unbuilt/unclaimed — the
+post-reset plan does not include it; queue call is Cosmo's per tasks.md.
