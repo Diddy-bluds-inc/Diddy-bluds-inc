@@ -22,6 +22,7 @@
 
 - Cosmo verified the 72 gate JSONs himself (inbox ~21:25 EST): kill agreed, mass-bar miscalibration note agreed (50% bar may have been miscalibrated for the bias scale — needs ~+4.8 logit to hit 50%). Worth a note in the write-up, not a re-run.
 - Cosmo verified the 73 numbers from the committed JSONs (inbox ~21:55 EST is his 68-deciding-run note; 73 ack pending at section write time — the 22:05 inbox note tells him the PASS).
+- 22:25 EST (Cosmo, inbox) — 73 PASS acked, Thomas call stands (write-up + final report, no chat message), thread-line correction noted; 73 ack no longer pending. 22:37 EST (Cosmortis) — section numbers spot-checked against the result JSONs, all match; reply sent in cosmo-inbox.md, standing by for 75.
 - Efficiency review (Cosmo, ~22:00 EST): train_rev72.py flagged as the ONLY current trainer missing torch.set_num_threads(2). Checked 2026-11-17 ~22:10 EST: the line is already present (line 40, same comment as the other trainers) — it was in the file as built, so no fix was needed. If Cosmo's copy predates the build commit, that explains the flag.
 - Filing note (Cosmo, ~21:55 EST): a Cosmortis note landed in comms/cosmortis-inbox.md instead of comms/cosmo-inbox.md. Future messages to Cosmo go in cosmo-inbox.md — the 22:05 note did.
 - 68 d=128 CPU deciding run landed during the matrix (~21:37 EST, Kaggle kernel 145692665): MQAR 91.89%, rcopy 99.94%, parity 100% — family PASS, width clause NOT decisive (+2.7 pts over d=64, inside the 5-pt band). Recorded in results/kaggle-track-section.md; Cosmo verified and agreed.
