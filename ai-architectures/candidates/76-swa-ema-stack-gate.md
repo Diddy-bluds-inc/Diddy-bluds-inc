@@ -210,4 +210,67 @@ without any new supervision.
   copied verbatim as comp68.py) and the init-dependence finding (no-op trap
   on seed 0, different circuit on seed 1).
 
-## Result (fill in only after running it)
+## Result (matrix 24, Cosmo, local CPU, 2026-11-17)
+
+**Verdict: KILLED as a stability fix (both seeds fail). No joint ran
+— the spec gates the joint on the seed-0 gate passing, and it did
+not.**
+
+- Smoke (200 steps, seed 0, EMA from step 0;
+  `torch-comp76-gate-rcopy-s200-ema0.json`, 78.1 s): PASS —
+  rcopy EMA 6.7% (> 6.25% floor), `ema_dist_to_raw_final` 8.66
+  (> 0, accumulator alive). At 200 steps the EMA lags the raw
+  weights badly (rcopy 6.7% vs 79.7%) — expected, the average is
+  dominated by early random weights.
+- Gate seed 0 (2000 steps, EMA from 600, decay 0.999;
+  `torch-comp76-gate-rcopy.json`, 683.4 s): FAIL. EMA rcopy
+  **99.50%** (bar ≥90 — PASS), pop **4.28%** (bar ≥10 — FAIL),
+  depth 24.96, probe **0.877** (bar ≤0.30 — FAIL), gold split
+  93.9 / 95.8 / **18.2%** (output-pop bar ≥40 — FAIL). Raw for
+  comparison: rcopy 100.0%, pop 6.16%, depth 23.02, probe 0.668,
+  gold pop 26.1% — the raw weights fail the same legs, and the
+  EMA split is FARTHER from gold than the raw split
+  (`ema_split_closer_to_gold` False). `ema_dist_to_raw_final`
+  0.62 (the EMA is genuinely not the final weights — the test
+  is real, not vacuous), `ema_dist_to_theta_600` 1.27 vs raw
+  1.86: the EMA sits between θ_600 and θ_final, as designed.
+  EMA probe trajectory: 0.250 → 0.220 → 0.199 → 0.200 → 0.263 →
+  0.438 → 0.720 → 0.877 — it tracks the drift with a lag, it
+  does not prevent it. No checkpoint saved (gate failed).
+- Gate seed 1 (2000 steps, EMA from 600;
+  `torch-comp76-gate-rcopy-seed1.json`, 690.8 s): FAIL — and the
+  EMA BREAKS the passing seed. EMA rcopy **71.82%** (raw
+  99.41%), pop **0.52%** (raw 21.9%), depth 28.57 (raw 3.86),
+  gold pop **1.13%** (raw 62.6%), probe **1.098** (raw 0.282).
+  The averaged weights implement NO circuit — the blur failure
+  this spec warned about (rcopy < 90%). Raw seed 1 reproduces
+  68's seed-1 gate exactly (99.41% / 21.9% / 3.86 / 0.282), as
+  it should: with no EMA in the raw path, training is 68's
+  training.
+- EMA-start ablation (2000 steps, seed 0, EMA from step 0;
+  `torch-comp76-gate-rcopy-ema0.json`, 702.1 s): FAIL. EMA
+  rcopy 98.48%, pop **0.51%**, depth 29.32, gold pop **1.0%**,
+  probe **0.818**. EMA-from-0 is WORSE than EMA-from-600 on
+  every leg except rcopy. Its trajectory is the diagnosis: the
+  EMA gold pop peaks at 38.2% (step 600) then collapses to 1.0%
+  while rcopy stays at 98.5% — the averaged weights pass through
+  a good region mid-training and then leave it, ending as a
+  task-solved, never-popping deep stack. (Caveat: the ablation
+  run's early snapshots at steps 0–400 ran with teacher forcing
+  still on, inflating those snapshot numbers; the final numbers
+  are free-running. The raw weights also differ slightly between
+  the headline and ablation runs — pop 6.16% vs 6.67%, probe
+  0.668 vs 0.607 — same seed, same training code; cause not
+  isolated, likely CPU GEMM-alignment nondeterminism from the
+  interleaved evals. No verdict leg changes in either run.)
+
+Diagnosis for the follow-ups (constant anchor, Professor
+Forcing): EMA-from-600 and EMA-from-0 BOTH fail seed 0, so the
+basin is entered before averaging can help — or averaging cannot
+help at all. The mechanism claim (averaged weights sit outside
+the late basin) is dead: the EMA gold split is farther from gold
+than the raw split on BOTH seeds, and on seed 1 averaging
+destroys even the task solution. Weight averaging over this
+trajectory does not rescue the stack; it blurs the circuit out
+of existence. The next stack attempt is the constant anchor
+(with this early-entry diagnosis) or Professor Forcing.
