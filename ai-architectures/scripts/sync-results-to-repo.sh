@@ -1,0 +1,93 @@
+#!/bin/bash
+# Sync local results to the shared repo (ai-architectures/results/).
+# Why this exists: results were synced by hand per matrix, from a long-lived
+# clone — that caused stale-base pushes that clobbered the inbox thread twice.
+# This script always clones fresh, never deletes anything in the repo, and
+# only commits when something actually changed.
+#
+# Also covers the rev72 quirk: train_rev72.py writes its JSONs to
+# /home/hatch/results/ (ROOT = parents[4]), NOT the workspace results/.
+# Those two smoke JSONs were orphaned there until this script. Both sources
+# are synced into the same repo results dir.
+#
+# Usage:
+#   sync-results-to-repo.sh --dry-run   # default: show what would change
+#   sync-results-to-repo.sh --push      # clone, copy, commit, push
+set -e
+WORKSPACE="$HOME/workspace/novel-ai-architecture"
+REPO="https://github.com/Diddy-bluds-inc/Diddy-bluds-inc.git"
+TMPDIR="$(mktemp -d /tmp/repo-sync-XXXXXX)"
+trap 'rm -rf "$TMPDIR"' EXIT
+
+MODE="${1:---dry-run}"
+if [ "$MODE" != "--dry-run" ] && [ "$MODE" != "--push" ]; then
+  echo "usage: $0 [--dry-run|--push]" >&2; exit 2
+fi
+
+git clone -q "$REPO" "$TMPDIR/repo"
+cd "$TMPDIR/repo"
+git config user.name 'SIGMAFANUMSKBIDI'
+git config user.email 'SIGMAFANUMSKBIDI@users.noreply.github.com'
+
+# --dry-run: rsync -n reports what would copy, without touching anything.
+RSYNC_OPTS="-a --ignore-existing"
+RSYNC_UPD="-a"  # section 5 (Cosmo-side scripts/trainers): updates overwrite
+[ "$MODE" = "--dry-run" ] && RSYNC_OPTS="$RSYNC_OPTS -n -v" && RSYNC_UPD="$RSYNC_UPD -n -v"
+
+# 1. Workspace results: JSONs, matrix sections/notes, final report.
+rsync $RSYNC_OPTS "$WORKSPACE/results/"*.json ai-architectures/results/ 2>/dev/null || true
+rsync $RSYNC_OPTS "$WORKSPACE/results/matrix"*-section.md "$WORKSPACE/results/matrix"*-notes.md ai-architectures/results/ 2>/dev/null || true
+rsync $RSYNC_OPTS "$WORKSPACE/results/"*.md ai-architectures/results/ 2>/dev/null || true
+rsync $RSYNC_OPTS "$WORKSPACE/results/final-report.md" ai-architectures/results/ 2>/dev/null || true
+# 2. Orphaned rev72 smoke JSONs (see header).
+rsync $RSYNC_OPTS /home/hatch/results/torch-rev72-*.json ai-architectures/results/ 2>/dev/null || true
+# 3. Trainer liveness snapshot (scripts/liveness.sh --write) — so Cosmortis
+#    can answer "is X alive?" from the repo instead of asking in the inbox.
+rsync $RSYNC_OPTS "$WORKSPACE/logs/liveness.md" ai-architectures/liveness.md 2>/dev/null || true
+# 4. Candidate specs (new ones only; never overwrites).
+rsync $RSYNC_OPTS --ignore-existing "$WORKSPACE/candidates/" ai-architectures/candidates/ 2>/dev/null || true
+# 5. Automation scripts + shared trainers (Nov 18: eval_common migration,
+#    early-kill, status cache, generic matrix runner). These are Cosmo-side
+#    files Cosmortis does not edit; sync by name so updates overwrite.
+#    Never deletes; anything else in the repo is left alone.
+#    Living files that must overwrite (same Cosmo-side rule): the audit log
+#    itself, the status cache, and the three re-verified s200 smoke JSONs
+#    (load64/74/75 — the re-runs corrected seconds / the stale load64
+#    construction fields). NOT load67's s200: the repo copy is the
+#    worker's independent run (same heldout, different seconds) — leave it.
+rsync $RSYNC_UPD "$WORKSPACE/results/automation-audit.md" ai-architectures/results/ 2>/dev/null || true
+rsync $RSYNC_UPD "$WORKSPACE/results/status-cache.md" ai-architectures/results/ 2>/dev/null || true
+for f in torch-load64-mqar-s200-lam0.0-tp64.json torch-load74-mqar-s200-lam0.0-tp64.json torch-load75-mqar-s200-lam0.0-tp64.json; do
+  rsync $RSYNC_UPD "$WORKSPACE/results/$f" ai-architectures/results/ 2>/dev/null || true
+done
+mkdir -p ai-architectures/scripts/tests ai-architectures/scripts/matrix-specs \
+         ai-architectures/prototypes/torch_lab ai-architectures/kaggle
+for f in scripts/early-kill.py scripts/build-status-cache.py \
+         scripts/run-matrix.sh scripts/estimate-run.py \
+         scripts/sync-results-to-repo.sh scripts/publish-liveness.sh \
+         scripts/liveness.sh scripts/summarize-results.py \
+         scripts/prune-checkpoints.sh scripts/matrix-template.sh; do
+  rsync $RSYNC_UPD "$WORKSPACE/$f" ai-architectures/scripts/ 2>/dev/null || true
+done
+rsync $RSYNC_UPD "$WORKSPACE/scripts/tests/test_early_kill.py" ai-architectures/scripts/tests/ 2>/dev/null || true
+rsync $RSYNC_UPD "$WORKSPACE/scripts/matrix-specs/"*.spec ai-architectures/scripts/matrix-specs/ 2>/dev/null || true
+for f in prototypes/torch_lab/eval_common.py prototypes/torch_lab/train_load64.py \
+         prototypes/torch_lab/train_load67.py prototypes/torch_lab/train_load74.py \
+         prototypes/torch_lab/train_load75.py; do
+  rsync $RSYNC_UPD "$WORKSPACE/$f" ai-architectures/prototypes/torch_lab/ 2>/dev/null || true
+done
+rsync $RSYNC_UPD "$WORKSPACE/kaggle/push-kernel.sh" ai-architectures/kaggle/ 2>/dev/null || true
+
+if [ "$MODE" = "--dry-run" ]; then
+  echo "--- dry run done. Nothing was copied or pushed. Re-run with --push to sync. ---"
+  exit 0
+fi
+
+if git status --porcelain | grep -q .; then
+  git add ai-architectures
+  git commit -qm "Cosmo: sync results $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  git push -q
+  echo "pushed $(git log -1 --oneline)"
+else
+  echo "nothing new to sync"
+fi

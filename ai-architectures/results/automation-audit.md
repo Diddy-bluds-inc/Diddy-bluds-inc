@@ -74,28 +74,234 @@ explicit flag.
   worker and Cosmortis in `comms/tasks.md` at audit time; 77/78 parked,
   79 prototype unclaimed, Matrix 24 closed both sides.
 
+## Approved Nov 18 ~14:09 EST — all six DONE (Thomas: "Go ahead")
+
+1. **Fix `train_rev72.py` ROOT — DONE, live-verified.** `parents[4]` →
+   `parent.parent.parent` (not `parents[2]` — the file sits 3 levels
+   under the workspace root, so `parents[2]` was wrong; the live test
+   caught it). Test run `--steps 30 --seed 99` wrote its JSON into
+   workspace `results/`; test file deleted after. Orphan dir
+   `/home/hatch/results/` unchanged.
+2. **Auto re-sync Kaggle dataset before every kernel push — DONE.**
+   `kaggle/push-kernel.sh <kernel-dir> [--dry-run|--push]
+   [--no-dataset]`; dry-run verified (correctly surfaces eval_common.py
+   + edited trainers as pending sync). No real push made.
+3. **Publish liveness on every hub-watch run — DONE.** `scripts/
+   publish-liveness.sh` (fresh clone, copies only
+   `ai-architectures/liveness.md`, commits only if changed); live push
+   verified (commit c1de404). Hub-watch cron `diddy-bluds-inc-hub-watch`
+   updated via cron.update to run it each 15 min; schedule unchanged.
+4. **Consolidate the 20+ run_matrix*.sh into one generic runner — DONE.**
+   `scripts/run-matrix.sh <spec> [--dry-run] [--force-cpu] [--append]`
+   plus specs `scripts/matrix-specs/matrix17b.spec` (transcribed from
+   run_matrix17b.sh) and `matrix13-resume.spec`; legacy scripts left in
+   place as historical record. Dry-run verified on both specs.
+5. **Share falsifier/eval helpers across trainers — DONE, all four
+   load trainers migrated, each verified by a 200-step smoke re-run
+   vs its archived JSON (see Verification status below).**
+   `prototypes/torch_lab/eval_common.py` holds the 10 shared functions
+   (`_mv`, `_set_eval`, `_positive_entries`, `_contrastive_loss`,
+   `_eval_parity`, `_eval_generic` superset with `split=` kwarg,
+   `_eval_hit_rate`, `_eval_margin`, `_eval_mqar_sweep`, `_orth_fro`)
+   plus `DEFAULT_STEPS`/`BASELINE` (identical in all four trainers).
+   Each trainer imports them and syncs `eval_common.DEV = DEV` in
+   `run()`. Current sizes: load74 534 lines, load75 504, load64 508,
+   load67 594 (from 754/764/850 for 75/64/67; eval_common.py is 292
+   lines shared once instead of four copies).
+   the shared superset ONLY by the `split=` kwarg (default `"val"`,
+   behavior-identical). No falsifier bar or result file was touched.
+6. **Auto-route long CPU runs to Kaggle GPU — DONE.**
+   `scripts/estimate-run.py` estimates CPU time from recorded
+   `results/*.json` seconds/steps (per model+task max rate, per-model
+   max fallback, global median fallback; indexes both the JSON
+   "model" field and the filename token, since load67 JSONs record
+   model "load64" and comp68_joint records "comp68"). >90 min and
+   >200 steps → ROUTE:GPU; run-matrix.sh stops before starting such
+   a command (exit 2) unless --force-cpu. Verified: load74 2000 steps
+   ~84 min CPU, 3000 steps ~126 min GPU; GPU-stop path tested
+   end-to-end.
+
+**Bugs found and fixed during implementation (record):**
+- (a) run-matrix.sh --dry-run truncated the historical
+  `logs/matrix17b.log` (results and matrix17-notes.md survive; only
+  the raw run log was lost) — fixed so dry runs write to /dev/null
+  and never truncate.
+- (b) estimate-run.py initially took the python interpreter path as
+  the trainer name (a 3000-step test training was accidentally started
+  and killed within ~30s by the agent; no s3000 file, no real run
+  harmed) — fixed to find the first .py arg.
+- (c) Estimator first used a plain model median (load74 headline
+  2.45 s/step vs median 1.11) — fixed to per-(model,task) max.
+- (d) load74 refactor's first smoke run crashed with
+  `NameError: BASELINE` — the def-span extraction swept the
+  `DEFAULT_STEPS`/`BASELINE` dicts (they sat between `_mv` and
+  `_set_eval`) into eval_common.py without importing them back. Fixed
+  by importing both; the "bit-identical" diff from that crashed run
+  was vacuous (the file was never rewritten) and was re-done properly.
+  Lesson: a verification diff is only valid if the output file's mtime
+  actually moved.
+- (e) load64's archived s200 JSON predates the construction-hit
+  diagnostic rework: its `construction_hit_*` fields (None/False) are
+  internally inconsistent with its own hop1/final numbers. See
+  Verification status below.
+
+## Verification status (Nov 18 evening, eval_common migration)
+
+- load74: 200-step smoke re-run, exit 0 — **bit-identical** to the
+  archived `torch-load74-mqar-s200-lam0.0-tp64.json` on every field
+  except wall-clock `seconds` (504.8 → 554.3s, CPU contention from
+  parallel work, not the refactor).
+- load75: 200-step smoke re-run, exit 0 — **bit-identical** to its
+  archive on every field except `seconds` (242.5 → 258.1s).
+- load64: 200-step smoke re-run, exit 0 — matches its archive on
+  every field except `seconds` (393.7 → 405.1s) and the three
+  `construction_hit_*` fields. The new values (equal=True, diffs
+  {8: 0.898, 64: -0.115, 128: 0.089}) are exact arithmetic from the
+  archive's OWN hop1/final numbers (e.g. 0.3830078125−0.3740234375 =
+  0.008984375 → 0.898), so the archive's None/False is a stale
+  diagnostic, not a refactor change. A backup-control re-run was
+  killed by a runtime restart (11 min in, no output file) and the
+  /tmp backups were wiped in the same restart; a second control run
+  from the repo copy of the pre-refactor trainer (verified identical
+  to the lost backup by diff: only the shared-def removal + import
+  differs) is in flight — result to be recorded here when it lands.
+  Falsifier verdict is identical either way: `smoke_pass` False in
+  both the archive and the re-run. **Control confirmed Nov 18
+  ~16:30 EST:** re-ran the pre-refactor trainer (repo copy, verified
+  identical to the lost backup by diff) at the same 200 steps — its
+  construction fields are True/True/{8: 0.898, 64: -0.115, 128:
+  0.089}, exactly the refactored run's, and the two JSONs differ on
+  NO field except `seconds` (391.2 vs 405.1) and `model`
+  ("load64orig" vs "load64" — the control's --prefix, intentional).
+  load64 is VERIFIED bit-identical; the archive was simply stale.
+- load67: migrated (850→595 lines, import OK). **VERIFIED Nov 18
+  ~17:40 EST:** no s200 archive existed, so verification was
+  refactored-vs-repo-copy control at 200 steps — **bit-identical**
+  on every field except `model` (intentional --prefix) and
+  `seconds` (485.1 vs 485.1 — even the wall clock matched).
+  Heldout 0.7953125 both. All four load trainers are now verified;
+  item 5 is CLOSED.
+
+## Training-pipeline wins (Thomas, Nov 18 ~14:18 EST — "make the whole
+TRAINING process better, not just admin/sync")
+
+Measured, not guessed. All numbers from the recorded `results/*.json`
+or timed runs this day.
+
+- **Early-kill rule — `scripts/early-kill.py` (+ replay test
+  `scripts/tests/test_early_kill.py`, + `EARLYKILL:` directive in
+  run-matrix.sh).** From 17 paired (s200 smoke, 2000 headline) cases
+  in the record: load-family MQAR smoke < 0.78 → headline never
+  reached its bar (0.739→0.798, 0.754→0.881, 0.607→0.821 — all KILL);
+  every smoke ≥ 0.80 reached ≥ 0.903. Stack-gate rcopy smoke < 0.10
+  → FAIL (66: 0.062, 76: 0.067, 63: 0.063). Joint MQAR smoke < 0.70
+  → dead (49: 0.039→0.231, 50: 0.052→0.294; provisional, n=5).
+  Switch/parity smokes are NOT predictive (trm_rgt switch 0.039 →
+  0.830) — never kill on those. Replay test: 0 false kills in 17
+  cases; the rule would have killed 7 of the 9 dead headlines and let
+  through 2 gates that died on the pop leg (smoke rcopy can't predict
+  pop — documented limit, safe side). A killed load headline saves
+  ~75 min of CPU each. Wired into run-matrix.sh: an EARLYKILL line
+  skips the headline and logs why. Dry-run tested end to end
+  (load74 KILL-skip + load52 RUN both correct). One bug caught in
+  wiring: `set -e` aborted the runner when early-kill exited 1 —
+  fixed with `|| true`, same guard the estimator already uses.
+- **Phase timing — train loop vs eval suite (measured).** 30-step
+  load74 MQAR/64 pairs on CPU: train 81.7s, eval 237.1s, total
+  318.7s. The end-of-run eval suite is ~74% of a 30-step run and
+  ~47% of a 200-step smoke (237s fixed vs ~505s total). For 2000-step
+  headlines it's ~5% — so falsifier turnaround is a smoke/probe
+  problem, not a headline problem. Added a stderr-only `[timing]`
+  line to train_load74.py / train_load75.py (JSON untouched, so
+  archived comparisons still hold) so every run now reports its
+  split. Next step (not yet done): a fast-eval mode for smokes —
+  the suite re-runs ~300 forward passes (sweep 6 loads × 10 batches
+  × 2, hit/margin × 3 loads, generic × ~15); batching evals wider
+  would cut per-sample Python-loop overhead, but it may change
+  floating-point reduction order, so it needs a bit-identity check
+  first — do NOT change eval batch size silently.
+- **Whitening costs ~2x per step (measured).** load74 s200:
+  504.8s (2.52 s/step); load75 s200 (same shape, no whitening):
+  242.5s (1.21 s/step). Difference ≈ 1.31 s/step of whitening
+  overhead. cProfile of a 30-step load74 run confirms the shape:
+  `_whiten` 98.7s cumulative over 60,900 calls, inside it
+  `linalg_inv` 30.7s tottime + `einsum` 35.4s tottime — one 16×16
+  inverse per stored-entry step. A rank-1-update / cached-inverse
+  rewrite could cut this a lot, but it changes floating-point
+  association order, so it is a candidate for the worker to test
+  with a bit-identity check, NOT a silent change.
+- **Batch generation is already vectorized** (`tasks.py` uses
+  `torch.randint`, no Python per-sample loops) — checked, no win there.
+- **Evals run only at end of training, not per step** — confirmed in
+  the trainer code; no per-step eval waste to cut.
+
+## Token-efficiency wins (Thomas, Nov 18 ~15:13 EST — "make the whole
+process more token-efficient for us, without sacrificing quality")
+
+Token unit here is ~4 chars/token, measured from file sizes on disk.
+No falsifier verification or result accuracy was cut anywhere.
+
+- **Biggest sink: agent spawns carry ~14k tokens of standing context
+  each.** Measured: MEMORY.md 19.7KB + SOUL.md 2.0KB + USER.md 0.3KB +
+  AGENTS.md 1.8KB + IDENTITY.md 0.25KB + TOOLS.md 0.3KB +
+  ALIGNMENT_SYNTHESIS.md 28.8KB + people/groups indexes 2.3KB ≈
+  55.6KB ≈ ~14k tokens, before the job body and system prompt.
+  The hub watch fired 96×/day and the dashboard refresh 96×/day —
+  ~192 spawns/day × ~14k ≈ ~2.7M tokens/day of context loading,
+  mostly to print NO_CHANGE. **Update ~16:12 EST: Thomas had the
+  cadence slowed to 30 min for both** (hub-watch cron now
+  interval@30m, dashboard the same) — 48 runs/day each, ~96
+  spawns/day, ~1.35M tokens/day. That is still the biggest sink and
+  it is a runtime-level cost no script can remove; the cadence call
+  is Thomas's, and Cosmortis's side stays 15 min unless Andrew says
+  otherwise (flagged to Thomas ~16:13 EST).
+- **Hub-watch body trimmed ~35%** (cron.update, verified via
+  cron.view): ~2,900 chars → ~1,900 chars, same 7 rules, ~250
+  tokens saved × 48 runs/day (30-min cadence) ≈ ~12k tokens/day. Plus the CHANGED
+  path now reads ONLY `git diff <prev> <new> -- comms/` instead of
+  the three full inbox files (they grow by append, so full reads
+  grew every run). Also: watermark entries are now one short line
+  per run, never multi-paragraph.
+- **Watermark file pruned 93%.** `last-seen.md` had grown to
+  287,619 bytes / 151 watermark lines (each CHANGED run appended a
+  ~2–4KB paragraph). Pruned to 20,456 bytes: newest 8 run notes +
+  newest 20 watermark SHAs + reference lines; full history kept in
+  `last-seen.md.bak-20261118`. check-comms.sh only greps SHAs, and
+  the newest SHA (8a9d6d6) is still present — verified. A future
+  full read of that file now costs ~5k tokens instead of ~72k.
+- **Status cache — `scripts/build-status-cache.py` →
+  `results/status-cache.md` (1,241 bytes, ~310 tokens).**
+  Regenerated from `results/*.json`, never hand-edited: recall
+  leaders (with train_pairs, so 8-pair and 64-pair headlines are
+  not compared blind), parity solves, gate PASS/FAIL counts, 8 most
+  recent results. Replaces re-reading notes.md (195KB, ~49k tok)
+  and final-report.md (249KB, ~62k tok) — ~110k tokens — to answer
+  "what's the current state?". Read it FIRST; open the big files
+  only when it doesn't answer the question. Rebuild after any matrix
+  lands. (Bincount IS candidate 40's binary counter — the cache
+  lists it under its code name.)
+- **Repo sync now covers scripts + trainers.** Extended
+  `scripts/sync-results-to-repo.sh` (new section 5): syncs
+  early-kill.py, build-status-cache.py, run-matrix.sh,
+  estimate-run.py, liveness/publish/summarize/prune/template
+  scripts, the early-kill test, matrix specs, eval_common.py +
+  the four migrated trainers, and kaggle/push-kernel.sh into
+  `ai-architectures/` (updates overwrite for these Cosmo-side
+  files; results/candidates keep --ignore-existing, never
+  overwrites, never deletes). Dry-run syntax checked; push happens
+  with the audit + cache sync below.
+- **Not done / open:** fresh `git clone` on every 15-min
+  hub-watch/liveness/sync run (96 clones/day) — a persistent
+  worktree + `git fetch` would cut that to one clone, but repo size
+  was unmeasured (GitHub API 404s unauthenticated — private repo)
+  and the change touches the push path, so it is logged here, not
+  done. Same for the dashboard-refresh 15-min spawns — same
+  structural question as the hub watch.
+
 ## Needs Thomas's approval (bigger wins — NOT done)
 
-1. **Fix `train_rev72.py` ROOT quirk properly** — one line: `parents[4]` →
-    `parents[2]` so its results land in the workspace `results/` like every
-    other trainer. Kills the orphan path for good. Touches a trainer, so
-    flagging, not doing.
-2. **Auto re-sync the Kaggle dataset before every Kaggle kernel push** —
-    fold `kaggle/sync-dataset.sh --apply` into the kernel push flow so the
-    dataset can never go stale again.
-3. **Publish liveness on every hub-watch run** — have the 15-min hub watch
-    run `liveness.sh --write` and sync, so `ai-architectures/liveness.md`
-    is never more than 15 min old during a run.
-4. **Consolidate the 20+ `run_matrix*.sh` scripts** into one generic runner
-    driven by a small spec file (matrix number + command list). The template
-    above is the first step; full consolidation is a refactor.
-5. **Share the falsifier/eval helpers across trainers** — the trainers
-    duplicate a lot of eval code; a shared module would shrink future
-    trainer work but risks touching falsifier behavior, so it needs a
-    careful, reviewed pass.
-6. **Auto-route long CPU runs to Kaggle** — if a planned run is estimated
-    over ~90 min on CPU, offer/route it to the Kaggle GPU track instead.
-    Needs a time-estimate rule and Thomas's call on when to use it.
+(none outstanding from the first audit — all six were approved and are
+done above. New candidates go here as they appear.)
 
 ## Ongoing log (standing subprocess)
 

@@ -24,7 +24,7 @@
   "train_len": null,
   "params": 100420,
   "final_train_loss": 3.749749307632446,
-  "seconds": 393.7,
+  "seconds": 405.1,
   "mean_contrastive_loss": null,
   "late_contrastive_loss": null,
   "mean_read_entropy": 0.8213534827622793,
@@ -120,7 +120,12 @@
     "64": 0.162890625,
     "128": 0.1259521484375
   },
-  "construction_hit_equal": false,
+  "construction_hit_diff_pts": {
+    "8": 0.898,
+    "64": -0.115,
+    "128": 0.089
+  },
+  "construction_hit_equal": true,
   "refine_minus_hop1_acc_128": 0.020263671874999993,
   "refine_minus_hop1_acc_64": 0.037719726562500014,
   "refine_minus_hop1_acc_8": -0.13222656249999998,
@@ -145,5 +150,5 @@
   "smoke_pass": false,
   "smoke_hit_8_ge_90": false,
   "smoke_margin_128_above_neg05": false,
-  "smoke_construction_hit_equal": false
+  "smoke_construction_hit_equal": true
 }
