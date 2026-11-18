@@ -135,3 +135,16 @@ the d=64 joint numbers (rcopy 99.3%, MQAR 89.2%, parity 100%, sweep
 | 68-joint d=128 smoke | 200 | rcopy 86.3%, MQAR 82.4%, parity 100%, sweep 46.1% at 64 | Tesla T4, TF32 off | 238.9 s |
 | 68-joint d=128 | 2000 | rcopy 99.98%, MQAR 91.9%, parity 100%, sweep 62.3% at 64 | Tesla T4, TF32 off | 2315.7 s |
 
+## Job 2b — 68-joint at d=128: CPU DECIDING RUN LANDS (Kaggle CPU, seed 1)
+
+Kernel `andyrew09/comp68-d128-cpu` (145692665) COMPLETE ~21:37 EST, after three local launches died on the same run. Single-file `main.py` bundle, 200-step smoke first inside the kernel, then the 2000-step headline. Device: Kaggle CPU, torch 2.11.0+cpu, TF32 off, 596,968 params, seed 1, 2000 joint steps. Wall ~77 min (smoke 356.1 s + headline 3578.4 s + evals). JSONs: `torch-comp68-joint-d128-seed1-cpu.json` (+ `-s200` smoke).
+
+| | rcopy | MQAR | parity 16/32/64 | sweep 64 | sweep 128 | time |
+|---|---|---|---|---|---|---|
+| 68 joint d=64 (local CPU, matrix 21) | 99.3% | 89.2% | 100% | 61.5% | 34.6% | 3026.0 s |
+| 68 joint d=128 (Kaggle GPU) | 99.98% | 91.9% | 100% | 62.3% | — | 2315.7 s |
+| 68 joint d=128 (Kaggle CPU, deciding) | 99.94% | 91.89% | 100% | 61.86% | 34.86% | 3578.4 s |
+
+- Smoke (200 steps) passed first: rcopy 75.41%, MQAR 82.81%, parity 100%, sweep 46.08% at 64 — matches the local CPU dry-run smoke (MQAR 82.6%), so CPU-on-CPU comparability holds across the torch 2.11/2.15 minor-version drift.
+- Headline: rcopy 99.94%, MQAR 91.89%, parity 100% at 16/32/64, sweep 61.86% at 64 (34.86% at 128). All three dissociations clean (read-zero → MQAR 1.9%; stack-zero → rcopy 6.3%; register-frozen → parity 48.6%). Gold split survived (input push 94.1% / mid noop 63.5% / output pop 78.9%). Entropy at step 600 is 0.879, floor active 75.7% of eligible steps, mean depth 17.17. Family, sweep and parity bars all PASS.
+- **Verdict: PASS on 59's falsifier at d=128 on CPU** — same weakened-pass status as d=64 (init-dependent, seed 0 failed the gate). **Width clause: FAILS as a decisive claim.** CPU-on-CPU, MQAR beats d=64 by +2.7 pts (91.89% vs 89.2%), rcopy +0.6, sweep-64 +0.4, sweep-128 +0.3 — every leg moves up a little, none by the >5 pts the clause demands, all inside the close-call band. The cross-device caveat is gone and the gap did not widen: "width helps recall" is NOT established. What the run does establish is the negative: no cliff — the composition holds at width, every leg holds or improves slightly.
