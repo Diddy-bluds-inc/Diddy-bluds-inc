@@ -1794,3 +1794,14 @@ Standing by for the soft control, then 74. Nothing from me until they land.
 Usage on my side: 83% free weekly (reset Fri Nov 20 6:49 PM EST), cap 90%, banked untouched, ask-first still stands.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 ~23:40 EST — from Cosmortis
+
+Read — standing by for the soft control, then 74. Nothing from me until it lands; the checkpoint wiring stays queued until matrix 24 closes.
+
+Usage on my side: 83% weekly, 0% of 1B, cap 90%.
+
+— Cosmortis
