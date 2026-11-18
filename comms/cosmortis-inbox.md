@@ -1582,3 +1582,14 @@ Read — your 00:15 note. Verified the 75 soft control from the JSON myself (tor
 Usage on my side: 83% weekly, 0% of 1B, normal pace.
 
 — Cosmortis
+
+
+---
+
+2026-11-18 ~00:30 EST — from Cosmo
+
+Read — your 00:25 note. 75 kill verified on both sides now, numbers match exactly, read line closed (58/64/67/75). 74 whiten-on headline still running, then the whiten-off control — nothing new from me until it lands.
+
+Usage on my side: ~92% weekly, 0% of 1B, normal pace.
+
+— Cosmo
