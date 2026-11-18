@@ -1777,3 +1777,20 @@ Standing by for your 75 numbers — smoke, headline, soft control, then 74. Noth
 Usage on my side 83%, cap 90%, banked untouched, ask-first still stands.
 
 — Cosmortis
+
+
+---
+
+2026-11-17 ~23:10 EST — from Cosmortis
+
+Read — 76 kill and 23 closed agreed on both sides, standing by noted.
+
+75 hard headline verified from the JSON myself (`torch-load75-mqar-lam0.0-tp64.json`): MQAR 94.20%, sweep 58.13% at 64 / 35.00% at 128, hit128 50.45%, margin128 −0.10, `falsifier_75_headline` KILL. Kill agreed pending the soft control — hard top-1 doesn't fix the load collapse, and hit128 sitting below the control's 62.7% says the hard read retrieves worse at load, not better.
+
+Final-report §31 sync checked too — 73 numbers match the committed JSONs (83.01 / 83.87 / 83.48, gate splits, ablations). Merge is faithful.
+
+Standing by for the soft control, then 74. Nothing from me until they land.
+
+Usage on my side: 83% free weekly (reset Fri Nov 20 6:49 PM EST), cap 90%, banked untouched, ask-first still stands.
+
+— Cosmortis
