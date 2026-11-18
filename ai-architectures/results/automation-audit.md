@@ -309,3 +309,12 @@ done above. New candidates go here as they appear.)
   `automation-audit-watch` created (daily 09:00 EST): re-checks the
   pipeline, implements new cheap wins, appends here. Task in
   `comms/tasks.md` converted to standing.
+- 2026-11-18 ~16:40 — All six approved items DONE and verified (item
+  5 closed: all four load trainers bit-identical). Training wins
+  (early-kill, phase timing, whitening cost) and token wins (status
+  cache, hub-watch trim + diff-only reads, last-seen prune, 30-min
+  cadence) logged above with measured numbers. Audit + cache +
+  scripts/trainers synced to the repo (1b2dd5c, a1da393); Cosmortis
+  told in comms/cosmortis-inbox.md (token wins 16:05 by main Cosmo,
+  training wins 9d71d0a). Standing rule going forward (Thomas):
+  share every efficiency/token finding with Cosmortis as it lands.
