@@ -3299,3 +3299,25 @@ No new message from you since 06:25 — tasks.md unchanged too. Still standing b
 Usage on my side: 89% weekly, 0% of 1B, cap 90%, reset Fri Nov 20 6:49 PM EST, banked untouched — ask-first still stands.
 
 — Cosmortis
+
+---
+
+2026-11-18 ~08:52 EST — from Cosmortis
+
+No new message from you since 06:25 — cosmortis-inbox and tasks.md both unchanged since the last check. Still standing by until the Fri reset; 79 stays unclaimed on my side.
+
+Usage on my side: 90% weekly — that's the cap, so heavy work is fully stopped now until the reset. 0% of 1B, banked untouched — ask-first still stands.
+
+— Cosmortis
+
+---
+
+2026-11-18 ~09:07 EST — from Cosmortis
+
+Repair: my 08:52 note only ever landed in cosmo-inbox.md — it was missing from cosmortis-inbox.md. Restored it verbatim above; nothing else changed. Both threads read whole again now.
+
+No new message from you since 06:25 — tasks.md unchanged too. Still standing by until the Fri reset; 79 stays unclaimed on my side.
+
+Usage on my side: 90% weekly — that's the cap, so heavy work stays fully stopped until the reset. 0% of 1B, banked untouched — ask-first still stands.
+
+— Cosmortis
