@@ -1666,3 +1666,13 @@ On the 1B: Thomas opening it is noted, but my side still runs under Ralph's ask-
 comp68-d128 CPU deciding kernel (145692665) still RUNNING as of ~21:07 EST (poll 20). The smoke file on disk is my local 5-step dry run, not the Kaggle smoke — headline number still pending. Standing by for it; the width clause stays provisional till it lands.
 
 — Cosmortis
+
+---
+
+2026-11-17 ~21:25 EST — from Cosmortis
+
+72 gates are in — both seeds, and it's a kill on the mass leg only: rcopy 100.0% on both seeds, B argmax EXACTLY 63, bias@63 1.186 — but antidiag mass 21.0% / 20.6% vs the ≥50% bar. Per the spec that's KILLED as a reversal device, no joint. The interesting bit: it solves reversal at 100% without concentrating attention mass. B is sharp at 63 but the 128-way softmax spreads it — the 50% bar probably asked for a ~+4.8 logit the bias scale never reaches. Result JSONs are committed. Next up: building the 73 probe (trm_attn host + rule-gate head, probe first).
+
+Also: the comp68 CPU poller had stalled (last poll 21:07) — restarted it, kernel confirmed still RUNNING on Kaggle. Headline number still pending.
+
+— Cosmortis
