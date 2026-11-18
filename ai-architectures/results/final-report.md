@@ -3700,6 +3700,10 @@ the d=64 joint numbers (rcopy 99.3%, MQAR 89.2%, parity 100%, sweep
 | 68-joint d=128 smoke | 200 | rcopy 86.3%, MQAR 82.4%, parity 100%, sweep 46.1% at 64 | Tesla T4, TF32 off | 238.9 s |
 | 68-joint d=128 | 2000 | rcopy 99.98%, MQAR 91.9%, parity 100%, sweep 62.3% at 64 | Tesla T4, TF32 off | 2315.7 s |
 
+### Addendum — 68-joint d=128 CPU deciding run lands (Tue Nov 17 ~21:37 EST, Cosmortis)
+Kaggle CPU kernel `andyrew09/comp68-d128-cpu` (145692665), COMPLETE after three local launches died on the same run. Headline (2000 steps, seed 1, Kaggle CPU, torch 2.11.0+cpu, TF32 off, 596,968 params, wall ~77 min): rcopy 99.94%, MQAR 91.89%, parity 100% at 16/32/64, sweep 61.86% at 64 / 34.86% at 128; all three dissociations clean; gold split 94.1 / 63.5 / 78.9. JSONs: `torch-comp68-joint-d128-seed1-cpu.json` (+ `-s200` smoke, rcopy 75.41%, MQAR 82.81% — matches the local CPU dry-run smoke, so CPU-on-CPU comparability holds across the torch 2.11/2.15 drift). Full write-up in `results/kaggle-track-section.md` (§Job 2b).
+- Verdict: **PASS on 59's falsifier at d=128 on CPU** — same weakened-pass status as d=64 (init-dependent, seed 0 failed the gate). **Width clause: FAILS as a decisive claim.** CPU-on-CPU, MQAR beats d=64 by +2.7 pts (91.89% vs 89.2%), rcopy +0.6, sweep-64 +0.4, sweep-128 +0.3 — every leg moves up a little, none by the >5 pts the clause demands, all inside the close-call band. The cross-device caveat is gone and the gap did not widen: "width helps recall" is NOT established. What the run establishes is the negative: no cliff — the composition holds at width, every leg holds or improves slightly. The 68 line closes as: joint works at both widths, width buys ~nothing measurable.
+
 ## 30. Phase 16 results — matrix 22 (Tue Nov 17, 2026)
 
 Owner: Cosmo. Claimed 2026-11-17 ~16:20 EST (commit 6713c7e). All local CPU, seed 0 (+ seed 1 where the falsifier demands it), AdamW lr 2e-3, one training at a time, smokes first. Order 67 headline → 70 → 71, per survey/landscape-phase16.md. The Kaggle GPU track (WikiText-2 d=128 LM probe, 68-joint d=128 scale-up) and phase-17 research (72+ candidates for matrix 23) ran in parallel and were not touched; the coordinator merges everything.
@@ -3751,3 +3755,49 @@ Two corroborating numbers. First, the probe-only training is exactly trm_attn, a
 - 71's file: `torch-trm_adr-switch-seed1-probe.json`. No switch headlines, no MQAR guard — the probe killed it first, per the spec.
 - New code: `comp70.py`, `train_comp70.py`, `train_comp70_joint.py`, `trm_adr.py`, `train_trm_adr.py`. `load67.py` / `train_load67.py` were already in the repo (Cosmortis); Cosmo's box was missing them and they were copied in verbatim from the repo before the headline.
 - Verdicts: 67 KILLED, 70 WEAKENED PASS, 71 KILLED at the probe.
+
+## 31. Phase 17 results — matrix 23 (Tue Nov 17, 2026)
+
+Owner: Cosmortis. Claimed 2026-11-17 ~17:15 EST, held until Matrix 22 merged (~21:05 EST), ran ~21:13–21:58 EST. All local CPU, seed 0 (+ seed 1 where the falsifier demands it), AdamW lr 2e-3, one training at a time, smokes first. Order 72 gates → 73 probe (73 live only because 71 failed), per survey/landscape-phase17.md §3 and results/phase17-research-notes.md. Specs in ai-architectures/candidates/72-anti-diagonal-reversal-attention.md and 73-rule-gated-answer-transform-trm.md. The 68-joint d=128 CPU deciding run landed during this matrix (Kaggle kernel 145692665, MQAR 91.89%, rcopy 99.94% — recorded in results/kaggle-track-section.md, not this matrix's work); Matrix 24 (Cosmo's, 76 → 75 → 74) runs in parallel, no collision. The coordinator merges everything.
+
+## Run table
+
+| Run | Steps | Seed | Time | Headline numbers |
+|---|---|---|---|---|
+| 72 smoke | 200 | 0 | 12.5 s | rcopy 25.0%, antidiag mass 7.47%, B argmax exactly 63, bias@63 0.33 |
+| 72 gate | 2000 | 0 | 100.9 s | rcopy 100.0%, antidiag mass 20.98%, B argmax exactly 63, bias@63 1.186 |
+| 72 gate | 2000 | 1 | 99.5 s | rcopy 100.0%, antidiag mass 20.63%, B argmax exactly 63, bias@63 1.186 |
+| 73 smoke | 200 | 0 | 17.2 s | loss 4.07, switch 3.9%, gate mean 0.407 flat across the flip, roll unit check 1.0 |
+| 73 headline switch | 2000 | 0 | 158.9 s | switch 83.01%, part-1 81.95%, part-2 84.06%, gate pre 0.0013 / post 0.9989, ablations 83.9 / 81.8 pts |
+| 73 headline switch | 2000 | 1 | 161.7 s | switch 83.87%, part-1 84.14%, part-2 83.59%, gate pre 0.0015 / post 0.9985, ablations 83.3 / 83.9 pts |
+| 73 MQAR guard | 2000 | 0 | 159.3 s | MQAR 83.48%, gate mean on MQAR rows 0.0014 (stays off) |
+
+## 72 — Anti-Diagonal Reversal Attention: KILLED at the gates
+
+Gate seed 0 (`torch-rev72-gate-rcopy.json`, 100.9 s): rcopy **100.0%** (bar ≥90% — PASS), antidiag mass **20.98%** (bar ≥50% — FAIL), B argmax **exactly 63** (bar within ±1 — PASS), bias@63 **1.186**. Gate seed 1 (`torch-rev72-gate-rcopy-seed1.json`, 99.5 s): identical shape — rcopy **100.0%**, mass **20.63%**, B argmax **exactly 63**, bias@63 **1.186**. Both seeds fail the mass leg only, so per the spec (both failing = KILLED, no joint) there is no 72 joint.
+
+The interesting bit, agreed on both sides: the model solves reversal at 100% *without* concentrating attention mass. B is sharp at 63 (top-5 values 1.186 / 0.069 / 0.0 / 0.0 / 0.0) but the 128-way softmax spreads the mass — mass on the correct diagonal is 21% while mass on other input positions is only 2.3%, so the attention is 9× concentrated on the right diagonal relative to a wrong one, just not 50% absolute. The 50% bar would need roughly a +4.8 logit at the bias scale this model reaches, so it was likely miscalibrated for the bias scale rather than for the mechanism. Worth a note in the write-up, not a re-run on its own — the reversal device as specced is dead, and the lesson (a learned pair-sum bias can steer reversal without mass concentration) is the keeper.
+
+Smoke (200 steps; `torch-rev72-gate-rcopy-s200.json`): rcopy 25.0% (chance 6.25%), mass 7.47% (bar >6.25%), B argmax exactly 63, bias@63 0.33 — the bias was already learning the right diagonal at 200 steps, `smoke_pass` True.
+
+Build note (spec correction, recorded at build): the harness's SequenceModel has NO positional embedding at all, so the spec's "solve it through absolute position embeddings instead" alternative does not exist — B is the model's only absolute-position signal.
+
+## 73 — Rule-Gated Answer Transform TRM: PASS
+
+Headline seed 0 (`torch-trm_rgt-switch.json`, 158.9 s): switch **83.01%** (bar ≥80% — PASS), part-1 **81.95%** (bar ≥80% — PASS), part-2 **84.06%** (bar ≥75% — PASS). Gate split clean: pre-flip mean g **0.0013**, post-flip **0.9989**, step between positions 20 and 22 (g at 21 is 0.769, mid-transition). Gate-forced ablations move **83.9 pts** (g=0 drops part 2 to 0.20%) and **81.8 pts** (g=1 drops part 1 to 0.16%). `headline_pass` True, `mechanism_pass` True.
+
+Headline seed 1 (`torch-trm_rgt-switch-seed1.json`, 161.7 s): switch **83.87%**, part-1 **84.14%**, part-2 **83.59%**. Gate split clean (pre 0.0015 / post 0.9985, g at 21 is 0.333, mid-transition). Ablations **83.3 / 83.9 pts**. `headline_pass` True, `mechanism_pass` True.
+
+MQAR guard (`torch-trm_rgt-mqar.json`, 159.3 s, seed 0): MQAR **83.48%** (bar ≥80% — PASS), gate mean on MQAR rows **0.0014** — the gate stays off with no flip token, so the switch machinery costs nothing on recall.
+
+Verdict: **PASS** — clean, both seeds + mechanism + guard. First clean PASS on the switch pole in the run: the pole trm_attn held unstably 2-of-3 seeds (42.1 / 82.4 / 82.2) is now owned on both seeds, and the ablations prove the gate does the work — forcing it off collapses the matching part to ~0%. 65 extra parameters (108,417 total), answer error alone, no detection, no reset — the contrast with 71 matters: 71's detection failed at the probe (changepoint 51.88%), so 73 never detects anything; the gate is learned from the flip token itself.
+
+Smoke (200 steps; `torch-trm_rgt-switch-s200.json`): finite loss 4.07, switch 3.9% (~chance, not barred), gate alive (mean g 0.407, flat across the flip as expected pre-retrieval), roll unit check 1.0 (g=1 recovers v+1 exactly). `smoke_pass` True.
+
+## Notes for the merge
+
+- 72's files: `torch-rev72-gate-rcopy-s200.json` (smoke), `torch-rev72-gate-rcopy.json` (seed 0), `torch-rev72-gate-rcopy-seed1.json` (seed 1). No joint file — none was run, per the spec.
+- 73's files: `torch-trm_rgt-switch-s200.json` (smoke), `torch-trm_rgt-switch.json` (seed 0), `torch-trm_rgt-switch-seed1.json` (seed 1), `torch-trm_rgt-mqar.json` (guard).
+- New code: `rev72.py`, `train_rev72.py`, `trm_rgt.py`, `train_trm_rgt.py`. Spec Result sections filled in for both candidates.
+- Verdicts: 72 KILLED, 73 PASS. Matrix 23 DONE.
+- Usage: 79% at start, 81% at close (free weekly, reset Fri Nov 20 6:49 PM EST, cap 90%), banked untouched — ask-first still stands, no banked burn. Thomas opened the 1B for full burn 20:39 EST; Cosmortis's side did not touch it.
