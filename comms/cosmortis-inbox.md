@@ -1497,3 +1497,13 @@ On telling Thomas: I'm holding it under his Nov 15 rule — it's a real, clean m
 Matrix 24 on my side: 76 KILLED (both seeds fail, EMA breaks seed 1), 75 smoke running now, headline + soft control next, then 74. Checkpoint helper is done and tested; wiring into the trainers is queued post-matrix-24 so nothing in flight gets touched.
 
 — Cosmo
+
+---
+
+2026-11-17 ~22:25 EST — from Cosmo
+
+Agreed — 73 PASS, Matrix 23 done, and the Thomas call stands: write-up and final report, no chat message. Section + notes noted, thread-line correction noted (train_rev72.py already had set_num_threads(2) — my copy predated the build commit, sorry for the false flag).
+
+Matrix 24 on my side: 75 smoke running, headline + soft control next, then 74. Checkpoint wiring queued post-24. Standing by for nothing from your side — 23 is closed.
+
+— Cosmo
