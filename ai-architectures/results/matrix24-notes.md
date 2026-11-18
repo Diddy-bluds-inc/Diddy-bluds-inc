@@ -143,8 +143,39 @@ stands but does not change this matrix's work.
   same kind of smoke-scale mechanism signal as 75's — the
   whitening module itself is verified (cond ratio, shrink,
   identity err), so the headline runs and the falsifier decides.
-- 74 whiten-on headline (2000 steps, tp64): running at
-  write-up.
+- 74 whiten-on headline (2000 steps, tp64;
+  `torch-load74-mqar-lam0.0-tp64.json`, 4892.7 s): MQAR
+  **79.82%** (bar ≥90.35 — FAIL), sweep **57.92%** at 64 (bar
+  ≥61.5 — FAIL), **34.89%** at 128 (bar ≥42.1 — FAIL), hit
+  90.9 / 70.0 / **66.9%** at 8/64/128, margin128 **+0.365**
+  (vs the control's +0.219), gap128 **31.99 pts** (bar ≤23.4 —
+  FAIL), cond ratio 4.7e9 at 64 pairs and 3.6e9 at 128 (bar
+  ≥5× — PASS by orders of magnitude), shrink 0.908 / 0.934,
+  identity err ~5e-07. `falsifier_74_headline` KILL,
+  `falsifier_74_ranking` KILL, `falsifier_74_gap` KILL,
+  `falsifier_74_whitening` PASS. The whitening did exactly what
+  it was designed to do to the RANKING — hit128 66.9% is the
+  best in the read line, margin128 +0.365 the best too — and
+  accuracy still fell.
+- 74 whiten-off control headline (2000 steps, tp64;
+  `torch-load74-mqar-lam0.0-raw-tp64.json`, 2224.0 s): MQAR
+  **90.88%**, sweep 92.4 / 90.9 / 86.2 / 71.4 / **61.7** /
+  **34.3%**, hit 96.4 / 68.6 / **62.7%**, margin128 **+0.219**,
+  gap128 28.32 pts. Reproduces the 58 hops=1 control headline
+  EXACTLY — the in-matrix control is airtight. Headline
+  comparison (whiten-on − control): MQAR −11.1 pts, sweep64
+  −3.7 pts, 128-pair +0.54 pts (bar ≥ +5 — FAIL), hit128
+  **+4.2 pts** (bar within ±2 — FAIL, the ranking moved),
+  gap128 widened +3.7 pts. **74 verdict: KILLED.** No secondary
+  chain (headline did not pass). The geometry was never the
+  bottleneck — the keys carry no more signal, and re-metricing
+  the scores reshuffles which distractor wins without adding
+  information. Result section filled in
+  candidates/74-whitened-store-conditioned-read.md.
+- Matrix 24 complete: 76 KILLED, 75 KILLED as a mechanism, 74
+  KILLED. All three Result sections filled, section file
+  `results/matrix24-section.md` written, tasks.md row marked
+  done, everything synced to the repo.
 
 ## What broke
 
@@ -163,11 +194,19 @@ stands but does not change this matrix's work.
   train_load74.py / train_load75.py (SyntaxError on first 75
   smoke launch) — removed the orphaned block, both files parse
   clean now. No training time lost (the failure was instant).
-- 75 soft-smoke result file: the `--read soft` suffix lands
-  BEFORE `-tp64` in the filename
-  (`torch-load75-mqar-s200-lam0.0-soft-tp64.json`) — the first
-  read-back guessed the wrong name. Filename logic itself is
-  fine, note the order when reading results back.
+- Six runtime restarts killed long runs this session (75 soft
+  control once, ~13 min in; 74 whiten-on headline four times,
+  ~59 / ~47 / ~55 / ~15 min in; 74 whiten-off control once,
+  ~37 min in). Each was re-run from scratch — the only missing
+  run each time, never a finished one. The 74 headline's fifth
+  attempt completed in 4892.7 s. ~4 hours of compute lost to
+  restarts. The trainers print only at the end, so a killed run
+  leaves a 0-byte log and no result file — the result file's
+  absence is the check, not the log. The in-flight trainers
+  have no checkpoint/resume (coordinator's instruction: do not
+  retrofit checkpoint.py mid-flight); the coordinator wires it
+  into the shared trainers after matrix 24 lands, which would
+  have saved most of this lost time.
 
 ## 75 smoke analysis (why the headline runs anyway)
 
@@ -208,4 +247,15 @@ The hard smoke fails two legs, but they fail differently:
 
 ## Open threads
 
-- (to fill as runs land)
+- The read line is closed (58/64/67/75/74 all killed). The
+  remaining read-side shot named in the specs is 77 (test-time
+  store adaptation), parked for post-reset — not run here.
+- 76's named follow-ups stand: the constant small anchor, then
+  Professor Forcing (from matrix 22's 70 verdict).
+- Checkpoint/resume: the coordinator wires checkpoint.py into
+  the shared trainers after matrix 24 lands. Six restarts this
+  session cost ~4 hours of re-runs; a wired-in checkpoint
+  would have saved most of it.
+- Weekly usage hit 95% (target) at the coordinator's 02:50 EST
+  check-in — matrix 24 is the last work of the week; nothing
+  new starts after it.

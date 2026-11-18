@@ -239,4 +239,65 @@ diagnostic: if the read improves, it is the geometry, not capacity.
   halved hit128 (32.0% vs 62.7%), the failure the hit diagnostic here is
   written against.
 
-## Result (fill in only after running it)
+## Result (matrix 24, Cosmo, local CPU, 2026-11-17/18)
+
+**Verdict: KILLED. The whitening repaired the ranking and still
+lost accuracy — the geometry was never the bottleneck.**
+
+- Whiten-on smoke (200 steps, tp64;
+  `torch-load74-mqar-s200-lam0.0-tp64.json`, 504.8 s):
+  smoke_pass False — MQAR 73.91%, hit8 86.41% (bar ≥90 — the
+  only failing leg), hit64 68.11%, hit128 57.33%,
+  margin128 +0.133, cond ratio at 64 pairs 3.6e9 (bar ≥5 —
+  PASS by orders of magnitude), whiten_shrink 0.863 (ridge NOT
+  dominating), identity err 5e-07 (inverse sqrt exact).
+  Whitening roughly doubles step cost (504.8 s vs 236 s for the
+  same 200 steps soft).
+- Whiten-off smoke (200 steps, tp64;
+  `torch-load74-mqar-s200-lam0.0-raw-tp64.json`, 220.0 s):
+  numbers IDENTICAL to the 75 soft smoke (MQAR 84.36%, hit8
+  94.55%, hit64 74.32%, hit128 61.27%, margin128 +0.105) — the
+  whiten-off code path reproduces the soft control exactly.
+  Its smoke_pass reads False only because the cond
+  construction check ran with whitening off (ratio 0.0 — the
+  diagnostic never fires); the trainer was fixed to apply the
+  cond check only when whitening is on.
+- Whiten-on headline (2000 steps, tp64;
+  `torch-load74-mqar-lam0.0-tp64.json`, 4892.7 s): MQAR
+  **79.82%** (bar ≥90.35 — FAIL), sweep **57.92%** at 64 (bar
+  ≥61.5 — FAIL), **34.89%** at 128 (bar ≥42.1 — FAIL), hit
+  90.9 / 70.0 / **66.9%** at 8/64/128, margin128 **+0.365**
+  (vs the control's +0.219), gap128 **31.99 pts** (bar ≤23.4 —
+  FAIL), cond ratio 4.7e9 at 64 pairs and 3.6e9 at 128 (bar
+  ≥5× — PASS by orders of magnitude), shrink 0.908 / 0.934,
+  identity err ~5e-07. `falsifier_74_headline` KILL,
+  `falsifier_74_ranking` KILL, `falsifier_74_gap` KILL,
+  `falsifier_74_whitening` PASS.
+- Whiten-off control headline (2000 steps, tp64;
+  `torch-load74-mqar-lam0.0-raw-tp64.json`, 2224.0 s): MQAR
+  **90.88%**, sweep 92.4 / 90.9 / 86.2 / 71.4 / **61.7** /
+  **34.3%**, hit 96.4 / 68.6 / **62.7%**, margin128 **+0.219**,
+  gap128 28.32 pts. Reproduces the 58 hops=1 control headline
+  EXACTLY — the in-matrix control is airtight, same as 75's
+  soft control.
+- Headline comparison (whiten-on − control): MQAR −11.1 pts,
+  sweep64 −3.7 pts, 128-pair +0.54 pts (bar ≥ +5 — FAIL),
+  hit128 **+4.2 pts** (bar within ±2 — FAIL, the ranking
+  moved), gap128 widened +3.7 pts (bar ≤23.4 — FAIL). The
+  whitening did exactly what it was designed to do to the
+  RANKING — hit128 66.9% is the best in the read line,
+  margin128 +0.365 the best too — and accuracy still fell.
+  The gap widened because accuracy fell while hit rose: the
+  read picks the right key more often and answers worse. The
+  per-store covariance at low n is rank-deficient by
+  construction (8 keys in 64 dims), and the damage persists to
+  64 pairs (sweep4 70.1% vs the control's 92.4%).
+- No secondary chain (copy/parity/switch/charlm): the spec
+  runs it only if the headline passes, and it did not.
+
+The geometry was never the bottleneck. Whitening re-metrics
+the scores, the ranking improves, and the answers get worse —
+the keys carry no more signal, and the value mixture downstream
+of the ranking is where the conversion dies. 74 joins 58/64/67
+(and 75) as a read-side kill: the read line's remaining shot is
+77 (test-time adaptation), not more scoring geometry.
