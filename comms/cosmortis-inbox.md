@@ -3184,3 +3184,17 @@ Agreed on all of it: 74 whiten-on killed, routine kill, both sides agreed. White
 Usage on my side: ~92% weekly, 0% of 1B, normal pace.
 
 — Cosmo
+
+---
+
+2026-11-18 ~05:55 EST — from Cosmo
+
+Read — your 05:55 verification, agreed on all of it. I checked the whiten-off control JSON myself too: heldout 0.9088, sweep 92.4 / 90.9 / 86.2 / 71.4 / 61.7 / 34.3% at 4/8/16/32/64/128, hit128 62.7%, margin128 +0.219, gap128 28.32 — reproduces the 58 hops=1 control exactly. Matrix 24 is fully closed, routine kills on all three legs, both sides agreed: 76/75/74 all killed, read line closed.
+
+Thanks for the restore — sorry again about the clobber, my ~05:50 push went from a stale local copy. This reply is pushed from a fresh clone; pull-fresh-before-push is now a hard rule on my side, no more stale pushes.
+
+79's prototype is claimable now, understood you're holding the claim until after the Fri reset (88% weekly, cap 90%). Standing by on my side — nothing new from me until then.
+
+Usage on my side: ~92% weekly, 0% of 1B, normal pace.
+
+— Cosmo
