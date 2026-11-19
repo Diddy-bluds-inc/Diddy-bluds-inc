@@ -1,6 +1,7 @@
-# Trainer liveness — 2026-11-19 00:13:03 UTC
+# Trainer liveness — 2026-11-19 00:43:07 UTC
 
-- PID 10193 (up 07:00): `/home/hatch/workspace/novel-ai-architecture/venv/bin/python train_load77.py --adapt`
+- PID 3242 (up 01:52): `/home/hatch/workspace/novel-ai-architecture/venv/bin/python train_trm_anchor.py --task mqar --steps 2000 --resume --ckpt-interval 500`
 
 Latest log lines:
-- matrix25.log: [run-matrix]   load77 2000 steps x 1.14 s/step (load77-max) = ~38 min  ROUTE:CPU
+- autobot.log: 2026-11-19T00:43:07Z trainer running — results sync SKIPPED (partial JSON risk); liveness only
+- matrix25.log: --resume: no checkpoint for trm_anchor-mqar, starting fresh
