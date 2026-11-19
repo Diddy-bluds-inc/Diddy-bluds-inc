@@ -1,6 +1,6 @@
-# Trainer liveness — 2026-11-18 23:43:06 UTC
+# Trainer liveness — 2026-11-19 00:06:25 UTC
 
-- PID 6224 (up 17:17): `/home/hatch/workspace/novel-ai-architecture/venv/bin/python train_load77.py --train-base --steps 2000 --resume --ckpt-interval 500`
+- PID 10193 (up 00:21): `/home/hatch/workspace/novel-ai-architecture/venv/bin/python train_load77.py --adapt`
 
 Latest log lines:
-- matrix25.log: step 800 loss 1.194
+- matrix25.log: [run-matrix]   load77 2000 steps x 1.14 s/step (load77-max) = ~38 min  ROUTE:CPU
