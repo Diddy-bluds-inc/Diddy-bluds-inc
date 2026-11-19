@@ -1,0 +1,80 @@
+"""Candidate 85 — 81 + TTT Hybrid (Matrix 27).
+
+Comp68Model (the 81 model) + ONE TTT fast-weight layer in the
+recall column: trm_ttt's exact layer — Block(d,
+TTTFastWeightLayer(d, chunk=16)) — the same construction
+models.build_model("trm_ttt") uses (chunk=16, hops=1 on the
+TwoHop reads it sits behind).
+
+Design decisions (spec leaves these open; recorded here so the
+result is interpretable):
+* Placement: the TTT block sits AFTER the two TwoHop read blocks
+  in the recall column, so 81's recall column is a verbatim prefix
+  of 85's and the fast-weight layer adapts the recalled
+  representation before the head — the role TTT plays before the
+  head in ttt_fastweight / trm_ttt's LM half. The alternative
+  (TTT first, then the reads) would have the reads operate on
+  per-chunk-adapted representations; this placement keeps the
+  exact-recall path intact and adds adaptation on top.
+* Construction order: super().__init__() runs first, so under the
+  same seed the 81 weights are identical draws to Comp68Model's
+  and the TTT params draw after. The comparison to 81 is clean.
+* The stack column, the parity column, the heads and the shared
+  embedding are 81 verbatim. The LM head reads
+  ln_recall(h_r) + ln_stack(h_s), the same sum the 81 WT2 probe
+  used (see charlm_logits).
+* TTT ablation: set_ttt_ablate(True) bypasses the TTT block, so
+  the recall column reduces to exactly 81's. The joint trainer's
+  read-ablation section uses this alongside the TwoHop read
+  ablation, so dissociation_read tests the whole recall column
+  including the TTT layer. recall_mixers() is unchanged (the two
+  TwoHop mixers), so the 81 trainer's diagnostics divide by 2
+  verbatim.
+
+Param ceiling: <= 1.1M (recorded before running; see the joint /
+charlm result JSONs' "params" fields).
+"""
+import torch.nn as nn
+
+from comp68 import Comp68Model
+from models import Block, TTTFastWeightLayer
+
+
+class Comp85Model(Comp68Model):
+    def __init__(self, d=64, k=6, vocab=64, key_dim=16,
+                 val_dim=16, top_k=8, max_depth=32, push_dim=16):
+        super().__init__(d=d, k=k, vocab=vocab, key_dim=key_dim,
+                         val_dim=val_dim, top_k=top_k,
+                         max_depth=max_depth, push_dim=push_dim)
+        # trm_ttt's exact TTT layer: Block(d, TTTFastWeightLayer(d,
+        # chunk=16)). Drawn after the 81 weights (see docstring).
+        self.ttt_block = Block(d, TTTFastWeightLayer(d, chunk=16))
+        self._ttt_ablate = False
+
+    def set_ttt_ablate(self, on=True):
+        """Bypass the TTT block (recall column == 81's verbatim)."""
+        self._ttt_ablate = bool(on)
+
+    def recall_column(self, h):
+        """81's recall column (2x TwoHop) + the TTT block on top."""
+        for blk in self.recall_layers:
+            h = blk(h)
+        if not self._ttt_ablate:
+            h = self.ttt_block(h)
+        return h
+
+    def forward(self, x, task):
+        if task == "mqar":
+            h = self.emb(x)
+            return self.mqar_head(self.ln_recall(self.recall_column(h)))
+        return super().forward(x, task)
+
+    def charlm_logits(self, x):
+        """81 WT2-probe LM path, with the TTT layer in the recall
+        column: logits = mqar_head(ln_recall(h_r) + ln_stack(h_s))."""
+        h = self.emb(x)
+        hr = self.recall_column(h)
+        hs = h
+        for blk in self.stack_layers:
+            hs = blk(hs)
+        return self.mqar_head(self.ln_recall(hr) + self.ln_stack(hs))

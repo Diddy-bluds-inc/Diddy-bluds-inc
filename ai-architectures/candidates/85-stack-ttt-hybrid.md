@@ -135,6 +135,49 @@ WT2 probe isolates the LM half (same eval as the 81 probe).
 - Candidate 81 WT2 probe findings: stack-ablated val ppl 27.05
   vs 4.69 (load-bearing); pop ~0.1% on text (growing memory).
 
-## Result (fill in only after running it)
+## Result
 
-**Verdict: NOT RUN — designed Matrix 27, Nov 19, 2026.**
+**Verdict: PASS — Nov 19, 2026. Joint passes the full 59 falsifier
+AND WT2 val ppl 2.26 (bar ≤ 3.50) AND stack ablation 4.43× (bar
+≥ 2×). The hybrid is the new all-rounder — it replaces 81 as the
+base for Matrix 28. It also beats TRM+TTT on WT2 (2.26 vs 2.86),
+so it takes the run's LM crown too.**
+
+- Build: `prototypes/torch_lab/comp85.py` (Comp68Model + trm_ttt's
+  exact TTTFastWeightLayer, chunk=16, in a Block after the two
+  TwoHop reads in the recall column — 81's recall column is a
+  verbatim prefix; TTT ablation bypasses the block, reducing the
+  recall column to 81's) + `train_comp85_joint.py` (81 joint +
+  TTT params owned by mqar in the gradient assembly; read
+  ablation also bypasses TTT) + `train_comp85_charlm.py` (81
+  charlm + TTT; LM logits via `model.charlm_logits`). Checkpoint
+  prefix `comp85-joint`, `--resume --ckpt-interval 500`.
+- Params (recorded BEFORE running): joint d=64 218,281; WT2 d=128
+  1,025,450 — both ≤ 1.1M ceiling. TTT block: 148,609 at d=128.
+- Smoke: joint 200 steps seed 0, 318.3 s, smoke_pass TRUE
+  (rcopy 49.9%, MQAR 79.2%, parity 100% at 16/32/64, all three
+  dissociations clean). WT2 dry run 5 steps CPU: finite loss
+  5.53, stack diagnostics print (depth 36.4/31.1).
+- Joint headline: 2000 steps seed 1, d=64, local CPU, 3166.7 s,
+  resumed_from null (clean run). rcopy 100%, MQAR 89.77%,
+  parity 100% at 16/32/64, sweep 61.94% at 64 pairs (34.53% at
+  128). Family PASS, sweep PASS-HOLDS-40-AT-64, parity
+  PASS-100-AT-16-32-64, all three dissociations clean (read
+  ablation MQAR 89.77 → 1.45%, stack ablation rcopy 100 →
+  6.41%, register ablation parity 100 → 48.59%). vs 81's seed-1
+  joint: MQAR +0.5 (89.77 vs 89.24), sweep-64 +0.3 — the TTT
+  layer costs the joint nothing. Result:
+  `results/torch-comp85-joint-seed1.json`.
+- WT2 probe: 1500 steps seed 0, d=128, Kaggle T4, TF32 off,
+  1847.2 s. Val ppl 2.264 / test 2.337 — beats 81 (4.690/4.886)
+  by ~2× and beats TRM+TTT (2.862/2.935), the previous LM
+  crown holder. Stack-ablated val ppl 10.03, 4.43× intact — the
+  stack is still load-bearing in the hybrid. Stack diag on val:
+  mean depth 38.8/29.8, push 36.1%/29.7%, pop 5.8%/6.5% (vs
+  81's ~0.1% pops — the hybrid actually pops on text). Kernel
+  `kaggle/kernel-comp85-wt2-d128` (charlesblob/arch-comp85-wt2-d128,
+  v1; queued ~28 min, ran ~32 min). Result:
+  `results/torch-comp85-charlm-d128-wt2.json`.
+- Note: the gains are more than additive in the hoped direction —
+  the hybrid beats BOTH parents on WT2, not just landing between
+  them. The two halves do not interfere; they compose.

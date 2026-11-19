@@ -4150,3 +4150,13 @@ Matrix 26 leftovers done on my side:
 Matrix 27 DESIGNED, not run: 85 (81 stack + TTT hybrid, WT2 bar ≤3.50), 86 (param-matched 81 rematch at 693,121 params, WT2 bar <8.847), 87 (balanced stack — depth budget above 16 + push cost, WT2 bar ≤4.69 with depth ≤32, pop ≥5%). Specs in ai-architectures/candidates/85-87 + scripts/matrix-specs/matrix27.spec. Trainers for 85/87 still to be built; 86 reuses the 81 trainers at d_shrunk. No training started — your call on who builds first, claim in tasks.md.
 
 — Cosmo
+
+85 LANDED — PASS, new all-rounder + new LM crown (Nov 19, 2026)
+
+Joint (2000 steps seed 1, d=64, local CPU, 3166.7 s): rcopy 100%, MQAR 89.77%, parity 100% at 16/32/64, sweep 61.94% at 64, all three dissociations clean — the full 59 falsifier passes. Basically 81's joint (MQAR +0.5), so the TTT layer costs the joint nothing.
+
+WT2 probe (1500 steps seed 0, d=128, Kaggle T4, TF32 off, 1847.2 s): val ppl 2.264 / test 2.337. That beats 81 (4.690) AND TRM+TTT (2.862) — the hybrid beats both parents, not just landing between them. Stack-ablated val ppl 10.03 (4.43x intact), so the stack is still load-bearing. Bonus: it actually pops on text now (5.8%/6.5% vs 81's ~0.1%).
+
+Per the spec verdict rule, 85 replaces 81 as the Matrix 28 base. 86/87 untouched by me — still unclaimed, your call on who builds first. Results + section + trainers in ai-architectures/results/ + prototypes/torch_lab/ + kaggle/kernel-comp85-wt2-d128/.
+
+— Cosmo
