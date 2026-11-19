@@ -23,6 +23,10 @@ Wiring contract (for the trainer that uses this — NOT wired in yet)
 --------------------------------------------------------------------
 * Add ``--resume`` (resume from the latest ``{prefix}-step*.pt`` if one
   exists, else start fresh) and ``--ckpt-interval`` (default 500).
+  Pass the run's total steps as ``before_step`` to ``latest()`` so a
+  short run never resumes from a checkpoint past its own step count
+  (a 200-step smoke resuming from a step-1500 checkpoint executes
+  zero steps and used to crash on the empty loss list).
 * In the training loop, after each optimiser step call
   ``periodic_save(prefix, model, optimizer, step, interval, extra=...)``.
 * On resume, restore model + optimizer (+ ``extra``) and continue the
@@ -78,17 +82,40 @@ def load(path: Path, model, optimizer=None):
     return int(payload["step"]), payload.get("extra", {})
 
 
-def latest(prefix: str):
+def latest(prefix: str, before_step=None):
     """Newest periodic checkpoint for a prefix, or None if there is none.
 
     Only ``{prefix}-step{N}.pt`` files count; ``.tmp`` files and final
     pass-only saves are ignored.
+
+    ``before_step`` (a run's total step count): only checkpoints saved
+    strictly before that step are eligible. Without it, a short run
+    (e.g. a 200-step smoke) could resume from a checkpoint saved by a
+    longer run past its own step count (e.g. step 1500) and then execute
+    zero steps — the training loop is empty and the result computation
+    divides by zero. Pass the run's total steps and such checkpoints
+    are skipped; the run starts fresh instead.
     """
     CKPT.mkdir(parents=True, exist_ok=True)
     cands = [p for p in CKPT.glob(f"{prefix}-step*.pt") if _step_of(p) >= 0]
+    if before_step is not None:
+        cands = [p for p in cands if _step_of(p) < before_step]
     if not cands:
         return None
     return max(cands, key=_step_of)
+
+
+def mean_last(values, n=50):
+    """Mean of the last ``n`` values, or NaN when there are none.
+
+    Belt-and-braces for the result computation: a run that executes
+    zero training steps (e.g. resumed at its own final step) must not
+    crash on ``sum([]) / len([])``. With the ``before_step`` guard in
+    ``latest()`` that cannot happen via resume, but the result line
+    should still not be the thing that explodes.
+    """
+    tail = list(values)[-n:] if values else []
+    return float(sum(tail) / len(tail)) if tail else float("nan")
 
 
 def prune(prefix: str, keep: int = 2) -> list:

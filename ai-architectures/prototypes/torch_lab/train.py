@@ -75,7 +75,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
     prefix = f"{model_name}-{task}"
     resumed_from = None
     if resume:
-        ckpt_path = checkpoint.latest(prefix)
+        ckpt_path = checkpoint.latest(prefix, before_step=steps)
         if ckpt_path is not None:
             resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
             # Global RNG state rides in extra: any forward-pass
@@ -211,7 +211,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         "chunk": chunk,
         "resumed_from": resumed_from,
         "params": model.n_params(),
-        "final_train_loss": float(sum(losses[-50:]) / len(losses[-50:])),
+        "final_train_loss": checkpoint.mean_last(losses),
         "eval_loss": float(sum(eval_losses) / len(eval_losses)),
         "heldout_accuracy": float(sum(accs) / len(accs)),
         "seconds": round(time.time() - t0, 1),

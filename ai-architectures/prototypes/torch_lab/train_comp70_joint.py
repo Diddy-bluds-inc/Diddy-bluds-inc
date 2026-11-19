@@ -140,7 +140,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
     prefix = f"comp70-joint{'-seed' + str(seed) if seed else ''}"
     resumed_from = None
     if resume:
-        ckpt_path = checkpoint.latest(prefix)
+        ckpt_path = checkpoint.latest(prefix, before_step=steps)
         if ckpt_path is not None:
             resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
             # Global RNG state rides in extra: any forward-pass
@@ -301,9 +301,9 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
             sum(cosines["mqar_parity"]) / len(cosines["mqar_parity"])),
         "mean_cosine_embedding_rcopy_parity": float(
             sum(cosines["rcopy_parity"]) / len(cosines["rcopy_parity"])),
-        "final_train_loss_mqar": float(sum(losses["mqar"][-50:]) / len(losses["mqar"][-50:])),
-        "final_train_loss_rcopy": float(sum(losses["rcopy"][-50:]) / len(losses["rcopy"][-50:])),
-        "final_train_loss_parity": float(sum(losses["parity"][-50:]) / len(losses["parity"][-50:])),
+        "final_train_loss_mqar": checkpoint.mean_last(losses["mqar"]),
+        "final_train_loss_rcopy": checkpoint.mean_last(losses["rcopy"]),
+        "final_train_loss_parity": checkpoint.mean_last(losses["parity"]),
     }
     result["final_train_loss"] = (
         result["final_train_loss_mqar"] + result["final_train_loss_rcopy"]

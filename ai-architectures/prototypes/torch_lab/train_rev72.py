@@ -45,7 +45,7 @@ from tasks import get_batch
 from train import masked_acc, masked_ce
 import checkpoint
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
 
 OUT_LO, OUT_HI = 48, 64  # rcopy output positions j in 48..63
@@ -114,7 +114,7 @@ def run(steps, batch, lr, seed, resume=False, ckpt_interval=500):
     prefix = f"rev72-gate{'-seed' + str(seed) if seed else ''}"
     resumed_from = None
     if resume:
-        ckpt_path = checkpoint.latest(prefix)
+        ckpt_path = checkpoint.latest(prefix, before_step=steps)
         if ckpt_path is not None:
             resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
             # Global RNG state rides in extra: any forward-pass
@@ -166,7 +166,7 @@ def run(steps, batch, lr, seed, resume=False, ckpt_interval=500):
         "params": model.n_params(),
         "seconds": round(secs, 1),
         "resumed_from": resumed_from,
-        "final_train_loss_rcopy": float(sum(losses[-50:]) / len(losses[-50:])),
+        "final_train_loss_rcopy": checkpoint.mean_last(losses),
         "heldout_accuracy_rcopy": acc,
         "eval_loss_rcopy": ev_loss,
     }

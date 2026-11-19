@@ -321,7 +321,7 @@ def _train_gate(model, steps, batch, lr, seed,
         prefix += f"-ema{ema_start}"
     resumed_from = None
     if resume:
-        ckpt_path = checkpoint.latest(prefix)
+        ckpt_path = checkpoint.latest(prefix, before_step=steps)
         if ckpt_path is not None:
             resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
             # Global RNG state rides in extra: any forward-pass
@@ -454,7 +454,7 @@ def _train_gate(model, steps, batch, lr, seed,
         l.teacher_gold = None
         l.teacher_p = 0.0
     stats = {
-        "final_train_loss_total": float(sum(losses[-50:]) / len(losses[-50:])),
+        "final_train_loss_total": checkpoint.mean_last(losses),
         "final_train_loss_act": float(sum(act_losses[-50:]) / len(act_losses[-50:])),
         "final_train_loss_ent_floor": float(sum(ent_losses[-50:]) / len(ent_losses[-50:])),
         "floor_active_frac": (floor_active / floor_eligible
@@ -472,7 +472,7 @@ def _train_gate(model, steps, batch, lr, seed,
         model.train()
         ema_traj[str(steps)] = {"raw": snap_raw, "ema": snap_ema}
     stats = {
-        "final_train_loss_total": float(sum(losses[-50:]) / len(losses[-50:])),
+        "final_train_loss_total": checkpoint.mean_last(losses),
         "final_train_loss_act": float(sum(act_losses[-50:]) / len(act_losses[-50:])),
         "final_train_loss_ent_floor": float(sum(ent_losses[-50:]) / len(ent_losses[-50:])),
         "floor_active_frac": (floor_active / floor_eligible
@@ -517,7 +517,7 @@ def run_gate(steps, batch, lr, seed,
         "params": model.n_params(),
         "seconds": round(secs, 1),
         "resumed_from": resumed_from,
-        "final_train_loss_rcopy": float(sum(losses[-50:]) / len(losses[-50:])),
+        "final_train_loss_rcopy": checkpoint.mean_last(losses),
         "frozen_grad_max_abs": frozen_max,
         "action_entropy_trajectory": entropy_traj,
         "entropy_at_step_600": entropy_traj.get("600"),

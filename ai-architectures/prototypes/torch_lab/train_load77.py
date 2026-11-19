@@ -85,7 +85,7 @@ def train_base(steps=2000, batch=64, seed=0, resume=False,
     prefix = "load77-base"
     resumed_from = None
     if resume:
-        ckpt_path = checkpoint.latest(prefix)
+        ckpt_path = checkpoint.latest(prefix, before_step=steps)
         if ckpt_path is not None:
             resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
             if extra.get("rng") is not None:
@@ -129,7 +129,7 @@ def train_base(steps=2000, batch=64, seed=0, resume=False,
         "d": 64, "train_pairs": 64, "lambda_contrastive": 0.0,
         "hops": 1, "params": model.n_params(),
         "seconds": round(secs, 1), "resumed_from": resumed_from,
-        "final_train_loss": float(sum(losses[-50:]) / len(losses[-50:])),
+        "final_train_loss": checkpoint.mean_last(losses),
         "checkpoint": "checkpoints/load77-base.pt",
         "base_note": ("58 hops=1 control reproduced (52a read, max_pos 512 "
                       "so the 128 sweep is evaluable); K=0 target is the "
