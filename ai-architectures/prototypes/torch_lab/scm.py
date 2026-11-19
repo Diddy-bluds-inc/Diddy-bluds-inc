@@ -80,6 +80,7 @@ class SCMLayer(nn.Module):
         self.last_final_c1 = 0.0
         self.last_c1 = None  # (B,T) differentiable c1 per step, for aux loss
         self.last_c2 = None  # (B,T) differentiable c2 per step (candidate 38)
+        self.last_top_read_traj = []  # (B, push_dim) top-of-stack per step (83 probe, no-grad diagnostic, no behavior change)
         # Candidate 68 (teacher-forced stack): the trainer may set
         # teacher_gold (LongTensor (B,T): 0=push, 1=pop, 2=noop) and
         # teacher_p (probability a position's stack update uses the
@@ -89,6 +90,15 @@ class SCMLayer(nn.Module):
         # logits (differentiable) for the aux action CE; the
         # entropy/push/pop diagnostics always describe the
         # CONTROLLER's own distribution, never the forced actions.
+        # Candidate 79 (hard stack): the trainer may set hard_stack;
+        # when True AND the teacher-forcing anneal has ended
+        # (teacher_p == 0), the stack update uses the ARGMAX action
+        # only (hard one-hot, detached — no straight-through; the
+        # controller learns via the aux action CE). Before the anneal
+        # ends, gold actions override as in 68 and soft acts apply
+        # elsewhere. When hard_stack is False/absent the layer behaves
+        # exactly as before.
+        self.hard_stack = False
         self.teacher_gold = None
         self.teacher_p = 0.0
         self.last_ctrl_logits = None
@@ -104,6 +114,7 @@ class SCMLayer(nn.Module):
     def forward(self, x):
         B, T, _ = x.shape
         device, dtype = x.device, x.dtype
+        self.last_top_read_traj = []
         S = torch.zeros(B, self.max_depth, self.push_dim,
                         device=device, dtype=dtype)
         counters = torch.zeros(B, self.n_counters, device=device, dtype=dtype)
@@ -138,6 +149,13 @@ class SCMLayer(nn.Module):
                     acts_eff = torch.where(m.unsqueeze(-1), onehot, acts)
                     tf_forced += int(m.sum())
                 tf_total += B
+            elif getattr(self, "hard_stack", False):
+                # Candidate 79: hard execution — the argmax action
+                # only, as a detached one-hot (no straight-through).
+                # a_push/a_pop/a_noop below are then 0/1 fractions,
+                # so pop rate / depth become clean counts.
+                acts_eff = F.one_hot(
+                    acts.argmax(dim=-1), num_classes=3).to(dtype)
             a_push, a_pop, a_noop = acts_eff[:, 0], acts_eff[:, 1], acts_eff[:, 2]
             dc = torch.tanh(ctrl[:, 3:3 + self.n_counters])
             reset = torch.sigmoid(ctrl[:, 3 + self.n_counters:])
@@ -154,6 +172,7 @@ class SCMLayer(nn.Module):
             else:
                 counters = (1 - reset) * counters + dc
             top_read = torch.zeros_like(S[:, 0]) if self.ablate_stack else S[:, 0]
+            self.last_top_read_traj.append(top_read.detach().clone())
             c1 = counters[:, 0]
             feats = torch.cat([
                 top_read,
