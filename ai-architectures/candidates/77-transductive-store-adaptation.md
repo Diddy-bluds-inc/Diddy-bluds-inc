@@ -227,3 +227,45 @@ follow-up, not this candidate.
   bars live in.
 
 ## Result (fill in only after running it)
+
+**Verdict: KILLED (matrix 25, Nov 18–19, 2026) — K=3 ≈ K=0, adaptation
+is decoration.** Per the survey §4 stop rule, the read line is now
+closed for good and the colliding-128 headline bar retires (follow-up
+is 77's mechanism re-run on distinct-key 128, not a new read).
+
+Base: the 58 hops=1 control reproduced BIT-IDENTICALLY (2274.9 s):
+MQAR 90.87890625%, sweep 92.42/90.88/86.16/71.35/61.67/34.35% at
+4/8/16/32/64/128 pairs, hit128 62.67%, margin128 +0.219 —
+`reproduces_control: true`. Note: the base is the 58 control, not
+52a's max_pos-256 weights — 52a cannot be evaluated at 128 (pos_emb
+index out of range), and the spec's falsifier bars ARE the 58
+control's; hop 1 is 52's read. Recorded in train_load77.py's header
+and in torch-load77-base-mqar.json.
+
+Headline (K=3, frozen base, 853.2 s): MQAR 90.88%, sweep64 61.69%,
+sweep128 34.34% — vs K=0's 90.88% / 61.67% / 34.35%. The K=3 − K=0
+deltas are +0.00 / +0.02 / −0.00 pts: the adaptation moves nothing.
+K=1 and K=5 are equally flat (64: 61.68% / 61.69%; 128: 34.34% /
+34.34%). Random-pair control is flat too (64: 61.66%, 128: 34.33%),
+as expected when nothing moves — the mechanism claim is dead, not
+merely the headline.
+
+Adapter-norm diagnostic (the verdict): mean ||ΔW|| after K=3 is
+1.2e-05 (4 pairs) to 6.6e-05 (128 pairs) — two orders of magnitude
+below the 1e-3 bar, growing only weakly with load. The inner loss is
+already 0.129 mean: the frozen base already predicts the store's
+values from the keys, so there is almost no gradient signal for the
+adapter to follow — the inner loss is uninformative, exactly the
+first failure mode the spec names. (Contributing detail: A is
+zero-init, so B gets zero gradient on step 1; but even over 3 steps
+the total movement is ~1e-5 — the loss, not the init, is the binding
+constraint.) K=0 reproduces the base eval exactly at every load
+(adapter at zero IS the base model, verified bit-identical in the
+smoke: 0.9134114583333334 = reference).
+
+Copy/switch secondaries not run — the headline failed on its own
+diagnosis, so there is nothing to extend. Results:
+results/torch-load77-mqar.json, results/torch-load77-base-mqar.json,
+results/torch-load77-mqar-s200.json. Trainer:
+prototypes/torch_lab/train_load77.py (adapter hook in load58.py,
+guarded — None default is bit-identical).

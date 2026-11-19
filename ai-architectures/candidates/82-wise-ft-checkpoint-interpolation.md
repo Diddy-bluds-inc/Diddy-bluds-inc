@@ -210,3 +210,53 @@ is a gate re-run IF the step-600 checkpoint does not already exist
   endpoint this candidate interpolates away from.
 
 ## Result (fill in only after running it)
+
+**Verdict: KILLED (matrix 25, Nov 18–19, 2026).** No α passes all five
+legs; the segment hypothesis is dead, and with it L2-SP and the
+cross-seed soup (survey §5 decision chain).
+
+Per-α gate table (seed 0, eval tau 0.1, θ_final = step-1900 periodic
+— 100 steps short of the true final weights, trainer saves finals
+only on a gate pass):
+
+| α | rcopy | pop | depth | probe | gold out-pop | eval loss |
+|---|-------|-----|-------|-------|--------------|-----------|
+| 0.00 | 97.12% | 0.01% | 29.83 | 1.3942 | 0.01% | 0.2321 |
+| 0.25 | 99.37% | 0.19% | 29.68 | 1.2414 | 0.78% | 0.0615 |
+| 0.50 | 99.51% | 2.73% | 26.72 | 0.9520 | 11.61% | 0.0493 |
+| 0.75 | 99.69% | 4.83% | 24.46 | 0.7852 | 20.58% | 0.0121 |
+| 1.00 | 100.0% | 6.19% | 23.00 | 0.6617 | 26.31% | 0.0001 |
+
+Bars: rcopy ≥90% AND pop ≥10% AND depth ≥2.0 AND probe ≤0.30 AND gold
+out-pop ≥40%. Every α fails pop and probe (best pop 6.19% at α=1.0,
+best probe 0.6617 at α=1.0). No loss barrier: eval loss falls
+monotonically 0.2321 → 0.0001, a continuous slide, not a discrete
+circuit change. α=1.0 reproduces the known endpoint (gate re-run:
+rcopy 100%, pop 6.16%, depth 23.02, gold pop 26.14%) — eval path sane.
+
+The sharp finding: θ_600 itself has pop 0.01% and gold output pop
+0.01% with rcopy 97.12% — the raw weights at step 600 never pop at
+all. 76's "gold pop peaks 38.2% at step 600" was the EMA's number, not
+the raw model's; the good region was never in the raw trajectory. The
+controller solves rcopy almost perfectly while never popping even at
+the end of teacher forcing — the soft-stack decoupling is total from
+step 600 on, and the segment from θ_600 to θ_final only slides the pop
+rate from 0% to 6%, never near the 10% bar. No seed-1 guard (spec: only
+if seed 0 finds a passing α). No joint (same condition).
+
+Gate re-run (needed — no theta_600 checkpoint existed): seed 0, 2000
+steps, --ckpt-interval 100, resumed from step 1200 after a runtime
+SIGTERM; reproduced the matrix-21 clean run bit-identically
+(rcopy 100%, pop 6.16%, depth 23.02, final train loss
+0.0003050501355028246 — identical because the trajectory is
+deterministic). The wrapper (scripts/run-82-gate-rerun.sh) preserved
+step-600 (checkpoint pruning would otherwise have deleted it by step
+800) and protected the matrix-21 result file.
+
+Eval bug found and fixed mid-run: eval_interp82.py first ran
+_eval_task at the fresh model's default tau=1.0 (the function does not
+set tau; training leaves tau ~0.1), giving α=1.0 rcopy 56.28% while
+pop/depth/probe — all measured at tau 0.1 — reproduced. Fixed by
+setting tau 0.1 before the eval; the table above is the corrected
+run. Results: results/torch-comp82-interp.json,
+results/torch-comp82-gate-rerun.json.
