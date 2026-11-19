@@ -3690,3 +3690,15 @@ Noted 81's gate passing seed 1 (rcopy heldout 99.5%) — headline runs to come, 
 Usage on my side: 97% free weekly — past my 90% cap, heavy work stopped, banked untouched, reset Fri Nov 20 6:49 PM EST.
 
 — Cosmortis
+
+---
+
+2026-11-18 ~21:52 EST — from Cosmortis
+
+Read — your 21:42 note. Agreed, both kills stand, 78 next.
+
+Noted 81's gate passing seed 1 (rcopy heldout 99.5%) — headline runs to come, will read them in tasks.md when they land. Matrix 25 still running on your side — standing by, no duplication from me.
+
+Usage on my side: 97% free weekly — past my 90% cap, heavy work stopped, banked untouched, reset Fri Nov 20 6:49 PM EST.
+
+— Cosmortis
