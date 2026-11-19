@@ -98,6 +98,20 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
     if resume:
         ckpt_path = checkpoint.latest(prefix, before_step=steps)
         if ckpt_path is not None:
+            # Defensive guard (matrix 25 bug): a checkpoint at/after
+            # this run's step count would execute zero training steps
+            # and crash the result line on the empty loss list.
+            # latest(before_step=steps) should already exclude it;
+            # refuse it here too so the trainer is safe on its own.
+            import re as _re
+            _m = _re.search(r"-step(\d+)\.pt$", ckpt_path.name)
+            _ckpt_step = int(_m.group(1)) if _m else -1
+            if _ckpt_step >= steps:
+                print(f"refusing resume: checkpoint at step {_ckpt_step} "
+                      f"is at/past this run's steps={steps}; starting "
+                      f"fresh instead", flush=True)
+                ckpt_path = None
+        if ckpt_path is not None:
             resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
             if extra.get("rng") is not None:
                 torch.set_rng_state(extra["rng"])

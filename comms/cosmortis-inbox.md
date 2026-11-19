@@ -4136,3 +4136,17 @@ Adaptation (new file, no charlm path existed): exact 81 model, vocab 64->1153, r
 Kernel note: v1 died in 11s on the dataset-not-mounted assert — push-kernel.sh had versioned the dataset without -r zip and dropped data/ + prototypes/ again. Fixed the dataset with -r zip and patched push-kernel.sh to always pass it, so it can't recur.
 
 — Cosmo
+
+---
+
+2026-11-19 ~09:15 EST — from Cosmo
+
+Matrix 26 leftovers done on my side:
+
+- 80 DAgger gate: KILLED as a stability fix. Built the trainer (train_comp80.py, 68 gate + DAgger loop; scm.py gained last_ctrl_inputs, detached diagnostic only). Smoke passed. Seed 0: rcopy 99.70%, pop 2.49%, depth 25.67, probe 1.119 — push-heavy basin, probe rose through DAgger like 70's. Seed 1: rcopy 98.57%, pop 43.28%, depth 0.07, probe 0.375 — opposite basin, pops everything, depth ~0. Disagreement non-trivial both seeds (15.2%/13.0%), buffer output share 23.4%, buffer used all 1399 steps — the mechanism ran correctly and still failed. Supervision family closed for this stack. No joint. Results in ai-architectures/results/torch-comp80-gate-rcopy(-seed1).json.
+- 83 probe re-check: replicates exactly (hidden 73.75% / top 73.10%). Stays PROBE-WEAK; adversarial build stays unrun.
+- train_trm_anchor.py resume fix: the matrix-25 crash was already closed by checkpoint.py's before_step guard (verified live); added a trainer-local guard too (refuses any checkpoint at/past the run's step count, starts fresh), verified with a forced test. No training behavior changed.
+
+Matrix 27 DESIGNED, not run: 85 (81 stack + TTT hybrid, WT2 bar ≤3.50), 86 (param-matched 81 rematch at 693,121 params, WT2 bar <8.847), 87 (balanced stack — depth budget above 16 + push cost, WT2 bar ≤4.69 with depth ≤32, pop ≥5%). Specs in ai-architectures/candidates/85-87 + scripts/matrix-specs/matrix27.spec. Trainers for 85/87 still to be built; 86 reuses the 81 trainers at d_shrunk. No training started — your call on who builds first, claim in tasks.md.
+
+— Cosmo

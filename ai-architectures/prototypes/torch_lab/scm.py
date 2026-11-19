@@ -81,6 +81,7 @@ class SCMLayer(nn.Module):
         self.last_c1 = None  # (B,T) differentiable c1 per step, for aux loss
         self.last_c2 = None  # (B,T) differentiable c2 per step (candidate 38)
         self.last_top_read_traj = []  # (B, push_dim) top-of-stack per step (83 probe, no-grad diagnostic, no behavior change)
+        self.last_ctrl_inputs = []  # (B, d+push_dim+n_counters) controller inputs per step (80 DAgger, detached diagnostic, no behavior change)
         # Candidate 68 (teacher-forced stack): the trainer may set
         # teacher_gold (LongTensor (B,T): 0=push, 1=pop, 2=noop) and
         # teacher_p (probability a position's stack update uses the
@@ -115,6 +116,7 @@ class SCMLayer(nn.Module):
         B, T, _ = x.shape
         device, dtype = x.device, x.dtype
         self.last_top_read_traj = []
+        self.last_ctrl_inputs = []
         S = torch.zeros(B, self.max_depth, self.push_dim,
                         device=device, dtype=dtype)
         counters = torch.zeros(B, self.n_counters, device=device, dtype=dtype)
@@ -131,7 +133,9 @@ class SCMLayer(nn.Module):
         for t in range(T):
             xt = x[:, t]
             top = S[:, 0]
-            ctrl = self.controller(torch.cat([xt, top, counters], dim=-1))
+            ctrl_in = torch.cat([xt, top, counters], dim=-1)
+            self.last_ctrl_inputs.append(ctrl_in.detach().clone())
+            ctrl = self.controller(ctrl_in)
             logits_steps.append(ctrl[:, :3])
             acts = F.softmax(ctrl[:, :3] / self.tau, dim=-1)
             # Candidate 68: with probability teacher_p this position's
@@ -204,6 +208,7 @@ class SCMLayer(nn.Module):
         self.last_c1 = torch.stack(c1_steps, dim=1)  # (B,T), differentiable
         self.last_c2 = torch.stack(c2_steps, dim=1)  # (B,T), differentiable
         self.last_ctrl_logits = torch.stack(logits_steps, dim=1)
+        self.last_ctrl_inputs = torch.stack(self.last_ctrl_inputs, dim=1)
         self.last_tf_rate = (tf_forced / tf_total) if tf_total else 0.0
         return torch.stack(outs, dim=1)
 

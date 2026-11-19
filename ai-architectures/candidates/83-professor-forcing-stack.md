@@ -229,3 +229,44 @@ the gap is real and the build proceeds.
   cheaper device in the same slot; 83 runs after it, not instead of it.
 
 ## Result (fill in only after running it)
+
+**Verdict: PROBE-WEAK, build not run (matrix 25, Nov 19, 2026).**
+
+Step-0 linear probe on the frozen 68 gate seed-0 weights
+(comp68-gate-step1900.pt — no final save exists for seed 0, so the
+probe uses the step-1900 periodic checkpoint, 100 steps short of
+final, the same weights 82 used as theta_final):
+
+| representation | all steps | output window (49–63) |
+|----------------|-----------|----------------------|
+| controller hidden (32-dim) | 73.75% | 76.79% |
+| stack-top read vector (16-dim) | 73.10% | 59.78% |
+
+Bars: gap REAL iff either >80%; both ≈50% (40–60%) = KILLED at
+the probe; 60–80% = weak, build proceeds with caveat. Neither
+representation clears 80%, so the gap is real-but-weak, not cleanly
+separable — a linear probe distinguishes forced from free at ~74%,
+and D would face the same weak signal. Notably the stack-top probe
+is near chance in the output window (59.78%) even though gold pops
+and the free controller barely does: the top vectors are drawn from
+the same pushed values in both regimes, only the temporal pattern
+differs, so a single top vector carries little regime information.
+
+Per the spec the weak probe would let the build proceed — but the
+composition line already closed on the 81 joint pass (matrix 25),
+so 83 drops to guard-only and the adversarial build is NOT run.
+83 closes as deprioritised with a weak probe, not killed at the
+probe. Probe script: prototypes/torch_lab/probe83.py (torch
+logistic regression — no sklearn in the venv); result:
+results/torch-comp83-probe.json (5.8 s). The scm.py addition
+(last_top_read_traj, no-grad diagnostic, no behavior change) is
+the only model edit and is committed with the probe.
+
+**Re-check (Matrix 26 leftovers, Nov 19, 2026):** probe83.py
+re-run verbatim on the same frozen weights — replicates exactly:
+hidden 73.75% / top 73.10% all-steps (76.79% / 59.78% output
+window), gap_real false, verdict PROBE-WEAK. The weak verdict
+stands; the adversarial build stays unrun (composition line
+closed on 81; the build would cost ~2 × 1300 s gates + joint for
+a deprioritised candidate whose mechanism the 81 result already
+made moot). 83 stays PROBE-WEAK — not passed, not killed.

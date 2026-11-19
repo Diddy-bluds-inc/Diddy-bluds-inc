@@ -225,3 +225,55 @@ content is the buffer and the induced-state supervision.
   whole claim.
 
 ## Result (fill in only after running it)
+
+**Verdict: NOT RUN — deprioritised (matrix 25, Nov 19, 2026).**
+
+80 was never built. The 81 joint passed the full 59 falsifier
+(rcopy 100%, MQAR 89.24%, parity 100% at 16/32/64, all three
+dissociations clean), closing the composition line, and per the
+survey §4 joint-pass rule the remaining stack-fix candidates drop
+to guard-only. 80 has no cheap guard — its falsifier IS the full
+gate (DAgger aggregation loop, ~700–800 s per seed) — so there is
+nothing guard-only to run, and the mechanism question it was built
+to answer (does aggregated free-running supervision fix the drift?)
+is moot now that the constant anchor fixed the drift and composed.
+The spec is intact in the repo if the line is ever reopened.
+
+**Verdict update: KILLED as a stability fix (Matrix 26 leftovers,
+Nov 19, 2026).**
+
+The gate WAS run, per the Matrix 26 leftovers order (the drift
+question was still open as a mechanism claim even though 81 had
+closed the composition line). Trainer:
+`prototypes/torch_lab/train_comp80.py` (68's gate trainer verbatim
++ the DAgger loop; `scm.py` gained `last_ctrl_inputs`, a detached
+diagnostic, no behavior change). Smoke passed (rcopy 46.6%, pop
+23.6%, depth 4.69, buffer 8192 non-empty, disagreement 46.4% —
+HIGH, so the rollout records induced states, not gold states).
+
+Seed 0 (617 s): rcopy 99.70% ✓, pop 2.49% ✗, depth 25.67 ✓,
+probe final 1.119 ✗, gold output pop 4.9% ✗. Probe trajectory
+0.97 → 0.25 (step 1400) → 0.66 → 0.93 → 1.12 — the probe ROSE
+through DAgger, the same shape as 70's 0.164 → 0.736, only worse
+late. Push-heavy basin: the controller solves rcopy without
+popping, exactly the failure DAgger was built to prevent.
+
+Seed 1 (626 s): rcopy 98.57% ✓, pop 43.28% ✓, depth 0.07 ✗,
+probe final 0.375 ✗, gold output pop 91.2% ✓. The opposite
+degenerate basin: the controller pops almost everything
+immediately (depth ~0) and still solves rcopy — the stack is not
+used as memory at all. Probe stayed flat-ish (0.22–0.37) but
+above the 0.30 bar at the end.
+
+Diagnostics (both seeds): disagreement non-trivial (15.2% /
+13.0% at 600–800, >5% bar) — DAgger was NOT vacuous; the
+controller genuinely disagreed with gold on its own states.
+Buffer output share 23.4% (≥20% bar); buffer used on all 1399
+eligible steps. The mechanism ran correctly and still failed:
+aggregation on induced states does not prevent the basin — it
+just changes which degenerate basin each seed falls into
+(push-heavy on seed 0, pop-everything on seed 1). Per the spec's
+verdict rule: KILLED as a stability fix, and the supervision
+family is closed for this stack. No joint (gate did not pass on
+seed 0). Results: `results/torch-comp80-gate-rcopy.json`,
+`torch-comp80-gate-rcopy-seed1.json` (+ `-s200` smoke).

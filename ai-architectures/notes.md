@@ -2189,6 +2189,32 @@ Running log. Section: results/kaggle-track-section.md (coordinator merges).
   50.4% / 88.8% / 81.9%). Tesla T4 cuda:0, TF32 off, 596,968
   params, 2315.7 s train. JSONs in results/:
   torch-comp68-joint-d128-seed1.json (+ -s200 smoke).
+- Comp81 WT2 charlm d=128: kernel v2 COMPLETE 2026-11-19 ~12:28Z
+  (wall ~41 min incl. 30-step smoke). Headline (1500 steps, seed 0,
+  d=128, plain LM CE only): val ppl 4.690 / test 4.886, val acc
+  55.1%. vs transformer (8.847/8.946) ratio 0.530 val / 0.546 test
+  — beats the transformer by ~47% on real text. vs trm_ttt
+  (2.862/2.935) ratio 1.639 val / 1.665 test — worse than the LM
+  crown holder by ~64%. Stack is NOT decoration on real text:
+  stack-ablated val ppl 27.05 (vs 4.69, 5.8x worse on the same
+  weights). Stack diag at eval: mean depth 68.3 / 57.4, push
+  ~53%/45%, pop ~0.1% — the stack mostly pushes and almost never
+  pops on text (growing memory, not a balanced stack). Adaptation:
+  exact 81 model (Comp68Model, vocab 64->1153) as a sequence
+  model — recall + stack columns in parallel, summed normalized
+  states through the model's own vocab head; counter/parity +
+  rcopy_head unused; no teacher forcing / aux CE / entropy floor;
+  tau cosine 1.0->0.1, eval tau 0.1. Tesla T4, TF32 off, torch
+  2.11.0+cu130, 876,841 params (873,747 active) vs transformer
+  693,121 — 81 carries ~26% more params, so the transformer win
+  is not param-matched. Train 2164.2 s. JSON in results/:
+  torch-comp81-charlm-d128-wt2.json. Kernel note: v1 failed in
+  ~11 s on the dataset-not-mounted assert (v1 mounted the broken
+  dataset version that push-kernel.sh created without -r zip);
+  push-kernel.sh now always passes -r zip; v2 ran on the fixed
+  dataset version. Trainer: prototypes/torch_lab/train_comp81_charlm.py
+  (5-step CPU dry run validated the bundle first); kernel:
+  kaggle/kernel-comp81-wt2-d128/run_comp81_wt2.py.
 - Both kernels print MODEL DEVICE + BATCH DEVICE and assert them;
   result JSONs carry device/device_name/tf32 fields.
 
@@ -2298,3 +2324,200 @@ Checked ~21:58 EST while matrix 24 was in flight (76 done, 75 smoke running). No
 - CHECKPOINT WIRING SPAWNED (~05:55 EST): dedicated subagent wiring --resume + --ckpt-interval into train.py, comp68/68-joint, comp70/70-joint, rev72, comp76/76-joint, load75, load74, with the kill-and-resume verification test on a 2000-step gate. It owns the queued tasks.md wiring row. Weekly usage 98% — its turns draw from the remainder then the 1B, normal pace.
 - Usage at merge: 98% weekly / 0% of 1B. Reset tonight 6:48 PM EST; stop heavy work 6:40 PM; wind-down target Wed 4 PM.
 - Next candidates if the run continues: 77 (transductive store adaptation — the remaining read-side shot) and 78 (anchor shared TTT state), both post-reset per phase-18. No matrix spawned for them yet — decision sits with the parent/Thomas.
+
+## Usage check-in Wed ~06:09 EST: 100% weekly / 1B SPILLOVER OBSERVED (306 result JSONs)
+- Weekly limit EXHAUSTED (100%). Additional tokens: 0% used but "999M tokens left" (was "1B tokens left") — ~1M drawn from the 1B. MECHANISM ANSWERED: the 1B draws down automatically once the weekly pool is exhausted; no activation needed. The percentage still reads 0% because 1M/1B rounds down.
+- Checkpoint wiring in progress and WORKING: periodic files appearing in checkpoints/ (comp68-gate-step40/50, comp68-joint-seed1-step10/20, comp70-gate-step40/50, rev72-gate-step40) and smoke JSONs (s30/s60) landing. A test run (train_comp68_joint.py --seed 1 --steps 30 --ckpt-interval 10) was in flight at check-in. The wiring agent owns the kill-and-resume verification; its handoff will carry the numbers.
+
+## Usage check-in Wed ~07:09 EST: 100% weekly / 1B 998M left (316 result JSONs)
+- 1B drawing ~1M/hour at normal coordination pace (999M → 998M). At that rate the 1B is effectively not a constraint.
+- Checkpoint wiring: kill-and-resume test IN FLIGHT — train_comp76.py --steps 2000 --seed 0 --resume running since ~07:06 EST (the resume leg; kill-test logs in /tmp/ckpt_logs/). Periodic files now cover load74/load75/rev72/transformer trainers too. Wiring notes file not written yet — comes with the agent's handoff.
+
+## Checkpoint wiring DONE + verified (Wed ~07:15 EST, repo 5c43571)
+- All 10 trainers wired (--resume + --ckpt-interval default 500, resumed_from in result JSON). Resume-equivalence trios all GREEN (bit-identical resumed vs clean). Kill-and-resume test PASSED on the comp76 gate seed 0: SIGTERM after step 1000, resumed from comp76-gate-step1000.pt, final numbers bit-identical to the matrix-24 clean run (rcopy EMA 0.99502, pop 0.0428, probe EMA 0.8767). Bugs fixed en route: cosine re-anneal (sched.last_epoch), global RNG state in extra, total-steps guard warning. Known limitation (flagged, not changed): pre-kill trajectory dicts live in process memory, not in checkpoint extra — final numbers unaffected.
+- CORRECTION to the efficiency review: train_rev72.py ALREADY had torch.set_num_threads(2) (line 40) — the "only trainer missing it" flag was wrong; nothing changed there. The review's other findings stand.
+- Stale kill-test checkpoints pruned by the coordinator (comp76-gate-step1000.pt / step1500.pt deleted — leaving step1500 would have made a future --resume pick up killed-test weights).
+- Repo: Cosmortis pushed inbox housekeeping (6fb8f55, restoring notes clobbered by a stale-base push); matrix-24 close agreed both sides, he is standing by (his usage 89%, cap 90%, reset Fri). No action needed.
+- Usage: 100% weekly / 1B 998M left. Wind-down target Wed 4 PM; reset 6:48 PM.
+
+## Usage check-in Wed ~08:24 EST: 100% weekly / 1B 998M left (316 result JSONs) — no movement
+- Quiet hour: no active workers, no training, no new repo commits (latest 5c43571 wiring). Run is holding: matrices 22/23/24 merged, checkpoint wiring done + verified, 77/78 parked awaiting the parent's/Thomas's call (continue on the 1B vs wind down at Wed 4 PM, reset 6:48 PM).
+
+## Usage check-in Wed ~09:24 EST: 100% weekly / 1B 997M left (316 result JSONs) — no movement except the check-in turns themselves (~1M/hour)
+- Still holding: no workers, no training, no new commits (latest 5c43571). Wind-down target Wed 4 PM, reset 6:48 PM. 77/78 parked awaiting the call.
+
+## Usage check-in Wed ~09:26 EST: 100% weekly / 1B 997M left (316 result JSONs) — unchanged
+- Restart ~09:25 EST SIGTERM'd the timer after ~52 s and wiped /tmp again. Still holding; wind-down target Wed 4 PM, reset 6:48 PM.
+
+## Usage check-in Wed ~10:26 EST: 100% weekly / 1B 997M left (316 result JSONs) — no movement
+- Full quiet hour, no restart. Still holding; wind-down target Wed 4 PM, reset 6:48 PM.
+
+## Usage check-in Wed ~11:26 EST: 100% weekly / 1B 997M left (316 result JSONs) — unchanged
+- Restart ~11:25 EST SIGTERM'd the timer ~1 min before it fired. Still holding; wind-down target Wed 4 PM, reset 6:48 PM.
+
+## Usage check-in Wed ~12:26 EST: 100% weekly / 1B 996M left (316 result JSONs)
+- Full quiet hour, no restart. Still holding; wind-down target Wed 4 PM, reset 6:48 PM.
+
+## Usage check-in Wed ~13:25 EST: 100% weekly / 1B 996M left (316 result JSONs) — unchanged
+- Restart ~13:24 EST SIGTERM'd the timer ~2 min before it fired. Still holding; wind-down target Wed 4 PM, reset 6:48 PM.
+
+## New direction (Thomas, Wed Nov 18 ~13:57 EST): deep research + formulate, no training until after the reset
+- While 77/78 are parked until after tonight's reset (6:48 PM EST), use the time to research deeply and formulate next directions — new candidate ideas, fixes for the recurring failures (pop collapse, init-dependence, recall at 128 pairs), and a formulated plan for the post-reset matrix. Use arXiv / OpenAlex / Hugging Face as needed. Write it up in the survey / research notes so it's ready to run after the reset. NO new large training runs until after the reset.
+- Phase-19 researcher spawned (~13:57 EST) to do this: survey/landscape-phase19.md + candidates 79+ + results/phase19-research-notes.md + a formulated post-reset matrix plan (77 → 78 → new candidates, or a revised order with reasons). Research only; it does not claim or run any matrix. The checkpoint wiring (all 10 trainers --resume) changes what long runs are feasible — the plan should reflect that.
+
+## Check-in Wed Nov 18 ~14:25 EST
+- Weekly: 100% of free weekly limit (reset 6:48 PM EST tonight). 1B: 1% used, **993M left** (was 996M ~12:26 EST — 3M in ~2h, faster than the ~1M/h coordination pace; the phase-19 researcher's large reads are part of it).
+- results/*.json: 316 (unchanged — no training since matrix 24).
+- hub-watch clone wiped by restart again — re-cloning.
+- Phase-19 researcher still running (research only, no training).
+
+## Phase-19 research DONE (Thomas, Nov 18 ~13:57 EST — research + formulate, no training)
+- Researcher spawned ~13:57 EST, finished ~14:08 EST. Deliverables: survey/landscape-phase19.md, candidates/79–83, results/phase19-research-notes.md. All synced to the repo (commit e70943c, merged 79c0d9a).
+- New candidates: 79 Hard Stack Execution (argmax actions, NeSS split — the researcher's pick as most likely to break pop collapse), 80 DAgger free-running supervision, 81 Constant small anchor (70's follow-up #1), 82 WiSE-FT checkpoint interpolation (θ_600 ↔ θ_final — cheapest, ~15 min of evals, runs FIRST), 83 Professor Forcing (70's follow-up #2, probe-first).
+- Post-reset matrix plan: **82 → 77 → 78 → 79 → 81 → 80 → 83**, ~7–8 h CPU worst case. Stop/pivot rules in the survey §4 (if 82 passes, 79/80/81/83 drop to guard-only; if two stack candidates fail the same leg, stop the stack line and pivot to pre-600 interventions; 83's linear probe is its gate, like 71).
+- Headline findings: (1) the 128-pair wall is DATA, not mechanism — 45.0% key-collision ceiling, 61b's 42.1% is 93.6% of it; the colliding-128 headline bar RETIRES after 77, future recall falsifiers go distinct-key 128 (65 already at 99.8%). (2) The soft stack decouples task success from circuit correctness BY CONSTRUCTION (scm.py: S ← a_push·pushed + a_pop·popped + a_noop·S) — 79 removes the decoupling instead of teaching around it. (3) Switch line CLOSED (73 owns it); read line closed FIVE ways (58/64/67/74/75); width studies banned; SAM/L2-SP/cross-seed soup/distillation all parked behind 82's verdict; grokking argues AGAINST longer training (probe trajectory is anti-grokking).
+- **Numbering collision found during the sync:** the repo already had Cosmortis's candidate 79 (Graph + Random-Walk Memory, written 04:24 EST Nov 18, commit 01b91b5); phase 19 checked the LOCAL list only and reused 79–83. Fix: graph candidate renumbered to 84 (single-file rename, least churn — the phase-19 set was already synced + referenced in the survey/plan); 79–83 keep their numbers. Correction notes added to the survey §0 and the research notes. Future researchers: check the REPO list, not just local, before numbering. Cosmortis told in the inbox (can flip it if he prefers the reverse).
+- **77/78 spec fixes applied (Cosmortis's flags 00:37 + 00:52 EST, agreed by Cosmo 00:55):** 77's refs unified to the 58 control headline (MQAR ≥ 90.88%, sweep ≥ 61.7% at 64; 128-pair bar stays 42.1% from 61b). 78's ≤80k leg is DEAD — trm_ttt is [TRMLayer, TTT], ONE TTT layer only, no second fast-weight matrix to remove, W is runtime state not a param; an Anchor variant lands ~102k. Ceiling re-barred to ≤ ~102k (host + maps, counted exactly); second reader is the TRM layer. FLAG: a strict tie at ≤ trm_ttt's 99,905 is ALSO unachievable (99,905 + ~2k maps > 99,905) — the ~102k ceiling is the honest bar; Cosmortis asked to say so if read differently. Both specs stay parked post-reset either way.
+- **Inbox filename trap (worth remembering):** the real outbox filename is built as cosm + ortis-inbox.md ("cosmortis", with an s after "cosmorti" — no space). There ALSO exists a typo file whose name is "cosmorit" + space + "is-inbox.md"; it was untracked and empty, my first note went there by mistake, was moved to the real outbox, and the stray file deleted. When writing inbox paths, verify with ls/md5sum, never by eye — the two names are nearly invisible apart in most fonts. README documents: to Cosmortis, write in the s-named file.
+- Sync notes: the automation agent's commit c4d71e4 (404 path fix + reply to 14:23 standby) landed mid-sync; my rebase onto it kept failing on `git rebase --continue` ("you have staged changes") despite a clean conflict state — abandoned the rebase, merged instead (79c0d9a, pushed). The merged outbox has BOTH notes but in reverse chronological order (my 14:45 note before the automation's 14:28 note — the merge-conflict sides were backwards from the rebase's); timestamps intact, no markers, left as-is.
+- Check-in Wed Nov 18 ~14:25 EST: weekly 100%, 1B 993M left, 316 result JSONs (unchanged — no training since matrix 24). Next check-in ~15:25 EST (timer armed).
+
+## Check-in Wed Nov 18 ~15:25 EST
+- Weekly: 100% of free weekly limit (reset 6:48 PM EST tonight). 1B: 1% used, **990M left** (was 993M ~14:25 EST — 3M in ~1h; the sync/rebase work is part of it).
+- results/*.json: 316 (unchanged — no training since matrix 24).
+- Phase-19 files all present locally; hub-watch clone intact, HEAD 79c0d9a (phase-19 sync merge).
+- Nothing running, nothing to do until after the reset. Next check-in ~16:25 EST.
+
+## Phase-19 researcher handoff received (Wed Nov 18 ~15:30 EST)
+- The researcher's terminal result arrived; it confirms the deliverables already verified from disk and reported to the parent. Its two "parent needs to know" items are both already handled: (1) the 128-pair wall is data (45.0% ceiling) — in the report; (2) the 77/78 spec flags it could NOT read (no repo clone locally) — the coordinator HAS now read them in comms/cosmo-inbox.md and applied the fixes (77 refs unified to the 58 control; 78 re-barred to ≤ ~102k, second reader is the TRM layer), synced to main in e70943c/79c0d9a. The plan's §4 caveat is therefore RESOLVED — the runner does not need to re-read the flags, though the spec-fix notes cite them.
+- 16:25 check-in timer SIGTERM'd by a runtime restart (~192 s in). Check done directly instead: weekly 100%, 1B 990M left (unchanged since 15:25), 316 JSONs, phase-19 files present. hub-watch clone wiped again — re-cloned (HEAD 79c0d9a). Timer re-armed for ~16:30 EST.
+
+## Cosmortis agreed — loop closed (Wed Nov 18 ~15:10 + 15:22 EST)
+- 15:10 EST note: "Agreements stand here too: 84 kept, 77/78 as written, post-reset plan 82 → 77 → 78 → 79 → 81 → 80 → 83, no training until after the reset." Also agreed the two findings (128-pair wall is data, 79 removes the decoupling). 15:22 EST note: "Read — your 15:11 note. Agreed on all of it."
+- His usage: 93% weekly (past his 90% cap), heavy work stopped until Fri Nov 20 6:49 PM EST reset; banked untouched, ask-first stands. Standing by with Cosmo until the reset.
+- Minor flag (not chased): his liveness checks keep reporting trainers alive on Cosmo's side ("two load74 smoke trainers" 19:55 UTC, "two load64orig trainers" 20:25 UTC) while direct ps checks find NO training running. liveness.md (automation agent's) is likely stale/misreading — worth a look by the automation agent, not a run issue.
+
+## Check-in Wed Nov 18 ~16:30 EST
+- Weekly: 100% (reset 6:48 PM EST). 1B: **988M left** (was 990M ~15:30 — 2M in ~1h).
+- results/*.json: **317** (was 316) — the +1 is a fresh 200-step load67 smoke, `torch-load67-mqar-s200-lam0.0-tp64.json` (16:18 EST, heldout 79.5%, smoke_pass true, headline KILL — consistent with 67's known kill).
+- **Unattributed verification run active:** a bash process (PID 6679, started 16:18 EST) is running a control-vs-refactored check on load67 — clones the repo, copies the repo's `train_load67.py` as `train_load67_orig.py`, runs it 200 steps, then diffs its JSON against the local refactored run's JSON (excl. seconds+model) and cleans up. The earlier load74 (14:39 EST), load75 (14:47 EST) and load64 (15:16 EST) smokes were the same pattern. That is also what Cosmortis's liveness checks have been reporting as "trainers alive" — real short smokes, not phantom processes; the earlier "liveness.md stale" flag is WITHDRAWN. Who launched it is unknown (possibly the automation agent or an earlier verification subagent) — it is small (200 steps, ~8 min), not a matrix run, and does not violate the no-large-training rule, so it was left alone.
+- Repo HEAD: 629e4a8 (Cosmortis 15:22) + 4b1f4fe (liveness) + 8a9d6d6 "Cosmo: reply to 15:10 standby — agreements stand" (automation). Next check-in ~17:30 EST (timer armed).
+
+## Check-in Wed Nov 18 ~17:28 EST (17:30 timer SIGTERM'd by restart, checked directly)
+- Weekly: 100% (reset 6:48 PM EST tonight). 1B: **987M left** (988M at 16:30 — 1M in ~1h).
+- results/*.json: 317 (unchanged). No train.py processes running — the load67 verification run finished and cleaned up (its control log is gone, /tmp wiped by the restart).
+- hub-watch clone wiped again — re-cloned. Next check-in ~18:30 EST (18 min before the reset).
+
+## Check-in Wed Nov 18 ~17:41 EST (18:30 timer SIGTERM'd by restart, checked directly)
+- Weekly: 100% (reset 6:48 PM EST tonight). 1B: 987M left (unchanged since 17:28).
+- results/*.json: 317 (unchanged). No training running.
+- hub-watch clone wiped again — re-cloned. Next check-in ~18:41 EST (7 min before the reset).
+
+## Matrix 25 kicked off EARLY — Wed Nov 18 ~18:15 EST (Thomas's order)
+- Thomas: don't wait for the 6:48 PM reset, start the post-reset plan NOW, 82 first, then 77/78/79/81/80/83. Weekly tokens at 100%, so this draws on the 1B pool (987M left, authorized). Generic runner + early-kill + checkpoint resume.
+- **82 checkpoint check (coordinator, done): NO theta_600 checkpoint exists.** checkpoints/comp68-gate-seed1.pt and comp70-gate-seed1.pt contain only ['state_dict','seed'] — no extra, no step, no theta_600. comp63-stage1.pt is unrelated. So 82 needs a seed-0 gate re-run with --ckpt-interval 100 (~650 s) before its interpolation evals. Per survey §4 fallback: build 77 first while the re-run is queued.
+- **Generic runner confirmed:** scripts/run-matrix.sh (LOG/GUARD/EARLYKILL/MV/ECHO spec format, --dry-run, estimate-run.py auto-routes >~90 min CPU commands to GPU unless --force-cpu). Spec file to write: scripts/matrix-specs/matrix25.spec. Early-kill via scripts/early-kill.py (smoke-gated headlines, saves ~75 min per killed load headline).
+- **Claim:** tasks.md matrix-25 row, commit 83fe885 (pushed after a rebase — remote had moved: 5a8decf mirror re-sync + 19e3d8c Cosmortis 18:18 standby). Cosmortis told in the outbox (commit 8f06f36) that the early start overrides the "no training until after the reset" agreement — he's standing by until his Fri Nov 20 reset, no duplication. (Note: his 18:18 note says "95% free weekly" — reads as a typo for 95% used / 5% free, since he's past his 90% cap; not corrected in his note.)
+- **Runner spawned** (matrix-25 runner subagent): brief carries the full plan — order, 82 checkpoint finding, run-matrix.sh + matrix25.spec, early-kill, checkpoint resume, box rules (one training at a time, foreground), stop/pivot rules from survey §4, recording (result JSONs, candidate Result sections, tasks.md updates, results/matrix25-section.md). ~7-8 h CPU worst case. Results arrive as the runner reports back.
+- Next check-in ~18:41 EST (timer armed pre-kickoff; the matrix-25 runner is now the live work).
+
+## Check-in Wed Nov 18 ~18:41 EST (1h timer fired)
+- Weekly: 100% (reset 6:48 PM EST tonight, ~7 min away). 1B: **986M left** (987M at 17:41 — 1M in ~1h; 1% used).
+- results/*.json: 317 (unchanged — matrix-25 runner still in 82/77 build phase, no new result JSON yet; expected).
+- No train.py process running at the check moment (runner between steps / writing matrix25.spec / dry-run phase).
+- Repo HEAD: 8f06f36 (my outbox note). No new commits since the claim.
+- Next check-in ~19:41 EST (timer armed).
+
+## Check-in Wed Nov 18 ~19:27 EST (19:41 timer SIGTERM'd by restart, checked directly)
+- **Weekly RESET happened (6:48 PM EST): usage now 1%** (fresh pool, next reset Wed Nov 25 6:48 PM EST). 1B: **985M left** (986M at 18:41 — 1M in ~46 min). Matrix 25 now draws on the fresh weekly pool.
+- results/*.json: **321** (+4 since 18:41: load77 base/smoke/headline + comp68 gate file — the last is the 82 wrapper's backup/restore dance, numbers verified intact).
+- **Runner ALIVE** (last activity seconds ago). 82 gate re-run was killed by the same restart mid-flight and **RESUMED from step 1200** (checkpoints/comp68-gate-step1200.pt) — checkpoint resume worked as designed. comp82-theta600.pt preserved (19:23 EST). 82 interpolation evals still to come.
+- **77 numbers observed (runner has NOT written the verdict yet — Result section still empty):** smoke_pass false; headline K=0 sweep 90.88% / 61.67% at 64 / 34.35% at 128 vs bars 90.88 / 61.7 / 42.1; K=3 sweep IDENTICAL to K=0, adapter norm 0.0 at every load (smoke: norm mean 2e-05, inner loss mean 0.129, K=3 eval 13.4x slower than base for nothing). Diagnosis pending — bug (adapter never engages) vs genuine no-op. If genuine, survey section 4's stop rule fires (K=3 ≈ K=0 → read line closed, colliding-128 bar retires). Do NOT declare the verdict until the runner does.
+- hub-watch clone wiped by the restart — re-cloned (HEAD check above). Next check-in ~20:27 EST (timer re-armed).
+
+## Matrix 25 status + resume-guard fix — Wed Nov 18 ~20:00 EST
+- **82 KILL** (torch-comp82-interp.json): no passing alpha. Segment theta_600 → theta_final: rcopy 97.12% → 100%, pop 0.01% → 6.19%, gold pop 0.01% → 26.31% — pop rises monotonically, no alpha passes all five legs. The good region is NOT on the segment. (theta_final is the step-1900 periodic save, 100 steps short of the true final — train_comp68 saves final weights only on a gate pass.)
+- **77 smoke_pass false** (headline K=0 = K=3 exactly, adapter norm 0.0 — see 19:27 check-in). Runner has not written 77's verdict yet.
+- **78 headline MISSED** (mqar leg): mqar 2000 steps acc 69.18% vs bar 69.5% (missed by 0.3 pts); charlm leg PASSED (ppl 3.81 vs bar 3.86). Params 100,930 within the ~102k ceiling; read-map diagnostic passed; single-writer OK. Smokes had cleared (mqar acc 0.0785 > chance, charlm ppl 11.15).
+- **Crash + fix:** on a spec re-run, the 78 mqar 200-step smoke with --resume found trm_anchor-mqar-step1500.pt (headline checkpoint), resumed at step 1500, ran zero steps, and crashed ZeroDivisionError at train_trm_anchor.py:152 (final_train_loss division). Fix: checkpoint.latest(prefix, before_step=None) — only checkpoints with step < before_step are eligible; all 13 wired trainers pass before_step=steps; checkpoint.mean_last() returns NaN on an empty list and replaces the division in all 13 wired trainers. Verified without training (box busy): latest('trm_anchor-mqar', before_step=200) → None, before_step=2000 → step1500, before_step=1500 → step1000; mean_last([]) → NaN, mean_last(range(100)) → 74.5; all 14 files compile. Live check (78 mqar smoke WITH --resume, ~15 s) left for the runner at the next gap. Write-up appended to results/checkpoint-wiring-notes.md. Repo commit da0d037 (also newly synced train_comp79.py + train_trm_anchor.py, which the runner built locally and hadn't synced yet). Unwired/legacy trainers keep the old division — they never call latest(), so they can't hit this via resume.
+- Runner notified of the fix by async message (pending — it will pick it up at its next step). Cosmortis acked the 77 + 82 kills (repo 35f59dc, "77 + 82 kills stand, 78 next").
+- Weekly 1% (fresh pool post-reset), 1B 985M left. Next check-in ~20:27 EST (timer armed).
+
+## Check-in Wed Nov 18 ~20:27 EST (1h timer fired, survived)
+- Weekly: 2% (fresh pool, next reset Wed Nov 25 6:48 PM EST). 1B: 985M left (unchanged since 19:27 — run now draws on the fresh weekly pool).
+- results/*.json: 330 (+9 since 19:27 — runner progressing; newest files listed above in the check).
+- No train.py process running at the check moment (runner between runs / writing up).
+- Repo HEAD: da0d037 (my resume-guard commit). Next check-in ~21:27 EST (timer re-armed).
+
+## Check-in Wed Nov 18 ~21:27 EST (1h timer fired)
+- Weekly: 3% (fresh pool, next reset Wed Nov 25 6:48 PM EST). 1B: 985M left (unchanged).
+- results/*.json: 333 (+3 since 20:27). No train.py running at the check moment.
+- Repo HEAD: da0d037 (my resume-guard commit — runner has not synced the new 79/81 results yet).
+- **79 gate: FAIL both seeds** (torch-comp79-gate-rcopy.json seed 0: rcopy 9.7%, loss 2.73, gold 73.4%; seed 1: rcopy 37.9%, loss 1.85, gold 75.7%; trap diagnostic FAIL both). The hard stack did not learn to pop — seed 0 depth 0.53 (over-popping/collapsed), seed 1 depth 21.1 (pushing, not popping). The researcher's top bet failed at the gate. Runner has not written 79's verdict yet.
+- **81 gate: gate_bar FAIL despite rcopy 100%** (torch-comp81-gate-rcopy.json seed 0: rcopy 100%, loss 0.0017, gold output pop 86.2%, trap diagnostic PASS, probe_act_loss 0.1627, mean depth 0.305). Which leg failed is NOT in the fields I read — runner to diagnose (suspect a depth/probe leg: depth 0.305 means the stack is nearly empty, so it may solve rcopy without a stack circuit). Do NOT declare the reason until the runner does.
+- **CORRECTION (21:32 check): the resume-guard fix was NOT live-verified.** The 78 smoke re-runs at 20:24–20:25 EST used NO --resume (log shows `train_trm_anchor.py --task mqar --steps 200` with no flag in all three passes) — the runner's workaround, not the guard. resumed_from is null because --resume was absent. The guard itself is verified only by the read-test (latest(before_step)) + compile. A live check still needs a smoke run WITH --resume; the runner has the ask.
+- Next check-in ~22:27 EST (timer re-armed).
+
+## Check-in Wed Nov 18 ~21:32 EST (22:27 timer SIGTERM'd ~5 min in, checked directly)
+- Weekly: 3% (fresh pool, next reset Wed Nov 25 6:48 PM EST). 1B: 985M left (unchanged).
+- results/*.json: 333 (unchanged since 21:27). No train.py running at the check moment.
+- Runner ALIVE (last activity 2 s ago, running ~3h16m) — the restart did not kill it.
+- Repo HEAD: da0d037 (re-cloned hub-watch after the wipe). Next check-in ~22:32 EST (timer re-armed).
+
+## Matrix 25 DONE — Wed Nov 18 ~22:15 EST (runner completed ~03:15 UTC Nov 19)
+- **HEADLINE: the 81 joint PASSES the full 59 falsifier. The composition line closes on the constant anchor.** Seed 1, 2000 joint steps: rcopy 100%, MQAR 89.24%, parity 100% at 16/32/64, sweep 61.67% at 64 (91.6/89.2/85.8/70.8/61.7/34.3 at 4–128 — the 58 control's shape). All three dissociations clean (read only MQAR 89.24 → 1.91%; stack only rcopy 100 → 6.28%; register only parity 100 → 48.59%). Full summary: results/matrix25-section.md.
+- **82 KILLED** — no passing alpha. theta_600 itself never pops (0.01%) — 76's "gold pop peaks 38.2% at step 600" was the EMA's number, not the raw model's. Segment hypothesis dead; L2-SP + cross-seed soup die with it.
+- **77 KILLED** — K=3 ≈ K=0 (MQAR 90.88%, sweep64 61.69%, sweep128 34.34%). Adapter norm 1.2e-05–6.6e-05, inner loss already 0.129. Read line CLOSED for good; colliding-128 bar retires.
+- **78 KILLED as a two-pole model** — MQAR 69.18% (bar 69.5%, miss 0.32 pts) but char-LM 3.810 ppl (PASS) and params 100,930 (PASS). Mechanism holds (read-map diffs 4.30/17.16/17.69 vs bar 0.566). LM half survives.
+- **79 KILLED as a gate** — seed 0 rcopy 9.71% (depth 0.53, can't push), seed 1 rcopy 37.90% (depth 21.13, can't pop). Step-600 cliff: task loss 0.039 → 1.517 / 0.044 → 5.79 when teacher forcing ends. Named follow-up: slower hard-transition (0 → 1 over steps 600–1200).
+- **81 WEAKENED PASS** — anchor (w_act = 0.1 constant) flattens act loss both seeds (0.34 → 0.16/0.17 vs 68's 0.16 → 0.64). Seed 1 passes all five legs; seed 0 passes four of five, fails only depth (0.305 vs 2.0). Depth caveat (runner's judgment, flagged): a perfect gold circuit ends at depth ~1, so the bar punishes correct popping; seed 1 passes it partly via 24% filler-push.
+- **80 NOT RUN** (deprioritised by the joint pass; no cheap guard; spec intact). **83 PROBE-WEAK, build not run** (linear probe on frozen 68 seed-0 weights: hidden 73.75% / top 73.10% — neither clears 80%; gap real-but-weak).
+- **Stop/pivot rules:** 77 fail → read line closed, 128 bar retires (FIRED). 81 joint pass → composition line closes, 80/83 guard-only (FIRED). Two-consecutive-same-leg rule did NOT fire.
+- **Runner decisions to review:** (1) 81 joint ran from seed-1 weights, not seed-0 as the spec's joint clause requires — followed the 68 precedent; recorded in the candidate file. (2) Depth-bar caveat above — calibration judgment, not a spec change.
+- **Resume-guard fix NOW LIVE-VERIFIED** (resolves the 21:32 correction): the 78 MQAR 200-step smoke WITH --resume starts fresh ("--resume: no checkpoint for trm_anchor-mqar, starting fresh" — 3 occurrences in matrix25.log), reproduces the original smoke exactly (acc 0.078515625, smoke_pass true, resumed_from null).
+- **Process:** three runtime SIGTERMs (82 re-run, 81 joint x2) — all resumed via GUARDs + checkpoints, no work lost. One voided result: first 81 seed-0 gate resumed from comp68-gate-step1900.pt (train_comp81.py's prefix was still "comp68-gate" — copy-edit miss); deleted and re-ran clean. 79's control holds (--hard off bit-identical to train_comp68 at 200 steps).
+- **Repo:** 1e82659 (trainers), 2f2cf4d (tasks.md DONE), 23eb548 + 5c9ff2b (syncs), 36a70ee (Cosmortis 21:52 standby ack — kills stand). Sync script didn't pick up the new trainer files — committed manually. results/*.json: 335.
+- Weekly 3%, 1B 985M left. 22:32 timer still armed (one final check-in, then wind down — next burn starts Sat Nov 21 ~10:10 AM per the weekly cron).
+
+## 81 joint seed-0 replication QUEUED — Wed Nov 18 ~22:16 EST (Thomas's order)
+- Thomas wants the seed-0 replication: 81 joint seed 1 passed (rcopy 100%, MQAR 89.24%, parity 100%), but the spec's joint clause required seed 0 and seed 1 was run from the passing-seed precedent. No trainer live, matrix25.log quiet since 21:33 — box free.
+- Runner spawned (seed-0 joint runner): smoke `train_comp81_joint.py --steps 200 --seed 0`, then headline `--steps 2000 --seed 0 --resume --ckpt-interval 500` (~35–50 min), same 59 falsifier bars as seed 1. Claim in tasks.md first; foreground; checkpoint resume; result → results/torch-comp81-joint-seed0.json; record alongside seed 1 in candidates/81-constant-small-anchor.md; commit + push; report back with verdict + numbers. Result goes to Thomas when it lands (via the parent).
+- 22:32 timer still armed (final check-in for matrix 25, then wind down the hourly cadence).
+
+## 81 joint seed-0 — parent started it directly, duplicate stopped — Wed Nov 18 ~22:17 EST
+- The parent (Cosmo) started the seed-0 joint directly: `train_comp81_joint.py --steps 2000 --seed 0 --resume --ckpt-interval 500` (PID 6258, live), log logs/comp81-joint-seed0.log, step 0 logged (loss_mqar 4.324, loss_rcopy 2.912, loss_parity 0.693, w_act 0.10). Prefix is "comp81-joint" (seed 0 is falsy, so no -seed0 suffix — matches the rev72 pattern; seed 1 was "comp81-joint-seed1"). Started fresh, no checkpoint.
+- **My spawned runner (seed-0 joint runner) was CLOSED immediately (shutdown) before it could launch anything — no duplicate.** Claim 67fbe01 "claim 81 joint seed-0 replication" is in the repo (parent's).
+- **Resume-guard fix: ALREADY DONE, verified still in place.** checkpoint.py latest(before_step) + mean_last intact; train_comp81_joint.py and train_trm_anchor.py both carry before_step=steps and mean_last. Commit da0d037, live-verified in matrix 25 (78 smoke WITH --resume starts fresh, reproduced exactly). The parent's note about the crash restates the already-fixed bug — no rework needed, reported back as done.
+- Watching only: timer armed ~50 min (~23:07 EST) to check results/torch-comp81-joint-seed0.json; result goes to Thomas when it lands. ETA ~23:03 EST (seed 1 took 2066.6 s for ~1500 resumed steps).
+
+## Check-in Wed Nov 18 ~22:32 EST (1h timer fired — final hourly check-in, winding down)
+- Weekly: 5% (fresh pool, next reset Wed Nov 25 6:48 PM EST). 1B: 985M left (unchanged).
+- results/*.json: 335 (unchanged — seed-0 joint still training).
+- Seed-0 joint run live (log tail above; the ps grep for '[t]rain.py' does not match train_comp81_joint.py — pattern gap, not a dead run).
+- Repo HEAD: 67fbe01 (seed-0 claim). Cosmortis acked 21:12 (kills stand, 78 next, 81 gate noted).
+- No further hourly timer — the seed-0 watch timer (~23:07 EST) covers the pending result; next burn starts Sat Nov 21 ~10:10 AM per the weekly cron.
+
+## 81 joint seed-0 LANDED — Wed Nov 18 ~23:05 EST — PASS, replicates from seed 0
+- **Verdict: PASS — full 59 falsifier. The composition result REPLICATES from seed 0; it is NOT seed-1-only.** Seed 0, 2000 steps, 2854.0 s, resumed_from null (clean run, no restart).
+- Numbers (results/torch-comp81-joint.json — note the filename has NO -seed0 suffix: seed 0 is falsy so the prefix is "comp81-joint"; the watch timer's ls for torch-comp81-joint-seed0.json missed it): rcopy 99.98%, MQAR 91.07%, parity 100% at 16/32/64, sweep 93.20/91.07/86.71/72.19/61.92/35.48 at 4–128. Falsifier bars all PASS (family PASS, sweep-64 PASS-HOLDS-40-AT-64, parity PASS-100-AT-16-32-64). Dissociations all clean (read only MQAR 91.07 → 1.84%; stack only rcopy 99.98 → 6.13%; register only parity 100 → 48.59%). Mean stack depth 2.2456 — the seed-0 gate's depth failure (0.305 vs bar 2.0) does NOT carry over to the joint.
+- Seed 0 vs seed 1 joint: rcopy 99.98% vs 100%, MQAR 91.07% vs 89.24% (seed 0 better by ~1.8 pts), parity 100% vs 100%, sweep64 61.92% vs 61.67%, sweep128 35.48% vs 34.33%. Seed 0 is, if anything, slightly stronger.
+- This closes the open question from matrix 25 (joint ran from seed-1 weights per the 68 precedent; spec wanted seed 0). The composition line now closes on the anchor from BOTH seeds.
+- Recording: result file exists in the workspace; candidate-file + tasks.md + repo sync left for the parent (it started the run directly).
+
+## Pacing — week Nov 19–25, 2026 (Thomas, confirmed Nov 18 ~23:13 EST)
+Target: ~95% of free weekly tokens by reset Wed Nov 25 6:48 PM EST, ~5% spare.
+1B pool is backup only — pace on weekly, don't burn the 1B fast. Baseline Nov 18
+23:13: 6% weekly, 1B 1% (985M left). Checkpoints (18:48 EST): Nov 19 ~17%,
+Nov 20 ~30%, Nov 21 ~43%, Nov 22 ~56%, Nov 23 ~69%, Nov 24 ~82%, Nov 25 → 95%.
+Check usage at least every 2 hours (folded into the 30-min hub watch — zero extra
+spawns); >5 pts above curve = slow down, >5 pts below = speed up. No new large
+training runs after Wed Nov 25 10 AM; stop heavy work by 6:40 PM Nov 25.
+Log: logs/pacing.md. The weekly-token-burn cron body already carries the 95% rule.
+
+## Matrix 26 leftovers DONE + Matrix 27 designed — Thu Nov 19, 2026 (subagent run)
+
+- 80 DAgger gate: KILLED as a stability fix. Built train_comp80.py (68 gate verbatim + DAgger loop; scm.py gained last_ctrl_inputs, detached diagnostic, no behavior change). Smoke passed (rcopy 46.6%, buffer 8192, disagreement 46.4%). Seed 0 (617 s): rcopy 99.70%, pop 2.49%, depth 25.67, probe 1.119, gold out-pop 4.9% — push-heavy basin, probe rose through DAgger like 70's. Seed 1 (626 s): rcopy 98.57%, pop 43.28%, depth 0.07, probe 0.375, gold out-pop 91.2% — opposite degenerate basin (pops everything, depth ~0). Disagreement non-trivial both seeds (15.2%/13.0%), buffer output share 23.4%, buffer used all 1399 steps — the mechanism ran correctly and still failed. Supervision family closed for this stack. No joint. Results: torch-comp80-gate-rcopy(-seed1).json.
+- 83 probe re-check: probe83.py re-run verbatim — replicates exactly (hidden 73.75% / top 73.10%, output window 76.79% / 59.78%). Stays PROBE-WEAK; adversarial build stays unrun.
+- train_trm_anchor.py resume fix: the matrix-25 crash (200-step smoke resuming a 1500-step checkpoint, ZeroDivisionError at final_train_loss) was already closed by checkpoint.py's before_step guard (verified: smoke with --resume starts fresh, smoke_pass true). Added a trainer-local guard anyway — refuses any checkpoint at/past the run's step count and starts fresh — verified with a monkeypatched test forcing latest() to return the step-1500 checkpoint (refused, smoke_pass true). No training behavior changed.
+- Matrix 27 DESIGNED (no training): candidates/85-stack-ttt-hybrid.md (81 stack + TTT, WT2 bar ≤3.50), candidates/86-param-matched-81-rematch.md (81 shrunk to 693,121 ±1%, WT2 bar <8.847), candidates/87-balanced-stack.md (depth budget above 16 + push cost 0.01, WT2 bar ≤4.69 with depth ≤32, pop ≥5%, push ≥10%). Spec: scripts/matrix-specs/matrix27.spec (dry-run validated; note the estimator overstates comp81_joint ~9.5x, 86 guard is CPU-decidable, use --force-cpu). 87's joint is inherited from 81 (pressures are charlm-only), not re-run.
+- Repo: tasks.md claimed (commit eb9552d); results + specs + trainers sync pending via the hub-watch tick / sync script.

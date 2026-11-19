@@ -15,7 +15,7 @@
   "final_train_loss": 4.0202511167526245,
   "eval_loss": 3.990078592300415,
   "heldout_accuracy": 0.078515625,
-  "seconds": 15.5,
+  "seconds": 14.4,
   "trm_z_delta": 1.5147439241409302,
   "read_map_identity_fro": 5.6569,
   "read_map_dist_from_identity_l1": 0.0706,
