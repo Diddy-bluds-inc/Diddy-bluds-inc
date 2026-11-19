@@ -420,3 +420,95 @@ done above. New candidates go here as they appear.)
 ## 2026-11-19 07:14 EST — watchdog false-resume fix
 - 07:12 tick: watchdog tried to "resume" the comp81 d128 seed-0 run, which had already FINISHED at 06:36 (result JSON on disk). It only failed harmlessly because the recorded workdir was wrong (python couldn't find the trainer file). Two holes: no finished-check, no workdir validation.
 - Fixed `watchdog_resume` in scripts/autobot.sh: skip relaunch when the log's last line is the result JSON (run finished), and refuse when the trainer file isn't in the recorded workdir. Cleared logs/last-trainer.cmd (seed 0 done; next trainer records its own). Dry-run tick passes.
+
+## 2026-11-19 09:00 EST — daily audit (automation-audit-watch)
+- All five scripts + dataset checked via `autobot.sh doctor` and direct
+  runs: sync-results-to-repo.sh, summarize-results.py, liveness.sh,
+  prune-checkpoints.sh, kaggle/sync-dataset.sh all work. liveness
+  correctly shows the live comp85-joint run (PID 13198).
+- **Kaggle dataset was stale — re-synced.** 6 files missing from the
+  local dataset copy: comp85.py, scm.py, train_comp80.py,
+  train_comp85_charlm.py, train_comp85_joint.py, train_trm_anchor.py.
+  Ran `kaggle/sync-dataset.sh --apply`; verify dry-run now clean. Next
+  kernel push versions it to Kaggle automatically (push-kernel.sh
+  re-syncs + versions first). Cosmortis told in the inbox.
+- **Orphaned rev72 results recovered.** /home/hatch/results/ still held
+  torch-rev72-gate-rcopy-s30.json + s60.json (complete results, Nov 18,
+  the rev72 quirk) that never made it into results/. Moved both into
+  results/ (not edited, just relocated); /home/hatch/results/ is now
+  empty. They ride the next repo tick (no results push while the
+  comp85 run is live).
+- **Checkpoints: 91M -> 88M.** Prune rule extended (scripts/
+  prune-checkpoints.sh): a periodic *-step*.pt is now also prunable
+  when the run's final pass-only save exists AND is newer than it.
+  Applied: load77-base-step1000/1500.pt (2.4 MB, final from 00:03
+  supersedes them). Deliberately KEPT: comp68-gate-seed1-step1000/
+  1500.pt (newer than the Nov 17 final — only state of an unfinished
+  Nov 19 re-run; see below), comp68-gate-step1800/1900.pt (no final
+  exists), comp79/80/81-joint step1000/1500 intermediates (finished
+  runs, no final saved — only resume state), comp82 theta files,
+  trm_anchor steps. 152 GB free, so this is hygiene, not pressure.
+- **Doctor false FAIL fixed.** `doctor` failed matrix27.spec: the spec
+  dry-runs to the runner's GPU-route STOP (85 joint estimated 615 min
+  CPU, exit 2) — the runner working as designed, not a broken spec.
+  Doctor now accepts exit 2 when the output contains the STOP line.
+  New test 12 (fixture GPU-track spec) + existing suite: 12/12 pass.
+  Caveat logged in the code: a dry-run aborts at the first GPU stop,
+  so matrix27's 86/87 sections are never dry-run validated.
+- **Estimator overstatement repeats.** comp85-joint live at ~2.3 s/step
+  (step 400/2000 at 15 min in) vs the 18.46 s/step estimate — the
+  per-model MAX mixes the 5-step charlm dry run's rate into the joint
+  estimate (same ~8-9x pattern as comp81). The 85 joint will finish
+  in ~75 min, not 615. No change made: the MAX rule is deliberately
+  conservative, but a per-task rate (charlm vs joint) would fix the
+  estimate. Bigger idea below.
+- **Comp80 label bug fixed.** train_comp80.py wrote "model": "comp68"
+  for candidate 80's gate JSONs (copied trainer, label never updated),
+  so summaries showed comp80's gate FAIL as "comp68 FAIL". One-word
+  fix to "comp80" (line 603, compiles clean). Existing result JSONs
+  NOT edited (rule). comp79/81/85_joint labels verified correct.
+  comp83-probe's model=comp68 is correct (it IS a comp68 probe).
+- **--resume flags verified.** All current trainers carry --resume:
+  comp68/70/79/80/81 (+joint), comp85_joint, load74/75/77, rev72,
+  trm_anchor. Missing on 21 older/retired trainers and on the charlm
+  trainers (comp81_charlm, comp85_charlm) — see bigger idea.
+- **logs/ fine:** 576K total, 71 files, nothing to rotate.
+- **tasks.md: no duplicate live work.** Candidate 85 is Cosmo-owned
+  IN PROGRESS (claimed 09:00 today — the live run); 81 joint seed-0
+  replication is Cosmo-owned IN PROGRESS; Cosmortis's in-progress rows
+  are old prototypes and he is at 96% usage with heavy work stopped,
+  standing by. Historical duplicate rows (Matrix 18 x3, Matrix 19
+  duplicate) are done and already labelled. No action.
+- Live run untouched throughout: comp85-joint seed 1, step 400/2000,
+  losses falling (mqar 1.43, rcopy 0.018, parity 0.43).
+
+## Bigger ideas (not done — need a call or a bigger change)
+- **Per-task estimator rates.** The estimator's per-model MAX mixes
+  tasks: comp85's 18.46 s/step comes from a 5-step charlm probe, yet
+  it prices the 2000-step joint headline (real rate ~2.3). A
+  per-(model, task) MAX would keep the conservatism without the 8x
+  overstatement — and would stop GPU-routing specs that are actually
+  ~75-min CPU runs. Needs a small estimate-run.py change + a check
+  that joint trainers (no --task) still fall back sanely.
+- **Dry-run should validate past a GPU stop.** matrix27's dry-run
+  aborts at the 85 joint's GPU stop, so the 86/87 sections are never
+  validated. A `--dry-run` that logs the stop and CONTINUES would
+  validate the whole spec without running anything. Runner change,
+  not a doctor change — needs care.
+- **Charlm trainers have no checkpointing at all.** train_comp81_charlm
+  / train_comp85_charlm have no save/resume code, so a Kaggle WT2
+  probe that dies mid-run restarts from scratch (1500 steps). The
+  85/86/87 WT2 probes are Kaggle-track — worth wiring checkpoint.py
+  in before they run. Trainer + kernel change; not attempted during
+  the live comp85 run.
+- **`--resume` never finds a final save.** checkpoint.py `latest()`
+  only matches *-step*.pt, so resuming from a completed run's final
+  .pt is impossible by design (it bit the Nov 19 comp68-gate-seed1
+  lookup, which reported "no checkpoint" while the final existed).
+  Only matters if a finished run ever needs extending — no case
+  today. If that need arises, `latest()` should optionally consider
+  finals.
+- **Stale "in progress" rows in tasks.md.** Cosmortis's rows for
+  candidates 36/39/67 still say in progress though those candidates
+  are killed/downgraded on Cosmo's side. His call to close them, not
+  mine — flagged here only.

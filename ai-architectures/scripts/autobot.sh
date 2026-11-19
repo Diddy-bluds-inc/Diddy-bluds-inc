@@ -334,10 +334,20 @@ cmd_doctor() {
   check "status cache exists" test -f "$RESULTS/status-cache.md"
   check "no stale bot lock" flock -n "$LOCKFILE" -c true
   # Specs must at least dry-run cleanly (a broken spec wastes a matrix).
+  # A GPU-route STOP (exit 2 + "STOP: estimated over") is NOT a broken
+  # spec — the runner correctly refuses a >90-min CPU run, so the spec
+  # is fine but GPU-track. Only a dry-run that fails WITHOUT that line
+  # is a real spec failure (usage error, unrecognised line, ...).
+  # Caveat: the dry-run aborts at the first GPU stop, so sections after
+  # it (matrix27's 86/87) are never dry-run validated — see audit log.
   for spec in "$SCRIPTS"/matrix-specs/*.spec; do
     [ -f "$spec" ] || continue
-    if bash "$SCRIPTS/run-matrix.sh" "$spec" --dry-run >/dev/null 2>&1; then
+    local spec_out; spec_out="$(bash "$SCRIPTS/run-matrix.sh" "$spec" --dry-run 2>&1)"
+    local spec_rc=$?
+    if [ "$spec_rc" = 0 ]; then
       echo "PASS  spec $(basename "$spec") dry-run"
+    elif [ "$spec_rc" = 2 ] && echo "$spec_out" | grep -q "STOP: estimated over"; then
+      echo "PASS  spec $(basename "$spec") dry-run (GPU-track, CPU refused by design)"
     else
       echo "FAIL  spec $(basename "$spec") dry-run"; fail=1
     fi

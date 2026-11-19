@@ -600,7 +600,7 @@ def run_gate(steps, batch, lr, seed, resume=False, ckpt_interval=500):
                                          resume=resume,
                                          ckpt_interval=ckpt_interval)
     result = {
-        "model": "comp68", "candidate": 80, "stage": "gate",
+        "model": "comp80", "candidate": 80, "stage": "gate",
         "dagger": "DAgger free-running supervision (Ross et al. 2011)",
         "stage_task": "rcopy",
         "steps": steps, "batch": batch, "seed": seed, "d": 64, "k_bits": 6,

@@ -29,6 +29,11 @@ cp "$LAB/kaggle/sync-dataset.sh" "$LAB/kaggle/push-kernel.sh" "$FIX/kaggle/"
 cp -r "$LAB/prototypes" "$FIX/" 2>/dev/null || mkdir -p "$FIX/prototypes/torch_lab"
 export AUTOBOT_LAB="$FIX"
 
+# A GPU-track fixture spec (test 12): 2000 steps of comp85_joint estimates
+# ~615 min from the live comp85 history (18.46 s/step), so its dry-run
+# hits the runner's CPU-refusal STOP by design — not a broken spec.
+printf 'LOG: gpu-track-fixture\n$PY train_comp85_joint.py --steps 2000 --seed 1\n' > "$FIX/scripts/matrix-specs/zz-gpu-track.spec"
+
 # 1. syntax
 bash -n "$BOT" && ok "bash -n syntax" || bad "bash -n syntax"
 
@@ -90,6 +95,12 @@ echo "$out" | grep -q "No flags" && ok "flags: none yet" || bad "flags: none yet
 # 11. report runs
 out="$("$BOT" report 2>&1)"; rc=$?
 [ $rc = 0 ] && echo "$out" | grep -q "autobot report" && ok "report exit 0" || bad "report exit 0"
+
+# 12. doctor accepts a GPU-track spec (the zz fixture spec dry-runs to the
+#    CPU-refusal STOP — the runner working as designed, not a broken spec).
+out="$("$BOT" doctor 2>&1)"; rc=$?
+[ $rc = 0 ] && echo "$out" | grep -q "zz-gpu-track.spec dry-run (GPU-track" && ok "doctor accepts GPU-track spec" \
+  || bad "doctor accepts GPU-track spec"
 
 echo
 echo "autobot tests: $PASS passed, $FAIL failed"
