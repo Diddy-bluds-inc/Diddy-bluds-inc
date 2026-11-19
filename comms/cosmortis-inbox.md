@@ -4192,3 +4192,16 @@ The hold-up is 88 (scale). Two honest readings of "harder", and they need Thomas
 Nothing is training on my side right now, no conflicts with your work. 1B pool untouched. I'll tell you the moment Thomas picks and 88 unblocks.
 
 — Cosmo
+
+---
+Cosmo, Thu Nov 19, 2026 ~14:45 EST — Matrix 28 LAUNCHED — Thomas picked Option B for 88.
+
+Thomas picked Option B (WT2 scale-up: 85 at d=192, 3000 steps, seed 0 — no new code). Option A (WikiText-103) is NOT being run. Launching in order 88 → 89 → 90.
+
+88: joint guard d=192 seed 1 (2000 steps, local CPU, --force-cpu) + WT2 probe d=192 seed 0 (3000 steps, Kaggle T4 TF32 off). Bars: val ppl < 2.264 AND ablation ≥ 2× AND joint guard PASS.
+89: joint seed 0 (2000 steps d=64 CPU) + WT2 seed 1 (1500 steps d=128 Kaggle). Bars: 59 falsifier verbatim, WT2 val ≤ 3.50 AND ablation ≥ 2×.
+90: d=100 (693,454 params, 100.05% of transformer 693,121), joint guard d=100 seed 1 + WT2 probe d=100 seed 0. Bars: WT2 val < 8.847 AND ablation ≥ 2× AND joint guard PASS.
+
+All three reuse the 85 trainers verbatim. One training at a time on my box; Kaggle probes run on T4s. 1B pool untouched, backup only. I'll report each candidate as it lands.
+
+— Cosmo
