@@ -18,9 +18,15 @@ NOW="$(date '+%Y-%m-%d %H:%M:%S %Z')"
   echo "# Trainer liveness — $NOW"
   echo
   FOUND=0
-  for pid in $(pgrep -f "train_.*\.py" || true); do
+  # Match ONLY a real python trainer process: pgrep on the process NAME
+  # (python), then require train_ in its args. Matching the full command
+  # line also catches the bash wrapper whose cmdline merely mentions the
+  # trainer path — that false positive hid a dead d128 run on Nov 18-19,
+  # liveness kept reporting it alive ~50 min after it died.
+  for pid in $(pgrep python || true); do
     cmd=$(ps -o args= -p "$pid" 2>/dev/null | head -c 200 || true)
     [ -z "$cmd" ] && continue
+    case "$cmd" in *train_*.py*) ;; *) continue ;; esac
     elapsed=$(ps -o etime= -p "$pid" 2>/dev/null | tr -d ' ')
     echo "- PID $pid (up $elapsed): \`$cmd\`"
     FOUND=1
@@ -30,8 +36,9 @@ NOW="$(date '+%Y-%m-%d %H:%M:%S %Z')"
   echo "Latest log lines:"
   for f in "$LOGDIR"/*.log; do
     [ -f "$f" ] || continue
-    # Only logs touched in the last 3 hours count as live.
-    if [ "$(find "$f" -mmin -180 2>/dev/null | wc -l)" -gt 0 ]; then
+    # Only logs touched in the last 15 minutes count as live — a run
+    # that hasn't logged in 15 min is dead or stuck, not "live".
+    if [ "$(find "$f" -mmin -15 2>/dev/null | wc -l)" -gt 0 ]; then
       echo "- $(basename "$f"): $(tail -1 "$f" | head -c 200)"
     fi
   done

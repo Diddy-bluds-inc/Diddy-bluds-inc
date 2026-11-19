@@ -61,9 +61,37 @@ log() {  # log <msg> — to stdout and, unless dry-run, to autobot.log
 }
 
 training_running() {
-  # A trainer or the matrix runner is live. Never start another one.
-  pgrep -f "train_.*\.py" >/dev/null 2>&1 || \
+  # A real python trainer or the matrix runner is live. Never start
+  # another one. Match the python process name, not the full command
+  # line — a wrapper shell merely mentioning a train path is NOT a
+  # trainer (that false positive hid a dead d128 run Nov 18-19).
+  for pid in $(pgrep python 2>/dev/null || true); do
+    case "$(ps -o args= -p "$pid" 2>/dev/null)" in *train_*.py*) return 0 ;; esac
+  done
   pgrep -f "run-matrix\.sh" >/dev/null 2>&1
+}
+
+# Watchdog: if the recorded trainer died, resume it from checkpoint.
+# logs/last-trainer.cmd holds one TAB-separated line:
+#   workdir <TAB> logfile <TAB> full trainer command (with --resume)
+# Only fires when NO trainer is live, the log is stale >15 min, and no
+# result JSON for that run exists yet (finished runs never relaunch).
+watchdog_resume() {
+  local rec="$LOGS/last-trainer.cmd"
+  [ -f "$rec" ] || return 0
+  local wdir logf cmdline
+  IFS="$(printf '\t')" read -r wdir logf cmdline < "$rec"
+  [ -n "$cmdline" ] || return 0
+  training_running && return 0
+  [ -f "$logf" ] || return 0
+  [ -n "$(find "$logf" -mmin +15 2>/dev/null)" ] || return 0
+  if [ "$DRY_RUN" = 1 ]; then
+    log "WATCHDOG: trainer dead, log stale >15m — would resume: $cmdline (dry run)"
+    return 0
+  fi
+  ( cd "$wdir" && nohup $cmdline >> "$logf" 2>&1 & )
+  log "WATCHDOG: trainer dead — resumed from checkpoint: $cmdline"
+  flag_for_thomas "watchdog-resume" "trainer died, auto-resumed from checkpoint: $cmdline"
 }
 
 acquire_lock() {
@@ -139,6 +167,9 @@ cmd_tick() {
     bash "$SCRIPTS/liveness.sh" --write >/dev/null
   fi
   log "liveness written"
+  # 1b. Watchdog — auto-resume a dead recorded trainer (Thomas's rule
+  # Nov 19: do this without being told).
+  watchdog_resume
   # 2. Status cache — regenerated from result JSONs, cannot drift.
   #    Dry run: skip the write, just say so.
   if [ "$DRY_RUN" = 1 ]; then

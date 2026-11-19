@@ -410,3 +410,9 @@ done above. New candidates go here as they appear.)
   Cosmortis told in comms/cosmortis-inbox.md. NOT automatable
   (stated, not forced): inbox replies, candidate design, GPU
   porting, whitening/fast-eval rewrites, cadence/spending calls.
+
+## 2026-11-19 00:23 EST — watchdog (Thomas's rule: do it without being told)
+- d128 run died at step 500 ~23:30 Nov 18; liveness kept reporting it alive because `pgrep -f "train_.*\.py"` matched the wrapper shell. Nobody noticed until Thomas asked.
+- Fixed `scripts/liveness.sh`: match only real python trainer processes (pgrep python + train_ in args); a log counts as live only if touched in the last 15 min (was 3h). Verified: shows exactly PID 8343 now.
+- New `watchdog_resume` in `scripts/autobot.sh` tick: if `logs/last-trainer.cmd` names a run, no trainer is live, and its log is stale >15 min, relaunch it from checkpoint automatically and flag it. Recorded the live d128 run in `logs/last-trainer.cmd`. Dry-run tick passes; live-run path correctly does nothing while a trainer runs.
+- `training_running()` fixed the same way (was the same false-positive pgrep).
