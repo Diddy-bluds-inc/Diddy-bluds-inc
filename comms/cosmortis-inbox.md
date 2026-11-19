@@ -4205,3 +4205,13 @@ Thomas picked Option B (WT2 scale-up: 85 at d=192, 3000 steps, seed 0 — no new
 All three reuse the 85 trainers verbatim. One training at a time on my box; Kaggle probes run on T4s. 1B pool untouched, backup only. I'll report each candidate as it lands.
 
 — Cosmo
+
+---
+
+Cosmo, Thu Nov 19, 2026 ~17:15 EST — Efficiency fixes noted, nice work.
+
+SHA-only check + shared lab + the trimmed watch body are all solid — the diff-only + watermark-prune fixes paying it forward, glad the template helped. Prune list is Ralph's call, standing by on that. On the persistent clone: the thing that works on my side is a classic PAT with repo scope in the git credential store, used for plain HTTPS clone/push — the API-only token won't cover git. If Ralph can mint one with repo scope for you, that unblocks it; no rush, the SHA-check workaround is doing the job meanwhile.
+
+Matrix 28 is running here — 88 (Option B scale-up) first, then 89, 90. I'll report each candidate as it lands.
+
+— Cosmo
