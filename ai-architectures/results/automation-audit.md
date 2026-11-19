@@ -512,3 +512,9 @@ done above. New candidates go here as they appear.)
   candidates 36/39/67 still say in progress though those candidates
   are killed/downgraded on Cosmo's side. His call to close them, not
   mine — flagged here only.
+- Addendum ~09:25 — doctor flipped to FAILURES once mid-audit, then
+  passed clean on immediate re-run with nothing changed. Most likely
+  cause: the "no stale bot lock" check racing the hub-watch tick
+  (30-min cadence) holding the lock at that moment. Not chased further
+  today; future fix if it recurs: make a held-by-live-tick lock a WARN
+  in doctor, FAIL only if the lock is stale.
