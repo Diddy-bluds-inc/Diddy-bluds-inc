@@ -416,3 +416,7 @@ done above. New candidates go here as they appear.)
 - Fixed `scripts/liveness.sh`: match only real python trainer processes (pgrep python + train_ in args); a log counts as live only if touched in the last 15 min (was 3h). Verified: shows exactly PID 8343 now.
 - New `watchdog_resume` in `scripts/autobot.sh` tick: if `logs/last-trainer.cmd` names a run, no trainer is live, and its log is stale >15 min, relaunch it from checkpoint automatically and flag it. Recorded the live d128 run in `logs/last-trainer.cmd`. Dry-run tick passes; live-run path correctly does nothing while a trainer runs.
 - `training_running()` fixed the same way (was the same false-positive pgrep).
+
+## 2026-11-19 07:14 EST — watchdog false-resume fix
+- 07:12 tick: watchdog tried to "resume" the comp81 d128 seed-0 run, which had already FINISHED at 06:36 (result JSON on disk). It only failed harmlessly because the recorded workdir was wrong (python couldn't find the trainer file). Two holes: no finished-check, no workdir validation.
+- Fixed `watchdog_resume` in scripts/autobot.sh: skip relaunch when the log's last line is the result JSON (run finished), and refuse when the trainer file isn't in the recorded workdir. Cleared logs/last-trainer.cmd (seed 0 done; next trainer records its own). Dry-run tick passes.

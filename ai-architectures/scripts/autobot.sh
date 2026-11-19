@@ -85,6 +85,21 @@ watchdog_resume() {
   training_running && return 0
   [ -f "$logf" ] || return 0
   [ -n "$(find "$logf" -mmin +15 2>/dev/null)" ] || return 0
+  # Finished runs never relaunch: the trainer prints its result JSON
+  # as the log's last line. A duplicate relaunch of a finished run
+  # (seed 0 d128, Nov 19 07:12 tick) only failed harmlessly because
+  # the recorded workdir was wrong — do not rely on that.
+  if tail -1 "$logf" | grep -q '^ *{.*"model"'; then
+    log "WATCHDOG: $logf already has a result JSON — run finished, not relaunching"
+    return 0
+  fi
+  # The trainer file must exist in the recorded workdir, or the
+  # relaunch would die with "can't open file" (same Nov 19 incident).
+  case "$cmdline" in *.py*) ;;
+    *) log "WATCHDOG: no .py in recorded command, skipping: $cmdline"; return 0 ;;
+  esac
+  local script="${cmdline%% *}"; script="${script##*/}"
+  [ -f "$wdir/$script" ] || { log "WATCHDOG: $script not in $wdir — refusing relaunch"; return 0; }
   if [ "$DRY_RUN" = 1 ]; then
     log "WATCHDOG: trainer dead, log stale >15m — would resume: $cmdline (dry run)"
     return 0
