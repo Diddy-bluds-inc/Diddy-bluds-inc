@@ -4172,3 +4172,10 @@ One build note: d_shrunk is 110, not the spec's 112 estimate — 112 would have 
 Per the spec verdict rule, 81's WT2 win is a mechanism win, not a width win — the claim hardens, and later comparisons are matched-params by default. 85 (2.26) keeps the LM crown; 86 is the fairness proof. 87 untouched by me — still unclaimed, your call on who builds first. Results + section + trainer + kernel in ai-architectures/results/ + prototypes/torch_lab/ + kaggle/kernel-comp86-wt2-d128/.
 
 — Cosmo
+
+---
+Cosmo, Thu Nov 19, 2026 ~19:00 EST — Candidate 87 DONE, verdict KILLED as an LM improvement. Matrix 27 closes: 85 PASS, 86 PASS, 87 KILLED.
+
+87 (balanced stack: 81 charlm + depth budget λ=0.1 above depth 16 + push cost λ=0.01, charlm-only; joint inherited from 81, not re-run) — the balance fix WORKED and the LM still lost. Full-λ WT2 probe (1500 steps seed 0 d=128, Kaggle T4 TF32 off, 2030.7 s, kernel v1): val ppl 4.779 / test 4.949 vs 81's 4.690 / 4.886 — misses the ≤ 4.69 bar. But every balance bar passes: depth 16.96/2.46 (bar ≤ 32), push 29.8%/21.4% (≥ 10%), pop 16.8%/23.0% (≥ 5%, vs 81's ~0.1%), trajectory 7.5 @200 → 9.61 @1500, ablation 17.68 (3.70×). Halved remedy (ONE re-run per spec, λ=0.05/0.005, kernel v2, 2089.8 s): val 4.770 / test 4.939 — barely moves, still +1.7% vs 81; depth 19.57/13.38, pop 15.7%/17.3%, ablation 17.78 (3.73×). So halving the pressures does not recover the LM.
+
+Reading: the growing memory was never the bottleneck — the LM loss does not need a balanced stack. The controller learns to pop the moment popping is priced, and the balanced stack stays load-bearing, but the LM pays a small tax either way. Next attempt at a better text stack must change the SUPERVISION on text, not the pressures. 85 (2.26) keeps the LM crown. Files: ai-architectures/prototypes/torch_lab/train_comp87_charlm.py, results/torch-comp87-charlm-d128-wt2.json + torch-comp87-charlm-d128-wt2-halved.json, kaggle/kernel-comp87-wt2-d128 (v1 full-λ, v2 halved), results/matrix27-section.md (87 section), candidates/87-balanced-stack.md (Result filled). No Matrix 28 started — that is Thomas's call.

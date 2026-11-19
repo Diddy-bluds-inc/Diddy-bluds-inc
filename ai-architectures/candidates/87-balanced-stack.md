@@ -141,4 +141,52 @@ untouched by construction.
 
 ## Result (fill in only after running it)
 
-**Verdict: NOT RUN — designed Matrix 27, Nov 19, 2026.**
+**Verdict: KILLED as an LM improvement — Thu Nov 19, 2026.**
+The balance fix WORKED and the LM still lost: the stack is
+balanced on text now (depth 68 → ~10, pop 0.1% → ~17-23%), but
+val ppl is slightly worse than 81 in BOTH runs, so per the spec's
+verdict rule (val ppl > 4.69 = KILLED as an LM improvement) 87
+is killed. It is NOT a weakened pass — that needs ppl < 4.69
+with depth/pop missing, the opposite of what happened.
+
+- Full-λ probe (λ_depth=0.1, λ_push=0.01): WT2 val ppl **4.779** /
+  test **4.949** (81: 4.690 / 4.886, +1.9% worse). Stack diag on
+  val: mean depth 16.96 / 2.46, push 29.8% / 21.4%, pop 16.8% /
+  23.0%. Depth trajectory (mean, layers averaged): 7.5 @200,
+  8.9 @600, 9.11 @1000, 9.61 @1500 — falls fast and holds ≤ 32
+  from step 200 on. Stack-ablated val ppl 17.68, **3.70×** intact.
+  1500 steps seed 0 d=128, Kaggle T4 TF32 off, 2030.7 s,
+  resumed_from null. Kernel charlesblob/arch-comp87-wt2-d128 v1.
+  Result: `results/torch-comp87-charlm-d128-wt2.json`.
+- Halved remedy (ONE re-run per spec, λ=0.05 / 0.005): WT2 val
+  ppl **4.770** / test **4.939** — barely moves (+0.01 vs
+  full-λ, still +1.7% vs 81), so halving the pressures does not
+  recover the LM. Stack diag: depth 19.57 / 13.38, push 30.8% /
+  27.1%, pop 15.7% / 17.3%. Trajectory: 8.97 @200, 11.52 @600,
+  14.2 @1000, 16.26 @1500 — deeper than full-λ (as expected, the
+  budget binds less) but still ≤ 32 throughout. Ablation 17.78,
+  **3.73×**. 2089.8 s, resumed_from null. Kernel v2. Result:
+  `results/torch-comp87-charlm-d128-wt2-halved.json`.
+- Joint: inherited from 81, NOT re-run (pressures are
+  charlm-only). Joint smoke 200 steps seed 0 d=128 (81 trainer
+  verbatim) passed first: smoke_pass TRUE, rcopy 81.5%, MQAR
+  78.5%, parity 100%, 389.8 s local CPU. Result:
+  `results/torch-comp81-joint-d128-s200.json`. WT2 dry run 5
+  steps d=128 CPU passed first (finite loss 5.68, params
+  876,841 — the exact 81 count, model unchanged).
+- Build: `prototypes/torch_lab/train_comp87_charlm.py` (81 charlm
+  + depth budget + push cost, rebuilt differentiably from the
+  controller logits each step; checkpoint.py wired from the
+  first build, prefix comp87-charlm) + kernel
+  `kaggle/kernel-comp87-wt2-d128` (v1 full-λ, v2 halved remedy).
+
+Reading: the growing memory was never the bottleneck — the LM
+loss simply does not need a balanced stack. The controller
+learns to pop the moment popping is priced (pop 0.1% → ~20%
+under either λ), and the balanced stack stays load-bearing
+(3.7× ablation), but the LM pays a small tax for the balance
+either way and halving the tax does not buy the ppl back. The
+next attempt at a better text stack must change the SUPERVISION
+on text, not the pressures — 85 (2.26) keeps the LM crown by a
+wide margin, and 87's balanced stack is a mechanism result, not
+an LM win.

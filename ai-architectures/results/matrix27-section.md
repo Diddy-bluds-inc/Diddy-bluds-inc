@@ -1,8 +1,8 @@
-# Matrix 27 — 85 (hybrid) — 86 (param-matched rematch) — 87 NOT RUN
+# Matrix 27 — 85 (hybrid) — 86 (param-matched rematch) — 87 (balanced stack)
 
 > Matrix 27 designed Nov 19, 2026 on the 81 findings. This section
-> covers candidates 85 and 86. 87 (balanced stack) is unrun —
-> separate claim.
+> covers candidates 85, 86 and 87. Matrix 27 is now complete:
+> 85 PASS, 86 PASS, 87 KILLED as an LM improvement.
 
 ## Candidate 85 — 81 + TTT Hybrid: PASS (new all-rounder + new LM crown)
 
@@ -131,3 +131,78 @@ at the narrower width (MQAR 91.29 vs 89.24), so the shrink cost the
 mechanism nothing on exact tasks and almost nothing on text. The
 remaining gap to 85 (2.26) and TRM+TTT (2.86) is the TTT layer, not
 params — 86 closes the fairness question, 85 holds the crown.
+
+## Candidate 87 — Balanced Stack: KILLED as an LM improvement
+
+**Verdict: KILLED as an LM improvement.** The balance fix worked
+and the LM still lost — the stack is balanced on text now, but
+val ppl is slightly worse than 81 in both runs. Not a weakened
+pass (that needs ppl < 4.69 with depth/pop missing — the opposite
+of what happened).
+
+### Build
+
+- `prototypes/torch_lab/train_comp87_charlm.py`: the 81 charlm
+  trainer + depth budget (λ_depth=0.1 · mean(max(0, depth−16)/16),
+  zero while depth ≤ 16) + push cost (λ_push=0.01 · mean(push
+  rate)), charlm-only. The terms are rebuilt differentiably from
+  each stack mixer's `last_ctrl_logits` each step (softmax at the
+  current tau, depth replayed as max(0, depth + push − pop)) —
+  no model change, Comp68Model unchanged, params 876,841, the
+  exact 81 count. Checkpoint.py wired from the first build
+  (`--resume` + `--ckpt-interval`, prefix comp87-charlm,
+  `resumed_from` in the result JSON). Depth-trajectory diagnostic:
+  mean end-of-seq depth per 200-step window.
+- Joint legs inherited from 81 (passed both seeds d=64/d=128),
+  NOT re-run — the pressures never touch joint steps.
+- Smokes passed first: joint smoke 200 steps seed 0 d=128 (81
+  trainer verbatim), 389.8 s local CPU, smoke_pass TRUE (rcopy
+  81.5%, MQAR 78.5%, parity 100%); WT2 dry run 5 steps d=128 CPU,
+  31.8 s, finite loss 5.68, depth diagnostics printing (depth
+  term already live at 0.029 by step 5). Results:
+  `results/torch-comp81-joint-d128-s200.json` and
+  `results/torch-comp87-charlm-d128-s5-wt2.json`. (First joint
+  smoke attempt died ~step 100 when the agent service restarted
+  mid-run; re-ran clean under systemd-run --scope.)
+
+### WT2 probe — full λ (kernel v1)
+
+1500 steps, seed 0, d=128, Kaggle T4, TF32 off, 2030.7 s,
+resumed_from null. Val ppl **4.779** / test **4.949** (81: 4.690 /
+4.886) — misses the ≤ 4.69 bar by 1.9%. But every balance bar
+passes: mean depth 16.96 / 2.46 (bar ≤ 32), push 29.8% / 21.4%
+(bar ≥ 10%), pop 16.8% / 23.0% (bar ≥ 5%, vs 81's ~0.1%).
+Depth trajectory (layers averaged): 7.5 @200, 8.67 @400, 8.9
+@600, 9.01 @800, 9.11 @1000, 9.25 @1200, 9.41 @1400, 9.61 @1500 —
+falls fast and holds ≤ 32 from step 200 on. Stack-ablated val
+ppl 17.68, **3.70×** intact (bar ≥ 2×) — the balanced stack is
+still load-bearing. GPU smoke 30 steps passed first (loss 3.20,
+val ppl 12.90). Kernel `kaggle/kernel-comp87-wt2-d128`
+(charlesblob/arch-comp87-wt2-d128, v1). Result:
+`results/torch-comp87-charlm-d128-wt2.json`.
+
+### WT2 probe — halved remedy (kernel v2, the ONE re-run)
+
+Per the spec, one halving of each λ (0.05 / 0.005) and one re-run
+— not repeated tuning. Val ppl **4.770** / test **4.939** —
+barely moves (+0.01 vs full-λ, still +1.7% vs 81), so halving
+does not recover the LM. Balance bars still pass: depth 19.57 /
+13.38, push 30.8% / 27.1%, pop 15.7% / 17.3%; trajectory 8.97
+@200, 11.52 @600, 14.2 @1000, 16.26 @1500 — deeper than full-λ
+(the budget binds less) but ≤ 32 throughout. Ablation 17.78,
+**3.73×**. 2089.8 s, resumed_from null. Kernel v2. Result:
+`results/torch-comp87-charlm-d128-wt2-halved.json`.
+
+### Reading
+
+The growing memory was never the bottleneck — the LM loss
+simply does not need a balanced stack. The controller learns to
+pop the moment popping is priced (pop 0.1% → ~20% under either
+λ, depth 68 → ~10-16), and the balanced stack stays
+load-bearing (3.7× ablation), but the LM pays a small tax for
+the balance either way and halving the tax does not buy the ppl
+back. The next attempt at a better text stack must change the
+SUPERVISION on text, not the pressures. 85 (2.26) keeps the LM
+crown by a wide margin; 87's balanced stack is a mechanism
+result, not an LM win. Matrix 27 closes: 85 PASS, 86 PASS, 87
+KILLED.
