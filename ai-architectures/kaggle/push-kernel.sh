@@ -43,12 +43,16 @@ else
 fi
 
 # 2. Version the dataset (skip with --no-dataset).
+#   -r zip is MANDATORY: the CLI's dir-mode defaults to `skip`, which
+#   silently drops data/ and prototypes/ (failure #1, Nov 17; repeated
+#   Nov 19 on the comp81 push — the version created without it held
+#   only the 3 top-level files). Kaggle extracts the zips server-side.
 if [ "$NO_DATASET" = 0 ]; then
   echo "== 2. dataset version =="
   if [ "$MODE" = "--dry-run" ]; then
-    echo "[dry-run] $KAGGLE datasets version -p $LAB/kaggle/dataset -m \"sync before $TITLE push\""
+    echo "[dry-run] $KAGGLE datasets version -p $LAB/kaggle/dataset -m \"sync before $TITLE push\" -r zip"
   else
-    "$KAGGLE" datasets version -p "$LAB/kaggle/dataset" -m "sync before $TITLE push"
+    "$KAGGLE" datasets version -p "$LAB/kaggle/dataset" -m "sync before $TITLE push" -r zip
   fi
 else
   echo "== 2. dataset version skipped (--no-dataset) =="
