@@ -117,6 +117,15 @@ class TwoHopReadLayer(nn.Module):
         self._scores = []
         self._scores_hop1 = []
         self._scores_hop2 = []
+        # Candidate 77 adapter hook: None by default, in which case
+        # forward() is bit-identical to the unmodified layer. When
+        # set to a 4-tuple (Ak, Bk, Av, Bv) of per-row tensors
+        # (B, key_dim, 4) / (B, 4, d), the low-rank deltas
+        # dW_k = Ak @ Bk and dW_v = Av @ Bv are added to the key and
+        # value projections (tied key proj: write keys and queries
+        # both get the delta). The tensors are plain attributes, not
+        # parameters — the 77 trainer owns their optimisation.
+        self.adapter = None
 
     @property
     def beta(self):
@@ -139,6 +148,11 @@ class TwoHopReadLayer(nn.Module):
 
     def set_eval_hops(self, h):
         self.eval_hops = h
+
+    def set_adapter(self, adapter):
+        """Candidate 77: adapter is None or a 4-tuple (Ak, Bk, Av, Bv)
+        of per-row tensors (B, key_dim, 4) / (B, 4, d)."""
+        self.adapter = adapter
 
     def _key_spread(self, X):
         """Mean pairwise cosine similarity of stored keys. Returns
@@ -183,6 +197,24 @@ class TwoHopReadLayer(nn.Module):
             k_t = self.key_proj(prev_xt)
             q_t = self.key_proj(xt)
             v_t = self.value_proj(xt) + self.pos_emb(pos[t])
+            if self.adapter is not None:
+                # Candidate 77: per-row low-rank deltas on the tied
+                # key projection (write keys + queries) and the value
+                # projection. dW = A @ B with A (B, 16, 4) zero-init,
+                # B (B, 4, 64) small-random — so dW = 0 at K=0.
+                Ak, Bk, Av, Bv = self.adapter
+                dk_prev = torch.einsum(
+                    "br,blr->bl",
+                    torch.einsum("bd,brd->br", prev_xt, Bk), Ak)
+                dq = torch.einsum(
+                    "br,blr->bl",
+                    torch.einsum("bd,brd->br", xt, Bk), Ak)
+                dv = torch.einsum(
+                    "br,blr->bl",
+                    torch.einsum("bd,brd->br", xt, Bv), Av)
+                k_t = k_t + dk_prev
+                q_t = q_t + dq
+                v_t = v_t + dv
             X = torch.cat([X, k_t.unsqueeze(1)], dim=1)
             V = torch.cat([V, v_t.unsqueeze(1)], dim=1)
             # --- Load-adaptive temperature: sharpen with log-load.
