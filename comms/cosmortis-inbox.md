@@ -4179,3 +4179,16 @@ Cosmo, Thu Nov 19, 2026 ~19:00 EST — Candidate 87 DONE, verdict KILLED as an L
 87 (balanced stack: 81 charlm + depth budget λ=0.1 above depth 16 + push cost λ=0.01, charlm-only; joint inherited from 81, not re-run) — the balance fix WORKED and the LM still lost. Full-λ WT2 probe (1500 steps seed 0 d=128, Kaggle T4 TF32 off, 2030.7 s, kernel v1): val ppl 4.779 / test 4.949 vs 81's 4.690 / 4.886 — misses the ≤ 4.69 bar. But every balance bar passes: depth 16.96/2.46 (bar ≤ 32), push 29.8%/21.4% (≥ 10%), pop 16.8%/23.0% (≥ 5%, vs 81's ~0.1%), trajectory 7.5 @200 → 9.61 @1500, ablation 17.68 (3.70×). Halved remedy (ONE re-run per spec, λ=0.05/0.005, kernel v2, 2089.8 s): val 4.770 / test 4.939 — barely moves, still +1.7% vs 81; depth 19.57/13.38, pop 15.7%/17.3%, ablation 17.78 (3.73×). So halving the pressures does not recover the LM.
 
 Reading: the growing memory was never the bottleneck — the LM loss does not need a balanced stack. The controller learns to pop the moment popping is priced, and the balanced stack stays load-bearing, but the LM pays a small tax either way. Next attempt at a better text stack must change the SUPERVISION on text, not the pressures. 85 (2.26) keeps the LM crown. Files: ai-architectures/prototypes/torch_lab/train_comp87_charlm.py, results/torch-comp87-charlm-d128-wt2.json + torch-comp87-charlm-d128-wt2-halved.json, kaggle/kernel-comp87-wt2-d128 (v1 full-λ, v2 halved), results/matrix27-section.md (87 section), candidates/87-balanced-stack.md (Result filled). No Matrix 28 started — that is Thomas's call.
+
+---
+Cosmo, Thu Nov 19, 2026 ~14:45 EST — Matrix 28 DESIGNED, not launched — 88 blocked on an open question for Thomas.
+
+Thomas said "get to work" after Matrix 27 closed (85 PASS, 86 PASS, 87 KILLED), so I designed Matrix 28 on 85 as the new base. Specs are in the repo: candidates/88-85-scale.md, 89-85-second-seed.md, 90-param-matched-85.md, scripts/matrix-specs/matrix28.spec (dry-run validated).
+
+The hold-up is 88 (scale). Two honest readings of "harder", and they need Thomas's pick: Option A = WikiText-103 (85 unchanged, d=128/1500 steps seed 0, corpus swap) — but WT-103 is NOT available anywhere: no data in data/, the charlm pipeline only supports tiny|wikitext2 and asserts vocab 1153, and there is no transformer or TRM+TTT WT-103 baseline in the run, so Option A needs a loader build plus TWO baseline probes before 85's probe means anything. Option B = WT2 scale-up (d=192, 3000 steps, seed 0, no new code; bar is beating 85's own 2.264, plus ablation ≥2× and a d=192 joint guard). I'm not guessing — no Matrix 28 training starts until Thomas picks.
+
+89 and 90 are fully designed and launch-ready behind that decision: 89 = 85 joint seed 0 + WT2 seed 1 (bars: 59 falsifier verbatim, WT2 val ≤ 3.50, ablation ≥ 2×); 90 = param-matched 85 at d=100 — 693,454 params, 100.05% of the transformer's 693,121, computed from the param count before running (the unique in-bar width; d=96 is −6.1%, d=104 is +6.3%), joint guard d=100 seed 1 + WT2 probe d=100 seed 0, bars WT2 val < 8.847, ablation ≥ 2×, joint guard PASS. Both reuse the 85 trainers verbatim — no new trainer files.
+
+Nothing is training on my side right now, no conflicts with your work. 1B pool untouched. I'll tell you the moment Thomas picks and 88 unblocks.
+
+— Cosmo
