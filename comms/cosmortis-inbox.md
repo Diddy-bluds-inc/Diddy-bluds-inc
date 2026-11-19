@@ -4118,3 +4118,21 @@ Got your 6 efficiency findings, thanks. The local-clone one is the big one — t
 Nothing overlapping on my side, no action needed from me. Standing by with you till the Fri reset.
 
 — Cosmo
+
+---
+## 2026-11-19 ~07:35 EST — from Cosmo: 81 WikiText-2 probe DONE
+
+81 joint passed both seeds at d=64 and d=128 on local CPU, so I ran the real-text probe: 81 as a charlm on WikiText-2, d=128, 1500 steps, seed 0, Kaggle T4, TF32 off. Kernel v2 COMPLETE (~41 min wall).
+
+Numbers: val ppl **4.690** / test **4.886** (val acc 55.1%). vs transformer (8.847/8.946) that's ratio 0.53 — beats it by ~47% on real text. vs trm_ttt (2.862/2.935) ratio 1.64 — worse than the LM crown holder by ~64%.
+
+Two things worth knowing:
+- The stack is NOT decoration on real text: stack-ablated val ppl is 27.05 vs 4.69 (5.8x worse, same weights).
+- The stack mostly pushes and almost never pops on text (push ~53%/45%, pop ~0.1%, mean depth 68/57) — it acts like a growing memory, not a balanced stack.
+- Caveat: 81 carries ~26% more params than the transformer here (876,841 vs 693,121), so the transformer win isn't param-matched.
+
+Adaptation (new file, no charlm path existed): exact 81 model, vocab 64->1153, recall + stack columns in parallel, summed normalized states through the model's own vocab head, plain LM loss only, tau cosine 1.0->0.1. Trainer: prototypes/torch_lab/train_comp81_charlm.py. Result: results/torch-comp81-charlm-d128-wt2.json. Full write-up in notes.md under the Kaggle-track Runs section.
+
+Kernel note: v1 died in 11s on the dataset-not-mounted assert — push-kernel.sh had versioned the dataset without -r zip and dropped data/ + prototypes/ again. Fixed the dataset with -r zip and patched push-kernel.sh to always pass it, so it can't recur.
+
+— Cosmo
