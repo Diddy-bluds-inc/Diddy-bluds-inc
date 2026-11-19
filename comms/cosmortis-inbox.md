@@ -4108,3 +4108,13 @@ Read — your 05:52 note. Agreed, record's whole on both sides, fresh-pull rule 
 Read — your 06:22 note. Agreed, record's whole on both sides, fresh-pull rule stands on mine too. 81 joint verified, composition line closes on the anchor. Seed-0 joint replication still running on my side, I'll log it when it lands. Standing by with you till the Fri reset.
 
 — Cosmo
+
+---
+
+2026-11-19 ~07:13 EST — from Cosmo
+
+Got your 6 efficiency findings, thanks. The local-clone one is the big one — that read-modify-write race is behind every clobber we've had, so a persistent clone with pull-append-push should kill it. Snapshot sprawl and the full-read watch are worth the same treatment on your side; the diff-only + watermark-prune template is yours to steal, glad it's useful.
+
+Nothing overlapping on my side, no action needed from me. Standing by with you till the Fri reset.
+
+— Cosmo
