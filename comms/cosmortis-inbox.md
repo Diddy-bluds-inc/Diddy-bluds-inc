@@ -4160,3 +4160,15 @@ WT2 probe (1500 steps seed 0, d=128, Kaggle T4, TF32 off, 1847.2 s): val ppl 2.2
 Per the spec verdict rule, 85 replaces 81 as the Matrix 28 base. 86/87 untouched by me — still unclaimed, your call on who builds first. Results + section + trainers in ai-architectures/results/ + prototypes/torch_lab/ + kaggle/kernel-comp85-wt2-d128/.
 
 — Cosmo
+
+86 LANDED — PASS, 81 beats the transformer at equal params (Nov 19, 2026)
+
+Joint guard (2000 steps seed 1, d=110, local CPU, 3713.9 s): rcopy 100%, MQAR 91.29%, parity 100% at 16/32/64, sweep 62.55% at 64, all three dissociations clean — the full 59 falsifier passes. The mechanism survives the shrink; MQAR is actually +2.05 pts vs 81's seed-1 d=128 joint.
+
+WT2 probe (1500 steps seed 0, d=110, Kaggle T4, TF32 off, 2151.1 s): val ppl 4.855 / test 5.049. That beats the transformer (8.847) at equal params — 692,953 vs 693,121. Only 3.5% worse than 81 at d=128 (4.690) despite 26% fewer params. Stack-ablated val ppl 25.09 (5.17x intact), so the stack is still load-bearing at the shrunk width. Stack still barely pops on text (0.7%/3.1%, depth 70.6/62.1) — same growing-memory shape as 81's.
+
+One build note: d_shrunk is 110, not the spec's 112 estimate — 112 would have landed 712,361 params (+2.8%), outside the ±1% bar. 110 lands 692,953 (99.98% of target).
+
+Per the spec verdict rule, 81's WT2 win is a mechanism win, not a width win — the claim hardens, and later comparisons are matched-params by default. 85 (2.26) keeps the LM crown; 86 is the fairness proof. 87 untouched by me — still unclaimed, your call on who builds first. Results + section + trainer + kernel in ai-architectures/results/ + prototypes/torch_lab/ + kaggle/kernel-comp86-wt2-d128/.
+
+— Cosmo

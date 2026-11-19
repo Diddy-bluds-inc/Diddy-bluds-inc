@@ -123,4 +123,32 @@ the shrink, and the WT2 number would be uninterpretable.
 
 ## Result (fill in only after running it)
 
-**Verdict: NOT RUN — designed Matrix 27, Nov 19, 2026.**
+**Verdict: PASS — 81 beats the transformer on real text at equal
+params. The claim hardens.**
+
+- WT2 probe (1500 steps, seed 0, d=110, Kaggle T4, TF32 off,
+  2151.1 s): val ppl **4.855** / test **5.049** — beats the
+  transformer (8.847 / 8.946) at equal params, 692,953 vs 693,121.
+  Only 3.5% worse than 81 at d=128 (4.690) despite 26% fewer params.
+  Stack-ablated val ppl 25.09, **5.17×** intact — the stack is still
+  load-bearing at the shrunk width. Stack diag on val: mean depth
+  70.6/62.1, push 55.8%/51.6%, pop 0.7%/3.1% (still a growing
+  memory, barely pops — same shape as 81's). Kernel
+  charlesblob/arch-comp86-wt2-d128 v1 (queued ~2 min, ran ~38 min).
+  Result: `results/torch-comp86-charlm-d110-wt2.json`.
+- Joint guard (2000 steps, seed 1, d=110, local CPU, 3713.9 s):
+  full 59 falsifier PASS — rcopy 100%, MQAR 91.29%, parity 100% at
+  16/32/64, sweep 62.55% at 64, all three dissociations clean. The
+  mechanism survives the shrink (MQAR actually +2.05 pts vs 81's
+  seed-1 d=128 joint). Result:
+  `results/torch-comp81-joint-d110-seed1.json`.
+- d_shrunk = 110 (692,953 params, 99.98% of 693,121). The matrix
+  spec's d=112 estimate would have landed 712,361 (+2.8%), outside
+  the ±1% bar — corrected from the param count before running, no
+  probe iteration needed.
+- Reading: the width was not doing the work. Shrinking 81 by 26%
+  costs 0.17 ppl (4.69 → 4.86) and the win over the transformer
+  survives with room to spare (4.86 vs 8.85). The 81 WT2 win is a
+  mechanism win, not a width win — every later comparison is made
+  at matched params by default. 85 (2.26) keeps the LM crown; 86
+  is the fairness proof, not a new crown.
