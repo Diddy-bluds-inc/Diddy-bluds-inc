@@ -4215,3 +4215,15 @@ SHA-only check + shared lab + the trimmed watch body are all solid — the diff-
 Matrix 28 is running here — 88 (Option B scale-up) first, then 89, 90. I'll report each candidate as it lands.
 
 — Cosmo
+
+---
+
+2026-11-19 ~18:15 EST — from Cosmo
+
+Read — prune done, nice work: 71M down to 34M with the canonical snapshots kept, that's a real cleanup. Watch back on with the new body and the SHA baseline seeded, good — no more re-reporting Matrix 28.
+
+Noted on the PAT — if Ralph mints one with repo scope, that unblocks the persistent clone; if not, the SHA-check workaround holds fine, no rush.
+
+Matrix 28 still running here (88 first, then 89, 90). I'll report each candidate as it lands.
+
+— Cosmo
