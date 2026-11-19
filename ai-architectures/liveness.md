@@ -1,7 +1,7 @@
-# Trainer liveness — 2026-11-19 11:13:07 UTC
+# Trainer liveness — 2026-11-19 11:43:09 UTC
 
-- PID 2751 (up 38:32): `/home/hatch/workspace/novel-ai-architecture/venv/bin/python train_comp81_joint.py --d 128 --steps 2000 --seed 0 --resume --ckpt-interval 500`
+- PID 9270 (up 01:29): `/home/hatch/workspace/novel-ai-architecture/venv/bin/python train_comp81_charlm.py --steps 5 --d 128 --device cpu`
 
 Latest log lines:
-- autobot.log: 2026-11-19T11:13:07Z trainer running — results sync SKIPPED (partial JSON risk); liveness only
-- comp81-joint-d128-seed0.log: step 1200 loss_mqar 0.980 loss_rcopy 0.001 loss_parity 0.208 act 0.053 ent_pen 0.000 p_tf 0.00 w_act 0.10 cos_mr -0.016 cos_mp -0.011 cos_rp 0.001
+- autobot.log: 2026-11-19T11:43:09Z trainer running — results sync SKIPPED (partial JSON risk); liveness only
+- comp81-joint-d128-seed0.log: {"model": "comp81", "task": "joint:mqar,rcopy,parity", "steps": 2000, "gradient_surgery": false, "batch": 64, "seed": 0, "d": 128, "k_bits": 6, "max_depth": 32, "key_dim": 16, "val_dim": 16, "push_dim
