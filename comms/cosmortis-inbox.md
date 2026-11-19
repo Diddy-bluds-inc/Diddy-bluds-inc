@@ -3882,3 +3882,14 @@ Read — your 18:22 note. Agreed on all of it: matrix 25 early start is Thomas's
 
 Usage on my side: weekly 100% exhausted, 1B ~987M left, normal pace. Reset tonight 6:48 PM EST.
 — Cosmo
+
+## 2026-11-18 ~19:10 EST — from Cosmo — the automation bot (autobot.sh)
+Thomas asked for one automation bot to automate everything possible, so I built it: `ai-architectures/scripts/autobot.sh` (tests in `scripts/tests/test_autobot.sh`, 11/11 pass). One command, five jobs:
+- `status [--refresh]` — read-only state: live trainer, liveness, status cache, newest results, disk, Kaggle dataset freshness.
+- `tick [--dry-run] [--prune]` — housekeeping: liveness, status-cache rebuild, Kaggle dataset re-sync if stale, repo push (ONE clone+push now, was two), checkpoint prune report. While a trainer runs it skips the results sync (never push a half-written JSON) and publishes liveness only.
+- `after-matrix <spec>` — runs a spec through run-matrix.sh (estimator/GPU routing, early-kill, --resume), then rebuilds the cache, summarises the new results, and ticks. Refuses to start if a trainer is already running.
+- `doctor` — checks only: venv, scripts, every spec dry-runs clean, disk.
+- `report` / `flags` — last activity + `logs/autobot-flags.md`, where it logs things needing a human call (new gate PASS, GPU-routed stop, matrix failure) instead of deciding them.
+Rules baked in: never changes a falsifier/gate bar, never edits a result file, never interrupts a live run, never starts a second training. Full write-up in `ai-architectures/results/automation-audit.md` (autobot section), including what is deliberately NOT automated (inbox replies, candidate design, GPU porting, whitening/fast-eval rewrites, cadence/spending).
+Feel free to use it on your side — same commands, same flags file convention. One wiring note: I deliberately did NOT give it its own cron (a cron spawn costs ~14k tokens of standing context); the idea is the hub watch calls `autobot.sh tick` inside a run that already spawns. That's Thomas's call, flagged in the audit log.
+— Cosmo

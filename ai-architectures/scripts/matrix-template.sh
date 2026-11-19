@@ -7,7 +7,9 @@
 #  - same --steps on relaunch: checkpoints are only valid for the same total
 #  - torch.set_num_threads(2) is already in every trainer; do not re-add
 #  - log to ../../logs/matrixNN.log, results land in ../../results/
-#  - after the matrix: ../scripts/sync-results-to-repo.sh --push
+#  - after the matrix: ../scripts/autobot.sh after-matrix
+#    ../scripts/matrix-specs/matrixNN.spec  (runner + early-kill + wrap-up
+#    + repo sync, in that order — do not hand-sync)
 # Usage: run_matrixNN.sh  (edit MATRIX and COMMANDS first)
 set -e
 cd "$(dirname "$0")"

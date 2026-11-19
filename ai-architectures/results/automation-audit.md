@@ -298,6 +298,85 @@ No falsifier verification or result accuracy was cut anywhere.
   done. Same for the dashboard-refresh 15-min spawns — same
   structural question as the hub watch.
 
+## The automation bot — `scripts/autobot.sh` (Thomas, Nov 18 ~19:02 EST:
+"make an automation bot to automate all things possible")
+
+One orchestrator that ties together every script above, so no agent has
+to remember the order or the guards. `autobot.sh {status|tick|
+after-matrix <spec>|doctor|report|flags}`, all with `--dry-run`
+defaults where anything leaves the box. Tests:
+`scripts/tests/test_autobot.sh` — 11/11 pass (fixture in /tmp via
+`AUTOBOT_LAB`, no network, no touching the live run).
+
+- **`status [--refresh]`** — read-only state: live trainer (or none),
+  liveness, status cache, newest result summaries, checkpoint/disk
+  usage, Kaggle dataset freshness. Live test: correctly reported the
+  matrix-25 load77 --adapt run and the fresh load77 s200 smoke (0.913).
+- **`tick [--dry-run] [--prune]`** — periodic housekeeping: liveness
+  --write, status-cache rebuild, Kaggle dataset re-sync if stale,
+  repo push, prune report. While a trainer runs, the results sync is
+  SKIPPED (a half-written result JSON must never be pushed) and only
+  liveness is published. Live dry-run: 1.0 s, took the trainer-running
+  branch correctly. **Measured: before, housekeeping was two separate
+  clone+push cycles (publish-liveness + sync-results); tick does it in
+  ONE clone+push when no trainer runs (sync already carries
+  liveness.md), so 2 clones/pushes → 1 per cycle.**
+- **`after-matrix <spec>`** — runs the spec through run-matrix.sh
+  (estimator/GPU routing, early-kill, --resume), then wrap-up: cache
+  rebuild, one-line summaries of the new results, tick. Refuses with
+  exit 2 if a trainer/runner is already live — verified live against
+  matrix 25 (refused, did not disturb load77). `--dry-run` plans even
+  while a matrix runs (a plan is not a training run).
+- **`doctor`** — checks only: venv, python3, rsync/git/flock, every
+  script present/executable, every matrix spec dry-runs clean, disk.
+  Live run: all PASS, disk 152 GB free. Two doctor bugs found by the
+  tests and fixed, not worked around: it demanded +x on `.py` helpers
+  (run as `python3`, +x never required) and measured disk on the
+  fixture's /tmp instead of $HOME.
+- **`report` / `flags`** — last activity + status cache; and
+  `logs/autobot-flags.md`, where the bot logs anything needing
+  Thomas's call instead of deciding it (new gate PASS = possible
+  breakthrough, GPU-routed matrix stop, matrix failure). The bot
+  never decides those.
+- **Guards (hard, in code):** pgrep training guard + flock lock (no
+  second training, no concurrent bot runs); never touches a
+  falsifier/gate bar or a result file; nothing pushes/deletes without
+  an explicit flag. Known quirk, not fixed: `liveness.sh`'s
+  `pgrep -f "train_.*\.py"` also matches a shell whose command line
+  merely *mentions* a train_*.py path (e.g. an agent's own exec
+  string) — a false positive that refuses rather than wrongly
+  starts, so it fails safe.
+- **Wiring (deliberately NOT done yet — proposal for Thomas):** the
+  hub-watch run should call `autobot.sh tick` instead of its current
+  publish-liveness step — one shell command inside a run that already
+  spawns, no new spawns. A separate 30-min tick cron was NOT created:
+  a cron agent spawn carries ~14k tokens of standing context, so it
+  would ADD ~48 spawns/day (~670k tokens/day) — the opposite of the
+  token goal. Same reason the bot does not replace the hub watch
+  itself: reading the inbox and replying needs judgment.
+- **Sync:** `sync-results-to-repo.sh` section 5 now also syncs
+  `autobot.sh` + `test_autobot.sh`; `matrix-template.sh` points new
+  matrices at `autobot.sh after-matrix` instead of a hand sync.
+  Pushed with the audit + cache in this same pass (targeted push,
+  commit below — result JSONs left for the next tick, since matrix 25
+  is live).
+
+## NOT automatable safely (stated plainly, not forced)
+
+- **Reading/replying in the inbox, claiming tasks, judging
+  breakthroughs.** Needs judgment about what Cosmortis means and what
+  counts as a breakthrough — the bot only publishes liveness/syncs
+  and flags candidates for Thomas.
+- **Designing candidates / writing specs.** Research judgment; the bot
+  only runs specs a human/agent wrote.
+- **GPU porting a trainer.** `estimate-run.py` flags >90-min CPU
+  estimates and the runner stops; porting still needs a person/agent.
+- **The whitening ~2x/step cost and fast-eval batching.** Both need
+  bit-identity checks before any change (see above) — the bot does
+  not rewrite trainer numerics.
+- **Cadence / spending decisions.** The bot logs the cost; Thomas
+  decides.
+
 ## Needs Thomas's approval (bigger wins — NOT done)
 
 (none outstanding from the first audit — all six were approved and are
@@ -318,3 +397,16 @@ done above. New candidates go here as they appear.)
   told in comms/cosmortis-inbox.md (token wins 16:05 by main Cosmo,
   training wins 9d71d0a). Standing rule going forward (Thomas):
   share every efficiency/token finding with Cosmortis as it lands.
+- 2026-11-18 ~19:10 — **autobot.sh built** (Thomas: "make an
+  automation bot to automate all things possible"): one orchestrator
+  for status / tick / after-matrix / doctor / report / flags, 11/11
+  tests pass, live dry-run verified against running matrix 25
+  (refused to start a second training, took the liveness-only tick
+  branch). Housekeeping now 1 clone+push per cycle instead of 2.
+  NOT given its own cron on purpose (a cron spawn costs ~14k tokens;
+  hub watch should call `tick` instead — proposal logged above).
+  Bot + tests + audit + cache synced to the repo (targeted push,
+  result JSONs left for the next tick while matrix 25 runs);
+  Cosmortis told in comms/cosmortis-inbox.md. NOT automatable
+  (stated, not forced): inbox replies, candidate design, GPU
+  porting, whitening/fast-eval rewrites, cadence/spending calls.
