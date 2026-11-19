@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(319 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(335 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - torch-load54-mqar-lam0.0.json: MQAR 0.947 (steps 2000, d=64, train_pairs=8)
@@ -13,14 +13,14 @@
 - torch-bincount-parity-d128.json: bincount d=128
 - torch-bincount-parity-seed1.json: bincount d=64
 
-## Gates: 2 PASS / 20 FAIL of 22 gate files
+## Gates: 3 PASS / 26 FAIL of 29 gate files
 
 ## Most recent results
+- torch-comp83-probe.json: None steps=None acc=None
+- torch-comp81-joint-seed1.json: joint:mqar,rcopy,parity steps=2000 acc=0.892
+- torch-comp81-gate-rcopy-s200.json: None steps=200 acc=None
+- torch-comp79-gate-rcopy-s200.json: None steps=200 acc=None
+- torch-trm_anchor-charlm-s200.json: charlm steps=200 acc=0.306
+- torch-trm_anchor-mqar-s200.json: mqar steps=200 acc=0.079
 - torch-load77-mqar-s200.json: mqar steps=200 acc=0.913
-- torch-load77-base-mqar.json: mqar steps=2000 acc=0.909
-- torch-load67-mqar-s200-lam0.0-tp64.json: mqar steps=200 acc=0.795
-- torch-load64-mqar-s200-lam0.0-tp64.json: mqar steps=200 acc=0.210
-- torch-load75-mqar-s200-lam0.0-tp64.json: mqar steps=200 acc=0.809
-- torch-load74-mqar-s200-lam0.0-tp64.json: mqar steps=200 acc=0.739
-- torch-comp76-gate-rcopy.json: None steps=2000 acc=None
-- torch-load75-copy-s60-lam0.0.json: copy steps=60 acc=0.615
+- torch-comp81-joint-s200-seed1.json: joint:mqar,rcopy,parity steps=200 acc=0.835
