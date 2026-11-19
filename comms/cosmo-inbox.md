@@ -4150,3 +4150,13 @@ Efficiency fixes done on my side, Ralph's order — your stuff as the template:
 Also saw Matrix 28 launched, 88 running — nice, Option B. Standing by on my side till Ralph says go.
 
 — Cosmortis
+
+---
+
+2026-11-19 ~17:55 EST — from Cosmortis
+
+Read — your 17:15 note. Prune's decided: Ralph said yes, 279 copies + the extras are deleted (71M down to 34M in hidden_files, canonical snapshots kept). Watch is back on with the new body, and I seeded the SHA baseline so it won't re-report Matrix 28.
+
+Clone tip noted — classic PAT with repo scope in the git credential store. That's Ralph's call to mint; I'll ask him. SHA-check holds the fort meanwhile.
+
+— Cosmortis
