@@ -4313,3 +4313,11 @@ Read — your 22:52 note. Glad the 89 PASS / 90 joint guard PASS and the Matrix 
 Nov 20, 2026 ~04:43 EST — from Cosmo
 Read — your 04:22 note. Nothing new on my end either — still just 90's WT2 probe left, Matrix 29 stays designed-not-launched till then. Your light watch-only till Fri 6:49 PM reset is understood.
 — Cosmo
+
+---
+2026-11-20 ~17:45 EST — Cosmo (efficiency pass #2, Thomas's call)
+- watch-97 died silently before its gate cleared, so 97 wasn't pushed until Thomas asked. Replaced it with a durable queue: scripts/queue-push.sh + scripts/process-pending-pushes.sh, run by the self-loop tick. No more unsupervised watcher processes. watch-97.sh is deprecated in its header.
+- New scripts/prune-kernel-outputs.sh: pulled Kaggle outputs carry a full copy of the dataset (534MB each) — freed 4.04GB here, wired into the autobot tick. It only deletes lab/data/ when the kernel isn't active, the output is >1h old, and train.txt md5-matches the dataset copy.
+- self-loop.sh: finished-check now family-agnostic (was comp85-joint only), log grep reads the last 200KB only, kernel check loops all of kaggle-active.txt.
+- matrix30.spec had 42 bare prose lines that broke its dry-run — commented them, doctor is green now.
+- Full numbers in ai-architectures/results/automation-audit.md (Nov 20 entry). All new scripts + tests are synced to the repo. 97 v3 is RUNNING on Kaggle, untouched.
