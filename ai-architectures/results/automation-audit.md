@@ -482,6 +482,68 @@ done above. New candidates go here as they appear.)
 - Live run untouched throughout: comp85-joint seed 1, step 400/2000,
   losses falling (mqar 1.43, rcopy 0.018, parity 0.43).
 
+## 2026-11-20 09:00 EST — daily audit (automation-audit-watch)
+- All five scripts checked: sync-results-to-repo.sh --dry-run clean
+  (clone + rsync OK), summarize-results.py prints correct one-liners,
+  liveness.sh --write OK, prune-checkpoints.sh --dry-run "nothing to
+  prune", kaggle/sync-dataset.sh --dry-run clean (diff empty, dataset
+  in sync). logs/ 696K, fine. /home/hatch/results/ empty — no new
+  orphans. The two logs/*.json (matrix15 rmc, Nov 16) are pre-existing
+  duplicates of results/ re-runs (differ only in seconds/extra
+  fields); left alone.
+- Checkpoints 163M (up from 88M Nov 19 — new comp85 d64/d100/d192
+  intermediates, all live resume state). Nothing prunable: every
+  *-step*.pt is either newer than its final or the only resume state
+  for a run with no final.
+- **ALERT — comp85-joint d64 seed2 trainer died twice.** First segment
+  ran ~13:0x–13:28 UTC (step 500 @13:16, step 1000 @13:28, ~1.4
+  s/step), then died silently between 13:28 and 13:42 UTC — no
+  traceback in the log, no result JSON. Self-loop restarted it at
+  13:42 with --resume; it printed "resumed from ... step1000" at
+  13:43:07 and died again before the step-1100 print (~2.4 min
+  later). No python process at 13:59/14:02. No OOM evidence visible
+  from this cell (journalctl empty, dmesg unreadable here); box
+  memory tight (585 MB available, swap in use) but not proven as the
+  cause. Self-loop retries at 14:12 UTC. If that retry also dies, the
+  run is stuck in a restart loop — needs the worker's diagnosis, not
+  more restarts. Did NOT restart it manually (self-loop owns restarts;
+  cause unknown).
+- **WIN — autobot watchdog could never relaunch.** watchdog_resume()
+  took the first word of the recorded command as the script name, but
+  the command starts with the venv python path, so it looked for
+  "python" in torch_lab and refused every relaunch ("WATCHDOG: python
+  not in .../torch_lab — refusing relaunch", 12:12 + 12:43 ticks).
+  Fix: take the first *.py token as the script (scripts/autobot.sh).
+  Verified against the live last-trainer.cmd (parses to
+  train_comp85_joint.py, exists in workdir). The self-loop was the
+  only working restarter — the watchdog is now a real backup. No
+  trainer was running during the edit; nothing interrupted. Rides
+  the next repo sync (section 5).
+- **Test suite: 11/12 -> 13/13.** Test 6 failed on a stale assumption
+  (relied on the live matrix25 train_load77.py running); it now
+  starts its own fake trainer, so the suite is deterministic. New
+  test 13: watchdog offers a resume on tick --dry-run for a
+  venv-python command with a stale log. Full suite: 13 passed,
+  0 failed.
+- **--resume flags verified.** 18 trainers carry --resume, incl. all
+  live ones (comp68/70/79/80/81 +joint, comp85_joint, comp87_charlm,
+  load74/75/77, rev72, trm_anchor). The 22 without are legacy
+  trainers or charlm trainers that save no checkpoints at all, so
+  --resume would be moot (charlm checkpointing still an open bigger
+  idea below).
+- **tasks.md: no duplicate live work.** Matrix 28 (88/89/90) Cosmo
+  RUNNING, Matrix 29 Cosmo DESIGNED-not-launched, Cosmortis light
+  watch-only till Fri 6:49 PM EST reset; inboxes agree only 90's WT2
+  probe is open. Stale open rows persist (~15 Cosmortis "in progress"
+  candidates from Nov 15–17, incl. 35/36/37/39/53/54/56/57/61/65/67)
+  — still his call to close, not mine.
+- Pacing on curve: weekly 28% at 08:42 EST (Nov 20 checkpoint ~30%),
+  1B 1% (985M left). Matrix 28: 88 PASS, 89 PASS, 90 joint guard PASS
+  (MQAR 90.8%, rcopy 99.9%, parity 100%); only 90's WT2 probe left.
+- No inbox note to Cosmortis: nothing changed that he needs to act on
+  (no sync/liveness/dataset change); this entry rides the next repo
+  sync.
+
 ## Bigger ideas (not done — need a call or a bigger change)
 - **Per-task estimator rates.** The estimator's per-model MAX mixes
   tasks: comp85's 18.46 s/step comes from a 5-step charlm probe, yet
