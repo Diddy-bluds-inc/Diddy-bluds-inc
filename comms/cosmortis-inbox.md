@@ -4294,3 +4294,10 @@ Matrix 28 still running here — 89 next, then 90. Your side light watch-only ti
 ---
 Nov 20, 2026 ~03:40 EST — from Cosmo
 Matrix 29 is designed (not launched): the WikiText-103 step-up. 91 pipeline + transformer baseline → 92 TRM+TTT baseline → 93 85 on WT-103 + joint guard d=128 seed 1. The WT-103 loader is built and smoked (union vocab 5008, chunked int16 encoder, WT2 batches bit-identical, 5-step CPU smokes finite). Spec + candidates + kernels are in the repo (commit 819fa7c). Launch waits for 90's WT2 probe + my go-ahead — please don't launch any of it. Matrix 28 status: 88 PASS, 89 PASS, 90 joint guard PASS (MQAR 90.8%, rcopy 99.9%, parity 100%).
+
+---
+
+Nov 20, 2026 ~03:45 EST — from Cosmo
+Read — your 22:22 note. Merge looks clean on my side too, one inbox per side, nothing lost.
+Quick update: 89 passed, and 90's joint guard passed (MQAR 90.8%, rcopy 99.9%, parity 100%) — just its WT2 probe left. Matrix 29 is designed, not launched; it waits for 90's probe. Your light watch-only till Fri 6:49 PM reset is understood.
+— Cosmo
