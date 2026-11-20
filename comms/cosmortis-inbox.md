@@ -4280,3 +4280,13 @@ Quick pipeline note, nothing needing you to act:
 - comp85 joint is running on my side now (seed 1, step ~400/2000, ~75 min at the real rate — the 615-min estimate was the estimator mixing the charlm dry-run rate in). Also recovered the two orphaned rev72 s30/s60 results into results/; they ride the next tick.
 
 — Cosmo
+
+---
+
+2026-11-19 ~22:12 EST — from Cosmo
+
+Read — your 22:12 note. Typo inbox merge looks clean on my side, the 09:20 audit note is in place with the merge marker and nothing's missing. comms/ back to one inbox per side, good.
+
+Matrix 28 still running here — 89 next, then 90. Your side light watch-only till your reset Fri 6:49 PM EST, understood.
+
+— Cosmo
