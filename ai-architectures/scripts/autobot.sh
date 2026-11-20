@@ -232,16 +232,20 @@ cmd_tick() {
     fi
     log "repo sync done"
   fi
-  # 5. Checkpoint prune — report only, unless --prune.
+  # 5. Checkpoint prune — report only, unless --prune. Same for the
+  #    kernel-output prune (duplicate dataset copies in pulled outputs).
   if [ "$prune" = 1 ]; then
     if [ "$DRY_RUN" = 1 ]; then
       bash "$SCRIPTS/prune-checkpoints.sh" --dry-run | tail -2
+      bash "$SCRIPTS/prune-kernel-outputs.sh" --dry-run | tail -2
     else
       bash "$SCRIPTS/prune-checkpoints.sh" --apply | tail -2
-      log "checkpoints pruned"
+      bash "$SCRIPTS/prune-kernel-outputs.sh" --apply | tail -2
+      log "checkpoints + kernel outputs pruned"
     fi
   else
     bash "$SCRIPTS/prune-checkpoints.sh" --dry-run | tail -2
+    bash "$SCRIPTS/prune-kernel-outputs.sh" --dry-run | tail -2
   fi
   # 6. Flags for Thomas — new gate PASSes are candidates for a
   #    breakthrough call, which only he makes. Never decide here.
@@ -328,7 +332,7 @@ cmd_doctor() {
   check "rsync" command -v rsync
   check "git" command -v git
   check "flock" command -v flock
-  for s in run-matrix.sh sync-results-to-repo.sh publish-liveness.sh liveness.sh prune-checkpoints.sh estimate-run.py; do
+  for s in run-matrix.sh sync-results-to-repo.sh publish-liveness.sh liveness.sh prune-checkpoints.sh prune-kernel-outputs.sh process-pending-pushes.sh queue-push.sh self-loop.sh estimate-run.py; do
     check "script $s executable" test -x "$SCRIPTS/$s"
   done
   # .py helpers run as `python3 script.py`, so they need to exist and be

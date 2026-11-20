@@ -66,12 +66,16 @@ for f in scripts/early-kill.py scripts/build-status-cache.py \
          scripts/run-matrix.sh scripts/estimate-run.py \
          scripts/sync-results-to-repo.sh scripts/publish-liveness.sh \
          scripts/liveness.sh scripts/summarize-results.py \
-         scripts/prune-checkpoints.sh scripts/matrix-template.sh \
+         scripts/prune-checkpoints.sh scripts/prune-kernel-outputs.sh \
+         scripts/process-pending-pushes.sh scripts/queue-push.sh \
+         scripts/self-loop.sh scripts/matrix-template.sh \
          scripts/autobot.sh; do
   rsync $RSYNC_UPD "$WORKSPACE/$f" ai-architectures/scripts/ 2>/dev/null || true
 done
 rsync $RSYNC_UPD "$WORKSPACE/scripts/tests/test_early_kill.py" ai-architectures/scripts/tests/ 2>/dev/null || true
 rsync $RSYNC_UPD "$WORKSPACE/scripts/tests/test_autobot.sh" ai-architectures/scripts/tests/ 2>/dev/null || true
+rsync $RSYNC_UPD "$WORKSPACE/scripts/tests/test_pending_push.sh" ai-architectures/scripts/tests/ 2>/dev/null || true
+rsync $RSYNC_UPD "$WORKSPACE/scripts/tests/test_prune_kernel_outputs.sh" ai-architectures/scripts/tests/ 2>/dev/null || true
 rsync $RSYNC_UPD "$WORKSPACE/scripts/matrix-specs/"*.spec ai-architectures/scripts/matrix-specs/ 2>/dev/null || true
 for f in prototypes/torch_lab/eval_common.py prototypes/torch_lab/train_load64.py \
          prototypes/torch_lab/train_load67.py prototypes/torch_lab/train_load74.py \

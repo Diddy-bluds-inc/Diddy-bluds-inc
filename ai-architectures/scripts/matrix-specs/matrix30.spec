@@ -42,60 +42,60 @@ LOG: matrix30
 # free CPU ahead of 95. One trainer at a time on the box, never two.
 ECHO: == MATRIX 30: 94 85 at d=1536 on WT2 (the max scale-up) ==
 ECHO: 94 is the headline: 85 unchanged (d=1536, 3000 steps, seed 0)
-with the corpus WT2, Kaggle T4 TF32 off. Bars: val ppl < 1.810
-(88's number) AND stack-ablated val ppl >= 2x intact. See
-candidates/94-85-d1536-wt2.md.
+# with the corpus WT2, Kaggle T4 TF32 off. Bars: val ppl < 1.810
+# (88's number) AND stack-ablated val ppl >= 2x intact. See
+# candidates/94-85-d1536-wt2.md.
 ECHO: 94 WT2 probe (Kaggle track): kernel-comp85-wt2-d1536, 3000
-steps seed 0, d=1536. 30-step in-kernel smoke first (finite loss,
-vocab 1153, peak mem < 12GB, projected 3000-step time < 4h).
-Build from train_comp85_charlm.py run_charlm85(
-lm_data="wikitext2"); push via kaggle/push-kernel.sh --push
---no-dataset.
+# steps seed 0, d=1536. 30-step in-kernel smoke first (finite loss,
+# vocab 1153, peak mem < 12GB, projected 3000-step time < 4h).
+# Build from train_comp85_charlm.py run_charlm85(
+# lm_data="wikitext2"); push via kaggle/push-kernel.sh --push
+# --no-dataset.
 ECHO: == 95 joint guard at d=512 (the scale guard) ==
 ECHO: 95 guards the scale-up's exact legs at the largest
-CPU-feasible d: 85 joint, d=512, 2000 steps, seed 1, local CPU,
---force-cpu, 59 falsifier verbatim. Bars: rcopy >= 90% AND MQAR >
-46.7% AND parity 100% at 16/32/64 AND sweep >= 40% at 64 AND
-ablations clean. Launches AFTER 93's joint guard finishes (one
-trainer at a time). See candidates/95-joint-guard-d512.md.
+# CPU-feasible d: 85 joint, d=512, 2000 steps, seed 1, local CPU,
+# --force-cpu, 59 falsifier verbatim. Bars: rcopy >= 90% AND MQAR >
+# 46.7% AND parity 100% at 16/32/64 AND sweep >= 40% at 64 AND
+# ablations clean. Launches AFTER 93's joint guard finishes (one
+# trainer at a time). See candidates/95-joint-guard-d512.md.
 $PY train_comp85_joint.py --d 512 --steps 200 --seed 1
 GUARD: torch-comp85-joint-d512-seed1.json :: $PY train_comp85_joint.py --d 512 --steps 2000 --seed 1 --resume --ckpt-interval 500
 ECHO: == 96 85 at d=1536 on WT-103 (gated) ==
 ECHO: 96 runs ONLY if 94 PASSES and GPU budget remains: 85 at
-d=1536, 1500 steps, seed 0, corpus WT-103, Kaggle T4 TF32 off.
-Bars: val ppl < 2.764 (TRM+TTT's WT-103 val, from 92) AND
-stack-ablated val ppl >= 2x intact. See
-candidates/96-85-d1536-wt103.md.
+# d=1536, 1500 steps, seed 0, corpus WT-103, Kaggle T4 TF32 off.
+# Bars: val ppl < 2.764 (TRM+TTT's WT-103 val, from 92) AND
+# stack-ablated val ppl >= 2x intact. See
+# candidates/96-85-d1536-wt103.md.
 ECHO: 96 WT-103 probe (Kaggle track, gated): kernel-comp85-wt103-
-d1536, 1500 steps seed 0, d=1536. 30-step in-kernel smoke first
-(finite loss, vocab 5008, peak mem < 12GB, projected 1500-step
-time < 4h). Build from train_comp85_charlm.py run_charlm85(
-lm_data="wikitext103"); push via kaggle/push-kernel.sh --push
---no-dataset.
+# d1536, 1500 steps seed 0, d=1536. 30-step in-kernel smoke first
+# (finite loss, vocab 5008, peak mem < 12GB, projected 1500-step
+# time < 4h). Build from train_comp85_charlm.py run_charlm85(
+# lm_data="wikitext103"); push via kaggle/push-kernel.sh --push
+# --no-dataset.
 ECHO: == MATRIX 30 DONE — results go in results/matrix30-section.md ==
 ECHO: Follow-ups (NOT in this matrix): matched ~99M-param
-transformer baseline on WT2 (Matrix 31 — needed before claiming
-"beats the transformer at matched size" at this scale); GPU joint
-guard at d=1536 (new train_comp85_joint_gpu.py, comp68 GPU joint
-as template — would close the exact-tests-at-full-scale gap).
+# transformer baseline on WT2 (Matrix 31 — needed before claiming
+# "beats the transformer at matched size" at this scale); GPU joint
+# guard at d=1536 (new train_comp85_joint_gpu.py, comp68 GPU joint
+# as template — would close the exact-tests-at-full-scale gap).
 ECHO: == 97 85 at d=1536 on WT2, LONG run (Thomas: "do a longer run then") ==
 ECHO: 97 is the direct follow-up to 94's FAIL: same model, same
-recipe, same seed 0, only steps 3000 -> 12000. Tests one hypothesis
-— 94 failed because a 99M model is undertrained at 3000 steps, not
-because the architecture stops scaling. Bars: val ppl < 1.810 (88)
-AND stack-ablated val ppl >= 2x intact. See
-candidates/97-85-d1536-wt2-long.md.
+# recipe, same seed 0, only steps 3000 -> 12000. Tests one hypothesis
+# — 94 failed because a 99M model is undertrained at 3000 steps, not
+# because the architecture stops scaling. Bars: val ppl < 1.810 (88)
+# AND stack-ablated val ppl >= 2x intact. See
+# candidates/97-85-d1536-wt2-long.md.
 ECHO: 97 WT2 long probe (Kaggle track): kernel-comp85-wt2-d1536-long,
-12000 steps seed 0, d=1536. 30-step in-kernel smoke first (finite
-loss, vocab 1153, peak mem < 12GB, projected 12000-step time < 11h).
-Build from train_comp85_charlm.py run_charlm85(
-lm_data="wikitext2"); push via kaggle/push-kernel.sh --push
---no-dataset. QUEUED behind the two seed-1 WT-103 re-run kernels
-(92, 93) — do NOT push while those are running; watcher
-scripts/wait-push-97.sh pushes when both re-run result JSONs are
-filed (or after a 3h timeout, logged).
+# 12000 steps seed 0, d=1536. 30-step in-kernel smoke first (finite
+# loss, vocab 1153, peak mem < 12GB, projected 12000-step time < 11h40m).
+# Build from train_comp85_charlm.py run_charlm85(
+# lm_data="wikitext2"); push via kaggle/push-kernel.sh --push
+# --no-dataset. QUEUED behind the two seed-1 WT-103 re-run kernels
+# (92, 93) — do NOT push while those are running; watcher
+# the pending-push queue (scripts/queue-push.sh) pushes when both re-run result JSONs are
+# filed (or after a 3h timeout, logged).
 ECHO: == MATRIX 30 DONE — results go in results/matrix30-section.md ==
 ECHO: 94 FAILED (val 3.93 vs bar 1.81, ablation 5.53x intact);
-97 is the 4x-training retry of the same scale-up. 95 guards at
-d=512 on CPU after 93's guard. 96 stays BLOCKED unless 97 (or a
-later result) re-opens the scale-up.
+# 97 is the 4x-training retry of the same scale-up. 95 guards at
+# d=512 on CPU after 93's guard. 96 stays BLOCKED unless 97 (or a
+# later result) re-opens the scale-up.
