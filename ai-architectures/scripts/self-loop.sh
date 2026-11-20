@@ -88,9 +88,27 @@ if [ -f "$LAB/logs/kaggle-active.txt" ]; then
       KEY="$(echo "$SLUG" | cut -d/ -f2 | sed 's/^arch-//')"
       KDIR="$(ls -d "$LAB"/kaggle/kernel-* 2>/dev/null | grep -i "$KEY" | head -1)"
       if [ -n "${KDIR:-}" ]; then
-        "$LAB/venv/bin/kaggle" kernels output "$SLUG" -p "$KDIR/output" >/dev/null 2>&1
-        sed -i '/^'"$(echo "$SLUG" | sed 's/\//\\\//g')"'$/d' "$LAB/logs/kaggle-active.txt"
-        KERNEL="$SLUG COMPLETE output-pulled"
+        # Selective pull (Nov 20): only the kernel .log + lab/results/*.json.
+        # The CLI lists the session output via the API and downloads just
+        # the files matching --file-pattern — 10KB / ~3s instead of the
+        # full 534MB / ~273s output zip (measured on 94, Nov 20).
+        # --page-size 200 (max) keeps the listing to one page.
+        if "$LAB/venv/bin/kaggle" kernels output "$SLUG" -p "$KDIR/output" \
+            --file-pattern 'results/.*\.json$' --page-size 200 >/dev/null 2>&1; then
+          # File any new result JSONs into results/ (never overwrite a
+          # filed copy — the filed copy is the record).
+          for jf in "$KDIR/output/lab/results/"*.json; do
+            [ -f "$jf" ] || continue
+            [ -f "$LAB/results/$(basename "$jf")" ] || cp "$jf" "$LAB/results/"
+          done
+          sed -i '/^'"$(echo "$SLUG" | sed 's/\//\\\//g')"'$/d' "$LAB/logs/kaggle-active.txt"
+          KERNEL="$SLUG COMPLETE output-pulled"
+        else
+          # Pull failed: leave the slug in place so the next tick retries
+          # instead of silently dropping the kernel (the old code cleared
+          # it regardless of the pull's exit code).
+          KERNEL="$SLUG COMPLETE pull-FAILED (retry next tick)"
+        fi
       fi
     fi
   done < "$LAB/logs/kaggle-active.txt"
