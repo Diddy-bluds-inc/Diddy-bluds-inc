@@ -13,7 +13,8 @@ run's charlm interface (emb -> layers -> ln -> head over vocab):
   logits = mqar_head(ln_recall(h_r) + ln_stack(h_s))
 
 The LM logits come from model.charlm_logits (single source of
-truth, shared with the joint trainer's mqar path).
+truth, shared with the joint trainer's mqar path). Vocab is the
+corpus union (WT2 1153, WT-103 5008 — see train.LM_VOCAB).
 
 The counter/parity column is a parity specialist and has no role in
 LM, so it is unused; rcopy_head is unused. The LM head is the
@@ -47,7 +48,8 @@ from pathlib import Path
 import torch
 
 from comp85 import Comp85Model
-from train import DEFAULT_STEPS, RESULTS, _make_lm, masked_acc, masked_ce
+from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, LM_VOCAB, RESULTS,
+                   _make_lm, masked_acc, masked_ce)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -91,7 +93,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     steps = steps or DEFAULT_STEPS["charlm"]
     lm = _make_lm("charlm", lm_data)
     vocab = lm.vocab
-    assert vocab == 1153, f"WT2 union vocab expected 1153, got {vocab}"
+    assert vocab == LM_VOCAB[lm_data], \
+        f"{lm_data} union vocab expected {LM_VOCAB[lm_data]}, got {vocab}"
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=32, push_dim=16)
     model.to(dev)
@@ -152,7 +155,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "seed": seed,
         "d": d,
         "lr": lr,
-        "adaptation": "Comp85Model(vocab=1153); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1",
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1",
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -166,7 +169,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ablation_stack_val_perplexity": float(math.exp(ab_loss)),
         "ablation_stack_val_accuracy": ab_acc,
         "stack_diag_val": diag,
-        "lm_corpus": "wikitext2-raw-v1",
+        "lm_corpus": LM_CORPUS[lm_data],
         "lm_vocab": lm.vocab,
         "lm_train_chars": lm.train_chars,
         "lm_val_chars": lm.val_chars,
@@ -187,8 +190,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         suffix += f"-s{steps}"
     if seed != 0:
         suffix += f"-seed{seed}"
-    if lm_data == "wikitext2":
-        suffix += "-wt2"
+    if lm_data in LM_SUFFIX:
+        suffix += LM_SUFFIX[lm_data]
     path = RESULTS / f"torch-comp85-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -203,7 +206,7 @@ if __name__ == "__main__":
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--d", type=int, default=128)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--lm-data", choices=["tiny", "wikitext2"],
+    ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"],
                     default="wikitext2")
     ap.add_argument("--device", default="cuda")
     args = ap.parse_args()

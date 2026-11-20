@@ -237,6 +237,28 @@ def batch_modadd(batch, seed=0):
     return x, y, mask
 
 
+def _encode_text(text, stoi):
+    """str -> int tensor via stoi. Small texts use the stock direct
+    path (identical values). Large texts (WikiText-103 train is
+    540M chars) CANNOT use it: the [stoi[c] for c in text] list
+    alone is ~15GB of Python ints. Instead encode chunk-wise with
+    np.fromiter (no big list, ~20MB transient per chunk) into an
+    int16 tensor (vocab < 32768 for every corpus here). batch()
+    .long()s on the way out, so downstream values are identical
+    to the int64 path — verified by the WT2 bit-identity check in
+    notes.md (Matrix 29 build)."""
+    if len(text) <= 50_000_000:
+        return torch.tensor([stoi[c] for c in text], dtype=torch.long)
+    import numpy as np
+    parts = []
+    for i in range(0, len(text), 10_000_000):
+        seg = text[i:i + 10_000_000]
+        arr = np.fromiter((stoi[c] for c in seg), dtype=np.int16,
+                          count=len(seg))
+        parts.append(torch.from_numpy(arr))
+    return torch.cat(parts)
+
+
 class CharLM:
     def __init__(self, path, seq_len=128, val_path=None,
                  extra_vocab_paths=None, test_path=None):
@@ -275,13 +297,10 @@ class CharLM:
             self.stoi = {c: i for i, c in enumerate(chars)}
             self.itos = chars
             self.vocab = len(chars)
-            self.train = torch.tensor(
-                [self.stoi[c] for c in train_text], dtype=torch.long)
-            self.val = torch.tensor(
-                [self.stoi[c] for c in val_text], dtype=torch.long)
-            self.test = (torch.tensor(
-                [self.stoi[c] for c in test_text], dtype=torch.long)
-                if test_text is not None else None)
+            self.train = _encode_text(train_text, self.stoi)
+            self.val = _encode_text(val_text, self.stoi)
+            self.test = (_encode_text(test_text, self.stoi)
+                         if test_text is not None else None)
             self.train_chars = len(train_text)
             self.val_chars = len(val_text)
         self.seq_len = seq_len
@@ -293,8 +312,8 @@ class CharLM:
         else:
             data = self.train if split == "train" else self.val
         idx = torch.randint(0, len(data) - self.seq_len - 1, (batch,), generator=g)
-        x = torch.stack([data[i:i + self.seq_len] for i in idx])
-        y = torch.stack([data[i + 1:i + self.seq_len + 1] for i in idx])
+        x = torch.stack([data[i:i + self.seq_len] for i in idx]).long()
+        y = torch.stack([data[i + 1:i + self.seq_len + 1] for i in idx]).long()
         mask = torch.ones_like(x, dtype=torch.float32)
         return x, y, mask
 

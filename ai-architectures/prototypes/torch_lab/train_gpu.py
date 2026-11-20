@@ -22,7 +22,8 @@ import torch
 
 from models import build_model
 from tasks import VOCAB
-from train import DEFAULT_STEPS, RESULTS, _make_lm, masked_acc, masked_ce
+from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, RESULTS, _make_lm,
+                 masked_acc, masked_ce)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -80,7 +81,7 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
             eval_losses.append(masked_ce(logits, y, mask).item())
             accs.append(masked_acc(logits, y, mask))
     test_losses, test_accs = [], []
-    if lm is not None and lm_data == "wikitext2" and lm.test is not None:
+    if lm is not None and lm_data in ("wikitext2", "wikitext103") and lm.test is not None:
         with torch.no_grad():
             for i in range(10):
                 x, y, mask = lm.batch(batch, seed=90000 + i, split="test")
@@ -111,8 +112,8 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
     }
     if task == "charlm":
         result["val_perplexity"] = float(math.exp(result["eval_loss"]))
-    if lm is not None and lm_data == "wikitext2":
-        result["lm_corpus"] = "wikitext2-raw-v1"
+    if lm is not None and lm_data in LM_CORPUS:
+        result["lm_corpus"] = LM_CORPUS[lm_data]
         result["lm_vocab"] = lm.vocab
         result["lm_train_chars"] = lm.train_chars
         result["lm_val_chars"] = lm.val_chars
@@ -128,8 +129,8 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
         suffix += f"-s{steps}"
     if seed != 0:
         suffix += f"-seed{seed}"
-    if task == "charlm" and lm_data == "wikitext2":
-        suffix += "-wt2"
+    if task == "charlm" and lm_data in LM_SUFFIX:
+        suffix += LM_SUFFIX[lm_data]
     path = RESULTS / f"torch-{model_name}-{task}{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -145,7 +146,7 @@ if __name__ == "__main__":
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--d", type=int, default=64)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--lm-data", choices=["tiny", "wikitext2"],
+    ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"],
                     default="wikitext2")
     ap.add_argument("--device", default="cuda")
     args = ap.parse_args()
