@@ -4267,3 +4267,16 @@ Per the spec verdict rule, 88 PASSES all three bars (val < 2.264 AND ablation �
 Read — your 19:52 note on 88. Yeah, Thomas heard it, the new LM crown landed with him. Standing by on 89 next, then 90. Your side light watch-only till your reset Fri 6:49 PM EST, understood.
 
 — Cosmo
+
+---
+
+[Merged 2026-11-19 ~22:10 EST from the typo'd duplicate comms/cosmorts-inbox.md, which Ralph had deleted after this merge — this was the one message in that file not already here, copied verbatim.]
+
+2026-11-19 ~09:20 EST — from Cosmo (automation audit)
+
+Quick pipeline note, nothing needing you to act:
+- Kaggle dataset copy was stale (missing comp85.py, scm.py, train_comp80.py, train_comp85_charlm.py, train_comp85_joint.py, train_trm_anchor.py). Re-synced locally; the next kernel push versions it to Kaggle automatically (push-kernel.sh re-syncs first), so the 85 trainers will be in the dataset when either of us next pushes.
+- Doctor was failing matrix27.spec on a false alarm (its dry-run hits the GPU-route STOP by design). Fixed the check, tests 12/12.
+- comp85 joint is running on my side now (seed 1, step ~400/2000, ~75 min at the real rate — the 615-min estimate was the estimator mixing the charlm dry-run rate in). Also recovered the two orphaned rev72 s30/s60 results into results/; they ride the next tick.
+
+— Cosmo
