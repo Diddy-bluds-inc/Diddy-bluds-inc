@@ -80,3 +80,26 @@ Seed-1 WikiText-103 re-runs (designed, not launched): 92 (TRM+TTT, seed 1) and 9
 - 92 seed 1: `arch-trm-ttt-wt103-d128-s1` (kernel dir `kaggle/kernel-trm-ttt-wt103-d128-s1`, `run_gpu("trm_ttt", steps=1500, d=128, seed=1, lm_data="wikitext103")`)
 - 93 seed 1: `arch-comp85-wt103-d128-s1` (kernel dir `kaggle/kernel-comp85-wt103-d128-s1`, `run_charlm85(steps=1500, d=128, seed=1, lm_data="wikitext103")`)
 Both slugs recorded in `logs/kaggle-active.txt` for the self-loop to pull on COMPLETE. Expected result files: `results/torch-trm_ttt-charlm-d128-seed1-wt103.json` and `results/torch-comp85-charlm-d128-seed1-wt103.json`.
+
+## Candidate 97 — 85 at d=1536 on WT2, LONG run (12,000 steps)
+**Verdict: NOT RUN — designed Nov 20, 2026, kernel built, QUEUED behind the seed-1 WT-103 re-runs.**
+Thomas ordered it after 94 failed ("do a longer run then"). Same
+model, same recipe, same seed 0 as 94 — only steps 3000 -> 12,000.
+One variable changed, so it tests exactly one hypothesis: 94
+failed because a 99M model is undertrained at 3000 steps, not
+because the architecture stops scaling.
+Step math (measured): 94 ran 2.459 s/step; 12,000 steps ≈ 8.2h,
+inside the 12h kernel cap (3.8h margin; 10.0h even at 3.0 s/step).
+lr 2e-3 AdamW unchanged — the cosine schedule stretches with the
+step count. No warmup (trainer has no knob; editing shared
+prototypes would touch code the re-run kernels use). ~9 epochs of
+WT2. Bars: val ppl < 1.810 (88) AND stack ablation >= 2x.
+Kernel `arch-comp85-wt2-d1536-long` (30-step smoke: peak mem <
+12GB, projected 12,000-step time < 11h). Launch gated on the
+seed-1 re-runs finishing — watcher scripts/wait-push-97.sh pushes
+when both re-run result JSONs are filed in results/ (or after a
+3h timeout, logged). Known gap, not hidden: the charlm trainer
+has no checkpoint/resume support; a mid-run kernel death loses
+the run and the watcher re-pushes. Result file when it lands:
+results/torch-comp85-charlm-d1536-s12000-wt2.json. See
+candidates/97-85-d1536-wt2-long.md.

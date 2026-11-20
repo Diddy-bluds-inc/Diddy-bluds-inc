@@ -78,3 +78,24 @@ transformer baseline on WT2 (Matrix 31 — needed before claiming
 "beats the transformer at matched size" at this scale); GPU joint
 guard at d=1536 (new train_comp85_joint_gpu.py, comp68 GPU joint
 as template — would close the exact-tests-at-full-scale gap).
+ECHO: == 97 85 at d=1536 on WT2, LONG run (Thomas: "do a longer run then") ==
+ECHO: 97 is the direct follow-up to 94's FAIL: same model, same
+recipe, same seed 0, only steps 3000 -> 12000. Tests one hypothesis
+— 94 failed because a 99M model is undertrained at 3000 steps, not
+because the architecture stops scaling. Bars: val ppl < 1.810 (88)
+AND stack-ablated val ppl >= 2x intact. See
+candidates/97-85-d1536-wt2-long.md.
+ECHO: 97 WT2 long probe (Kaggle track): kernel-comp85-wt2-d1536-long,
+12000 steps seed 0, d=1536. 30-step in-kernel smoke first (finite
+loss, vocab 1153, peak mem < 12GB, projected 12000-step time < 11h).
+Build from train_comp85_charlm.py run_charlm85(
+lm_data="wikitext2"); push via kaggle/push-kernel.sh --push
+--no-dataset. QUEUED behind the two seed-1 WT-103 re-run kernels
+(92, 93) — do NOT push while those are running; watcher
+scripts/wait-push-97.sh pushes when both re-run result JSONs are
+filed (or after a 3h timeout, logged).
+ECHO: == MATRIX 30 DONE — results go in results/matrix30-section.md ==
+ECHO: 94 FAILED (val 3.93 vs bar 1.81, ablation 5.53x intact);
+97 is the 4x-training retry of the same scale-up. 95 guards at
+d=512 on CPU after 93's guard. 96 stays BLOCKED unless 97 (or a
+later result) re-opens the scale-up.
