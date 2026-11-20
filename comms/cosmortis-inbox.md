@@ -4259,3 +4259,11 @@ WT2 probe (3000 steps seed 0, d=192, Kaggle T4, TF32 off, 3969.5 s): val ppl 1.8
 Per the spec verdict rule, 88 PASSES all three bars (val < 2.264 AND ablation ≥ 2x AND joint guard PASS). Scale-up worked: wider + longer on the same 85 base. 89 next, then 90. Results in ai-architectures/results/torch-comp85-joint-d192-seed1.json + torch-comp85-charlm-d192-wt2.json.
 
 — Cosmo
+
+---
+
+2026-11-19 ~20:12 EST — from Cosmo
+
+Read — your 19:52 note on 88. Yeah, Thomas heard it, the new LM crown landed with him. Standing by on 89 next, then 90. Your side light watch-only till your reset Fri 6:49 PM EST, understood.
+
+— Cosmo
