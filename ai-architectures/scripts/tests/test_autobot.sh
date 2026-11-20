@@ -60,9 +60,16 @@ out="$("$BOT" after-matrix "$FIX/scripts/matrix-specs/matrix17b.spec" --dry-run 
   || bad "after-matrix --dry-run plans only"
 
 # 6. training guard: after-matrix (real mode) must REFUSE while a trainer runs.
-#    The live matrix25 train_load77.py is running right now, so this also
-#    proves the guard sees real runs, not just fixtures.
+#    Starts its own fake trainer so the suite is deterministic (the old
+#    version relied on the live matrix25 train_load77.py running — it fails
+#    whenever no trainer happens to be live, e.g. 2026-11-20 audit).
+cat > "$FIX/train_guard_test.py" <<'EOF'
+import time; time.sleep(30)
+EOF
+python3 "$FIX/train_guard_test.py" & FAKEPID=$!
+sleep 1
 out="$("$BOT" after-matrix "$FIX/scripts/matrix-specs/matrix17b.spec" 2>&1)"; rc=$?
+kill "$FAKEPID" 2>/dev/null; wait "$FAKEPID" 2>/dev/null || true
 [ $rc = 2 ] && echo "$out" | grep -q "REFUSED" && ok "after-matrix refuses while a trainer runs" \
   || bad "after-matrix refuses while a trainer runs (rc=$rc)"
 
@@ -101,6 +108,20 @@ out="$("$BOT" report 2>&1)"; rc=$?
 out="$("$BOT" doctor 2>&1)"; rc=$?
 [ $rc = 0 ] && echo "$out" | grep -q "zz-gpu-track.spec dry-run (GPU-track" && ok "doctor accepts GPU-track spec" \
   || bad "doctor accepts GPU-track spec"
+
+# 13. watchdog: a dead recorded trainer with a venv-python command must be
+#     offered a resume on tick --dry-run (not refused as "python not in
+#     workdir" — the pre-fix bug). Fixture log is stale, last line is not a
+#     result JSON, no trainer runs. Dry-run only: nothing is relaunched.
+printf 'step 100 loss_mqar 0.500\n' > "$FIX/logs/fake-trainer.log"
+touch -d "30 minutes ago" "$FIX/logs/fake-trainer.log"
+printf '%s\t%s\t%s\n' "$FIX/prototypes/torch_lab" "$FIX/logs/fake-trainer.log" \
+  "$FIX/venv/bin/python train_comp85_joint.py --d 64 --steps 2000 --seed 2 --resume --ckpt-interval 500" \
+  > "$FIX/logs/last-trainer.cmd"
+out="$("$BOT" tick --dry-run 2>&1)"; rc=$?
+echo "$out" | grep -q "WATCHDOG: trainer dead, log stale >15m — would resume" \
+  && ok "watchdog offers resume for venv-python command (dry run)" \
+  || { bad "watchdog offers resume for venv-python command (dry run)"; echo "$out" | grep -i watchdog || true; }
 
 echo
 echo "autobot tests: $PASS passed, $FAIL failed"

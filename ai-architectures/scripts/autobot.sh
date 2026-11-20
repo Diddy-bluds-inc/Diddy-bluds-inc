@@ -98,8 +98,15 @@ watchdog_resume() {
   case "$cmdline" in *.py*) ;;
     *) log "WATCHDOG: no .py in recorded command, skipping: $cmdline"; return 0 ;;
   esac
-  local script="${cmdline%% *}"; script="${script##*/}"
-  [ -f "$wdir/$script" ] || { log "WATCHDOG: $script not in $wdir — refusing relaunch"; return 0; }
+  # The command starts with the interpreter (venv python), not the trainer:
+  # take the first *.py token as the script. Taking the first word made the
+  # watchdog look for "python" in the workdir and refuse every relaunch
+  # (seen 2026-11-20 12:12/12:43 ticks). Only the first *.py token counts.
+  local script="" tok
+  for tok in $cmdline; do
+    case "$tok" in *.py) script="${tok##*/}"; break ;; esac
+  done
+  [ -n "$script" ] && [ -f "$wdir/$script" ] || { log "WATCHDOG: trainer script '${script:-?}' not in $wdir — refusing relaunch"; return 0; }
   if [ "$DRY_RUN" = 1 ]; then
     log "WATCHDOG: trainer dead, log stale >15m — would resume: $cmdline (dry run)"
     return 0
