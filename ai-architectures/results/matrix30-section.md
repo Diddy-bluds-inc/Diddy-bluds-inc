@@ -9,15 +9,42 @@ specced at the end of matrix29.spec) — the sizing work puts the
 ceiling at d=1536 (~99M params) on the free T4s.
 
 ## Candidate 94 — 85 at d=1536 on WT2 (98,595,626 params)
-**Verdict: LAUNCHED, running.** Kernel `arch-comp85-wt2-d1536`
-(charlesblob), pushed Nov 20 ~15:54 UTC, status RUNNING at push.
-30-step smoke first (finite loss + peak mem < 12GB + projected
-3000-step time < 4h asserts), then 3000 steps seed 0, Kaggle T4,
-TF32 off. Bars: val ppl < 1.810 (88) AND stack ablation >= 2x.
-Pushed with --no-dataset (prototypes unchanged since the Matrix 29
-dataset version — the candidate-91 failure mode cannot occur).
-Result file (when it lands):
-`results/torch-comp85-charlm-d1536-s3000-wt2.json`.
+**Verdict: FAIL.** Kernel `arch-comp85-wt2-d1536` COMPLETE Nov 20
+~18:13 UTC, output pulled. 3000 steps, seed 0, Kaggle T4, 7378s.
+Val ppl 3.933, test ppl 4.079, val acc 59.8%. Bar was val ppl <
+1.810 (88) — missed by 2.17x. Also worse than comp85 d=128
+(2.26, 1.74x) and TRM+TTT (2.86, 1.37x); far better than the
+transformer (8.85, 0.44x). Stack ablation passes its bar:
+21.74 vs 3.93 = 5.5x (>= 2x), so the stack is doing real work at
+scale — the scale-up itself just does not hold the small model's
+advantage. Result file:
+`results/torch-comp85-charlm-d1536-s3000-wt2.json`. Recorded by
+the self-loop tick Nov 20 13:13 EST; routine kill, Thomas not
+notified per the loop rules.
+
+**Diagnosis (honest, from the JSON).** Two things, both pointing
+at the training recipe not scaling rather than the architecture
+being wrong at size:
+- *Undertrained per parameter.* 3000 steps x batch 64 x T=128 =
+  ~24.6M chars seen for 98.6M params, ~0.25 chars/param. The
+  d=128 runs saw ~12.3M chars for 1.0M params, ~12 chars/param
+  — about 48x more data per parameter. The recipe (AdamW lr
+  2e-3, cosine over 3000 steps, batch 64) was tuned at ~1M
+  params and was carried over unchanged. Final train loss 1.33
+  vs eval loss 1.37 — the model was still improving, not
+  converged.
+- *Stack layer0 is dead at this size.* stack_diag_val: layer0
+  mean depth 0.014 (push 0.046, pop 0.367, noop 0.588) — it pops
+  more than it pushes and never accumulates, vs layer0 depth
+  38.8 on WT2 d=128 and 62.2 on WT-103 d=128. Layer1 is
+  push-only as usual (depth 41.1, push 0.336, pop 0.015), so
+  effectively one of the two stack layers is doing all the stack
+  work. The 5.53x ablation says that surviving stack is still
+  load-bearing, but the mechanism is halved.
+- *What would test this:* a longer run (more steps, same d) and/or
+  an LR/batch retune at scale — NOT in this matrix. And any
+  "beats the transformer at 99M" claim needs the matched ~99M
+  transformer baseline first (Matrix 31 follow-up).
 
 ## Candidate 95 — joint guard at d=512 (the scale guard)
 **Verdict: NOT RUN — launches after 93's joint guard finishes.**
@@ -29,12 +56,27 @@ joint guard (new train_comp85_joint_gpu.py) is the logged
 follow-up if 94 passes.
 
 ## Candidate 96 — 85 at d=1536 on WT-103 (gated)
-**Verdict: NOT RUN — gated on 94 PASS + GPU budget remaining.**
-Kaggle T4, TF32 off, d=1536, 1500 steps, seed 0. Bars: val ppl <
+**Verdict: BLOCKED — gated on 94 PASS, and 94 FAILED.** Kaggle
+T4, TF32 off, d=1536, 1500 steps, seed 0. Bars were: val ppl <
 2.764 (TRM+TTT's WT-103 val, from 92) AND stack ablation >= 2x.
+Does not run unless a later result re-opens the scale-up (e.g. a
+longer/retuned 99M run passing its bar).
 
 ## Matrix 30 status
-94 running on Kaggle. 95 queued behind 93's joint guard (Matrix
-29's last leg, launched Nov 20 ~10:50 EST on the free CPU). 96
-gated. Follow-ups (NOT in this matrix): matched ~99M-param
-transformer baseline on WT2 (Matrix 31); GPU joint guard at d=1536.
+94 DONE — FAILED (val ppl 3.93 vs bar 1.81; diagnosis: undertrained
+per parameter + stack layer0 dead at d=1536 — see 94 above). 95
+queued behind 93's joint guard (Matrix 29's last leg, launched
+Nov 20 ~10:50 EST on the free CPU). 96 BLOCKED — gated on 94
+PASS, 94 failed. Follow-ups (NOT in this matrix): matched ~99M-param
+transformer baseline on WT2 (Matrix 31); GPU joint guard at d=1536;
+longer/retuned 99M run to test the undertraining diagnosis.
+Seed-1 WT-103 re-runs (92, 93) are now unblocked — 94's kernel
+completed Nov 20 ~18:13 UTC.
+
+## Queued behind Matrix 30 (Thomas, Nov 20, 2026)
+Seed-1 WikiText-103 re-runs (designed, not launched): 92 (TRM+TTT, seed 1) and 93 (85, seed 1), one Kaggle T4 kernel each, ~35 min each. Launch AFTER candidate 94's kernel completes — do not compete with it for T4s/quota. Purpose: WT-103 numbers are single-seed (seed 0) until these run; needed before the preprint is submitted.
+
+**LAUNCHED Nov 20 ~14:15 EST** (queue condition met: 94's kernel completed ~18:13 UTC). Both kernels pushed with `--no-dataset` (prototypes unchanged since Matrix 29; no new dataset version, so the candidate-91 failure mode cannot occur) and both verified RUNNING:
+- 92 seed 1: `arch-trm-ttt-wt103-d128-s1` (kernel dir `kaggle/kernel-trm-ttt-wt103-d128-s1`, `run_gpu("trm_ttt", steps=1500, d=128, seed=1, lm_data="wikitext103")`)
+- 93 seed 1: `arch-comp85-wt103-d128-s1` (kernel dir `kaggle/kernel-comp85-wt103-d128-s1`, `run_charlm85(steps=1500, d=128, seed=1, lm_data="wikitext103")`)
+Both slugs recorded in `logs/kaggle-active.txt` for the self-loop to pull on COMPLETE. Expected result files: `results/torch-trm_ttt-charlm-d128-seed1-wt103.json` and `results/torch-comp85-charlm-d128-seed1-wt103.json`.
