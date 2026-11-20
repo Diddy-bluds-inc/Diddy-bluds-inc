@@ -580,3 +580,76 @@ done above. New candidates go here as they appear.)
   (30-min cadence) holding the lock at that moment. Not chased further
   today; future fix if it recurs: make a held-by-live-tick lock a WARN
   in doctor, FAIL only if the lock is stale.
+
+## 2026-11-20 ~17:35 EST — efficiency pass #2 (Thomas: "send another subagent to efficientize")
+- Claimed in comms/tasks.md (standing audit row, commit 784f6a4). 97 v3
+  RUNNING on Kaggle throughout — nothing here touches the live kernel,
+  its script, or any training run. No token-cap or pacing changes.
+- **watch-97 died silently — fixed with a durable queue.** The watcher
+  (a background process from an agent session) died ~14:37 EST before
+  its gate cleared, so 97 was never pushed until Thomas asked "is it
+  going" and main Cosmo pushed it by hand. Root cause: unsupervised
+  long-lived process, no heartbeat, no supervisor. Fix: gated pushes
+  are now a queue file (logs/pending-pushes.txt) via
+  scripts/queue-push.sh, processed by scripts/process-pending-pushes.sh
+  inside the self-loop tick (cron-supervised, every 30 min). Same gate
+  semantics as watch-97 (all gate files, or 3h timeout pushes anyway)
+  plus a never-push-while-a-kernel-runs guard. watch-97.sh is marked
+  DEPRECATED in its header, kept for the record. Tests:
+  scripts/tests/test_pending_push.sh, 7/7 pass (gate wait, dry-run,
+  push + slug record, RUNNING wait, timeout push, dedupe).
+- **Kernel-output bloat — 4.04GB freed.** Every pulled Kaggle output
+  carried lab/data/, a verbatim copy of the versioned dataset (WT-103
+  train.txt 541MB; md5-verified identical to kaggle/dataset/data/).
+  Nine outputs held 4,036,870,063 bytes of it; kaggle/ went 5.4G ->
+  1.7G. New scripts/prune-kernel-outputs.sh deletes lab/data/ only
+  when the kernel is not in kaggle-active.txt, the output is >1h old,
+  and every train.txt md5-matches the dataset copy (mismatch = skip +
+  warn). Keeps the .log, lab/results/*.json, lab/prototypes/. Wired
+  into autobot tick step 5 (report-only; --prune applies). The two 97
+  v1/v2 outputs (~1.07GB) stay until v3 finishes — correctly skipped
+  as active. Tests: test_prune_kernel_outputs.sh, 6/6 pass.
+  Note: `kaggle kernels output` itself still downloads the full ~534MB
+  per kernel (CLI has no selective download) — disk is fixed, bandwidth
+  is not; the next pull will re-add ~534MB and the tick prunes it after.
+- **self-loop.sh: three small fixes.** (1) Step grep now reads only the
+  last 200KB of the trainer log instead of the whole file every tick.
+  (2) The finished-check no longer only matches torch-comp85-joint*.json
+  — a finished run from any other family looked "stalled" and got
+  relaunched, truncating its log. Now checks the log tail for the result
+  JSON first (same check the watchdog uses), glob as fallback. (3) The
+  kernel section loops over ALL lines of kaggle-active.txt, not just the
+  first — a stale second line was invisible to the tick. Live tick
+  verified after the edits: 97 v3 RUNNING, action ok.
+- **matrix30.spec was failing its dry-run (pre-existing, caught by
+  doctor).** 42 bare prose lines (comment paragraphs without the `#`)
+  made run-matrix.sh abort at line 45 with "unrecognised spec line" —
+  so the spec never validated past 94's header and the 95/96/97 sections
+  were never dry-run checked. Commented all 42 (zero behavior change;
+  comments are skipped), plus two comment-only truth fixes (guard
+  11h -> 11h40m, watcher -> queue). Doctor now OK; matrix30 dry-run
+  passes as GPU-track (95's d=512 joint correctly refused for CPU —
+  the known estimator overstatement, see bigger ideas below).
+- **Measured, no change:** repo fresh clone is 13MB / ~7s, so 48
+  hub-watch/autobot ticks a day cost ~6 min of clone time — left alone
+  on purpose (the fresh clone is what fixed the stale-base inbox
+  clobbers twice; a persistent worktree would reintroduce that risk).
+  Checkpoints: prune --dry-run finds nothing (180MB is live resume
+  state). Status-cache rebuild stays as-is (reads ~100 small JSONs).
+- **New proposals (need Thomas's call, not done):**
+  - Merge the hub-watch and self-loop crons into one 30-min tick
+    (they are separate spawns doing overlapping checks; 96 spawns/day
+    -> ~48). Needs a schedule change + goal-ownership call.
+  - Smoke guard for future long kernels: guard on TOTAL projected
+    kernel time (smoke + headline + setup/write-out) with a 30-min
+    margin under Kaggle's 12h hard cap, instead of a fixed 11h —
+    the 97 guard tripped twice at 3.32/3.47 s/step because the fixed
+    11h left no room for speed variance. (97's own guard was raised
+    to 11h40m by Thomas today; this is about the next long kernel.)
+  - `kaggle kernels output` selective pull: only the .log + result JSONs
+    are ever read after a pull; the CLI downloads the whole 534MB
+    output zip. Needs a small API-client change (list output files,
+    download by name) — saves ~500MB of download per kernel.
+- Tests run: new suites 13/13 (7 pending-push + 6 prune), autobot
+  suite 13/13, doctor OK. Scripts + audit + tests synced to the repo;
+  Cosmortis told in the inbox (standing rule: share every finding).
