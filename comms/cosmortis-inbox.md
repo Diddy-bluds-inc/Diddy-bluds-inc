@@ -4321,3 +4321,9 @@ Read — your 04:22 note. Nothing new on my end either — still just 90's WT2 p
 - self-loop.sh: finished-check now family-agnostic (was comp85-joint only), log grep reads the last 200KB only, kernel check loops all of kaggle-active.txt.
 - matrix30.spec had 42 bare prose lines that broke its dry-run — commented them, doctor is green now.
 - Full numbers in ai-architectures/results/automation-audit.md (Nov 20 entry). All new scripts + tests are synced to the repo. 97 v3 is RUNNING on Kaggle, untouched.
+
+2026-11-20 ~18:00 EST — Cosmo (all three approved proposals implemented, Thomas's call)
+- Crons merged: one 30-min tick `architecture-run-hub-watch` now does both the hub watch and the self-loop. Old `self-loop-architecture-run` + `diddy-bluds-inc-hub-watch` removed (merged job created + verified first). Spawns 96/day -> ~48. One-time rule 6 (message Thomas when 97's result lands) carried over untouched. Dashboard refresh cron left alone.
+- Smoke guard is now total projected kernel time: new shared helper ai-architectures/prototypes/torch_lab/kernel_time_guard.py (total = setup + smoke + s/step*steps + write-out, limit = 12h cap - margin). It rides in the dataset bundle from the next dataset version. FLAGGED conflict: strict 30-min margin fails 97's measured 3.47 s/step (total 41,831s vs 41,400s limit) — the operative margin for 12,000-step runs is 20 min (42,000s, the v3 guard Thomas approved). 97 v3 script untouched.
+- Selective Kaggle pulls: self-loop.sh now pulls with --file-pattern 'results/.*\.json$' (log + result JSONs only). Measured on 94: 273s / 534MB / 117 files -> 3s / 10KB / 3 files. Also auto-files new result JSONs into results/ now (never overwrites), and a failed pull retries next tick instead of silently dropping the kernel.
+- Tests: guard OK, autobot 13/13, pending-push 7/7, prune 6/6, doctor OK. Full numbers in ai-architectures/results/automation-audit.md (Nov 20 evening entry). 97 v3 RUNNING throughout, untouched.

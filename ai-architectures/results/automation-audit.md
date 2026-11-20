@@ -653,3 +653,91 @@ done above. New candidates go here as they appear.)
 - Tests run: new suites 13/13 (7 pending-push + 6 prune), autobot
   suite 13/13, doctor OK. Scripts + audit + tests synced to the repo;
   Cosmortis told in the inbox (standing rule: share every finding).
+
+## Nov 20, 2026 (evening) — all three approved proposals implemented
+
+Thomas approved all three efficiency proposals from the morning pass.
+97 v3 was RUNNING throughout and was not touched.
+
+### 1. Hub-watch + self-loop merged into one 30-min tick
+- New cron `architecture-run-hub-watch` (interval 30m, owner
+  goal:pre-reset-novel-ai-architecture-burn, delivery main chat,
+  next run Fri Nov 20 18:12:53 EST). Body carries ALL duties of
+  both old jobs: check-comms.sh, autobot tick, pacing check +
+  pacing.md append, self-loop tick, CHANGED diff handling,
+  Matrix-result recording, the one-time rule 6 (97 result ->
+  message Thomas, pass OR fail, val ppl + 1.810 bar; spent once
+  delivered, then remove from body), and the exact notification
+  rules (quiet on routine/healthy; alert only on RESTART-FAILED x2,
+  kernel ERROR, major breakthrough, major conflict).
+- Old jobs `self-loop-architecture-run` and
+  `diddy-bluds-inc-hub-watch` removed AFTER the merged job was
+  created and verified with cron.view. cron.list confirms exactly
+  one merged job; no gap, no double-run. Spawns 96/day -> ~48/day.
+- Ownership call (flagged): the merged job has ONE owner,
+  goal:pre-reset-novel-ai-architecture-burn; the comms-hub goal
+  no longer owns a tick, but the body still references its
+  check-comms.sh / last-seen.md paths. If the burn goal is ever
+  deleted the tick goes with it — re-point the owner then.
+- The collab-dashboard-refresh cron (30m) was NOT merged; it is a
+  separate Space refresh, left alone.
+
+### 2. Smoke guard is now total projected kernel time
+- New shared helper `prototypes/torch_lab/kernel_time_guard.py`
+  (pure stdlib; rides in the dataset bundle via sync-dataset.sh,
+  so future kernels get it from the next dataset version on):
+  total = setup + smoke + s_per_step * steps + write-out;
+  PASS iff total <= 43200 - margin (12h Kaggle hard cap minus
+  margin). Measured overheads from 97 v1's log: setup 23s, smoke
+  108s, write-out allowance 60s. Formula documented in
+  candidates/97-85-d1536-wt2-long.md. 97's own v3 script untouched.
+- Verification (`scripts/tests/test_kernel_time_guard.py`, passes):
+  94 speed 2.459 s/step -> total 29,699s PASS (margin 225 min);
+  3.6 s/step -> total 43,391s FAIL (headline alone = 12h cap).
+- CONFLICT FLAGGED (not fudged): with the specified 30-min margin
+  (limit 41,400s), 97's measured 3.47 s/step FAILS — total
+  41,831s (11h37m), 431s over; the true margin under the 12h cap
+  is only ~23 min, since the headline alone (41,640s) leaves 26
+  min with zero overhead. The two requirements (30-min margin AND
+  "3.47 must pass") cannot both hold. Operative margin for
+  12,000-step d=1536 runs is 20 min (limit 42,000s — the v3 guard
+  Thomas approved): 3.47 passes, 3.6 still fails. If Thomas wants
+  the strict 30-min rule, the next 12,000-step run at 3.47 speed
+  would be blocked by the guard.
+
+### 3. Selective Kaggle output pulls
+- `scripts/self-loop.sh` pull step now calls
+  `kaggle kernels output --file-pattern 'results/.*\.json$'
+  --page-size 200`: the CLI lists the session output via the API
+  and downloads only matching files plus the kernel .log — no new
+  dependency, no API-client change needed (the CLI already had the
+  flag; it just was never used).
+- Measured on finished kernel 94 (arch-comp85-wt2-d1536):
+  BEFORE full pull 273s, 559,441,352 bytes (~534MB), 117 files;
+  AFTER selective pull 3s, 10,258 bytes, 3 files (the .log +
+  s30 + s3000 result JSONs) — ~91x faster, ~54,500x less
+  downloaded. Pulled JSONs verified valid and content-identical
+  to the filed results/ copies (one float-repr difference only:
+  3.9328524501108197 vs 3.93285245011082, re-serialization).
+  Side finding: /tmp is a 512MB tmpfs, so a full 534MB pull
+  cannot even land there (Errno 28) — another reason the old
+  path was fragile. Test pulls used /home/hatch and were deleted.
+- Two small behavior changes, both deliberate: (a) result JSONs
+  from a pulled output are now auto-filed into results/ (copy
+  only if absent — never overwrite a filed copy); previously
+  filing was manual. (b) A failed pull no longer clears the slug
+  from logs/kaggle-active.txt — the next tick retries instead of
+  silently dropping the kernel.
+- Live tick after the edit ran clean with 97 RUNNING (no pull
+  attempted — only COMPLETE kernels pull). prune-kernel-outputs.sh
+  still works and is now mostly a no-op for new pulls (nothing
+  to prune); kept for old outputs.
+
+### Verification (this pass)
+- Guard test: OK (direct run; pytest not installed, direct run
+  is the documented path).
+- autobot suite 13/13, pending-push 7/7, prune-kernel-outputs
+  6/6, doctor OK (all specs dry-run clean, disk 151GB free).
+- cron.list: merged job present + enabled, both old jobs gone.
+- 97 v3 RUNNING throughout; no training run started/stopped;
+  token caps/pacing untouched; 1B untouched.
