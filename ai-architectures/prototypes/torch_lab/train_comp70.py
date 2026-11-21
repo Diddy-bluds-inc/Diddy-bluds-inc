@@ -127,7 +127,8 @@ def _stack_diag(model, batch=64):
     per_layer = []
     phase_push = {"input": [], "filler_cue": [], "output": []}
     phase_pop = {"input": [], "filler_cue": [], "output": []}
-    with torch.no_grad():
+    gold_push, gold_noop, gold_pop = [], [], []
+    with torch.inference_mode():
         for i in range(10):
             x, y, mask = get_batch("rcopy", batch, seed=90000 + i)
             model.eval()
@@ -154,6 +155,15 @@ def _stack_diag(model, batch=64):
                     sum(a[0] for a in seg) / max(1, len(seg)))
                 phase_pop[name].append(
                     sum(a[1] for a in seg) / max(1, len(seg)))
+            # Gold-aligned split from the SAME forward: the old code
+            # re-ran these identical 10 batches in a second loop
+            # (same seeds, same eval state) just for these three
+            # numbers — deleted below; values are bit-identical.
+            # (Windows differ slightly from the phase split above:
+            # gold mid is acts[16:T-15], gold pop acts[T-15:].)
+            gold_push.append(sum(a[0] for a in acts[:16]) / 16)
+            gold_noop.append(sum(a[2] for a in acts[16:T - 15]) / (T - 31))
+            gold_pop.append(sum(a[1] for a in acts[T - 15:]) / 15)
     n = len(per_layer)
     out = {}
     for li in range(2):
@@ -173,18 +183,8 @@ def _stack_diag(model, batch=64):
     out["stack_pop_rate"] = out["layer0_pop_rate"]
     # 68 gold-aligned split (layer 0, free-running controller):
     # push concentrated 0-15, noop 16-48, pop 49-63. Computed from
-    # the same last_actions (T,3) batch-mean rows used above.
-    gold_push, gold_noop, gold_pop = [], [], []
-    with torch.no_grad():
-        for i in range(10):
-            x, y, mask = get_batch("rcopy", batch, seed=90000 + i)
-            model.eval()
-            _ = model(x, "rcopy")
-            acts = model.stack_mixers()[0].last_actions
-            T = len(acts)
-            gold_push.append(sum(a[0] for a in acts[:16]) / 16)
-            gold_noop.append(sum(a[2] for a in acts[16:T - 15]) / (T - 31))
-            gold_pop.append(sum(a[1] for a in acts[T - 15:]) / 15)
+    # the same last_actions (T,3) batch-mean rows used above —
+    # accumulated in the first loop (deleted 2nd loop, audit #7).
     out["gold_input_push_rate"] = round(sum(gold_push) / len(gold_push), 4)
     out["gold_mid_noop_rate"] = round(sum(gold_noop) / len(gold_noop), 4)
     out["gold_output_pop_rate"] = round(sum(gold_pop) / len(gold_pop), 4)
@@ -338,7 +338,7 @@ class DriftTrigger:
 
 
 def _train_gate(model, steps, batch, lr, seed, theta=THETA_DEFAULT,
-                probe_start=1200, resume=False, ckpt_interval=500):
+                probe_start=1200, resume=False, ckpt_interval=1000):
     """rcopy-only gate training (63 stage-1 protocol verbatim),
     plus 68's mechanisms: teacher forcing (p_tf 1.0 -> 0 over
     steps 0-600), aux action CE (w_act cosine 1.0 -> 0 over steps
@@ -349,7 +349,7 @@ def _train_gate(model, steps, batch, lr, seed, theta=THETA_DEFAULT,
     the spec mandates: layer-0 action entropy sampled every 200
     steps."""
     params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=steps, eta_min=lr * 0.1)
     stack_layers = model.stack_mixers()
@@ -513,7 +513,7 @@ def _write(path, result):
 
 
 def run_gate(steps, batch, lr, seed, theta=THETA_DEFAULT,
-             probe_start=1200, resume=False, ckpt_interval=500):
+             probe_start=1200, resume=False, ckpt_interval=1000):
     model = _fresh_model(seed)
     _set_trainable(model, "rcopy")
     (losses, frozen_max, secs, entropy_traj, stats,
@@ -619,7 +619,7 @@ if __name__ == "__main__":
     ap.add_argument("--probe-start", type=int, default=1200)
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=500)
+    ap.add_argument("--ckpt-interval", type=int, default=1000)
     args = ap.parse_args()
     run_gate(args.steps, args.batch, args.lr, args.seed,
              theta=args.theta, probe_start=args.probe_start,
