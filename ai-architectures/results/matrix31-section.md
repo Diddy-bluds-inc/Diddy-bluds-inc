@@ -25,18 +25,20 @@
 > `comms/tasks.md` Nov 21, 2026 (Cosmo). Standing rule (Thomas, Nov
 > 20): fire off new matrices without asking first.
 >
-> REVISION Nov 21 ~11:30 EST (Thomas's call: RETUNE FIRST — "tune
-> it for scaling", after the does-it-scale question). Candidate 100
-> (Muon recipe) is the priority GPU leg. GPU order revised: B1
-> (QUEUED) → 99 d=192 probe OR 100, whichever is ready first → 100
-> → 99 d=1536 ONLY after 100 resolves AND GPU remains; 99 d=1536
-> does NOT auto-follow a probe pass this week. GPU budget ~11h left
-> this week (estimate from result JSONs + kernel wall times since
-> Nov 20 14:06 EST; quota not API-readable): B1 ~1h + 100 ~8–9h +
-> 99 probe ~1h ≈ 10–11h. Probe-sweep alternative (3× 3000-step
-> probes + 8h long run ≈ 14h) rejected on budget; 100's slope
-> diagnostic (val at 3000/6000/12000) embeds the probe points.
-> Warmup NOT in 100; named follow-up if 100 fails.
+> REVISION Nov 21 ~11:35 EST (HYPER DRIVE — Thomas: "go into
+> fucking hyper drive trying to fix this"). Parallel 3000-step probe
+> sweep replaces the single 12k bet: A AdamW lr 1e-3 batch 64 (OURS,
+> launching now), B AdamW lr 5.8e-4 batch 128 (offered to Cosmortis),
+> C Muon recipe 3000-step (OURS, build underway), D AdamW lr 2e-3
+> batch 256 (offered to Cosmortis). All vs 94's 3.93, same steps.
+> Winner goes to the 12k long run. QUOTA CORRECTED by live `kaggle
+> quota` read: GPU used 1.79h, REMAINING 28.21h, total 30h, refresh
+> Nov 28 00:00 UTC — the ~11h figure was the OLD quota week, wrong.
+> Budget fits everything: B1 ~1h + 4 probes ~8h + 12k long run
+> ~8–9h = ~17–18h; 99 d=1536 (~8h) can follow if hours remain. Max
+> 2 concurrent kernels per account. Early-kill NOT available on
+> Kaggle (no live logs on running kernels) — the 3000-step length IS
+> the cost control.
 
 ## Candidate 99 — mechanism-width scaling (FIRST — the decisive test)
 **Verdict: BUILD DONE Nov 21 ~11:00 EST — construction-verified, d=128 repro still required before the probe.**
@@ -86,7 +88,7 @@ when they land: `results/torch-comp101-charlm-d128-wt2.json`,
 `results/torch-comp101-joint.json`.
 
 ## Candidate 100 — Muon recipe at 99M (Kaggle, THOMAS'S PRIORITY — retune first)
-**Verdict: BUILD STARTED Nov 21 ~11:30 EST — Muon implementation underway, kernel to queue behind B1.**
+**Verdict: BUILD UNDERWAY Nov 21 ~11:35 EST — Muon implementation in progress; now a 3000-step PROBE (hyper drive), not the 12k run yet.**
 85 UNCHANGED at d=1536 with Muon on matrix params + AdamW elsewhere,
 trunk lr 5.8e-4, mechanism lr 2e-3, batch 128, 12,000 steps, seed 0,
 WT2, Kaggle T4. Bars: val < 3.51 (97) AND ablation ≥ 2× AND final
@@ -157,7 +159,8 @@ Nov 21 — no collisions).
 B1 kernel QUEUED. 95 smoke PASSED Nov 21 ~11:10 EST (headline queued
 after the quick local legs). 99 flag built, d=128 repro RUNNING on
 local CPU (must reproduce val 2.26 before the d=192 probe push).
-100 (Muon retune) BUILD STARTED Nov 21 ~11:30 EST — Thomas's
-priority call, GPU order revised (B1 → 99 probe or 100, whichever is
-ready → 100 → 99 d=1536 only after 100 resolves and if GPU remains).
-102, 101, 84, 98 queued. 96 BLOCKED.
+HYPER DRIVE Nov 21 ~11:35 EST: parallel 3000-step probe sweep — A
+(AdamW lr 1e-3, ours, launching now), C (Muon 3000-step, ours, Muon
+build underway), B + D offered to Cosmortis. Winner goes to the 12k
+long run. GPU quota (live read): 28.21h remaining, refresh Nov 28
+00:00 UTC. 102, 101, 84, 98 queued. 96 BLOCKED.

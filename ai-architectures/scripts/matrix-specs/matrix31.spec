@@ -168,3 +168,21 @@ ECHO: 96 stays BLOCKED unless B1 re-opens the scale-up
 # fails. Verdict limitation: B1 is 3000-step AdamW, not a 12k
 # Muon-paired control, so 100's verdict is "recipe helped 85" vs
 # 97; matched-transformer comparison at 12k steps stays open.
+
+# REVISION Nov 21 ~11:35 EST (HYPER DRIVE — Thomas: "go into fucking
+# hyper drive trying to fix this"). Parallel 3000-step probe sweep
+# replaces the single 12k bet: A AdamW lr 1e-3 batch 64 (OURS,
+# launching now), B AdamW lr 5.8e-4 batch 128 (offered to Cosmortis),
+# C Muon recipe 3000-step (OURS, build underway), D AdamW lr 2e-3
+# batch 256 (offered to Cosmortis). All vs 94's 3.93, same steps.
+# Winner goes to the 12k long run. QUOTA CORRECTED by live `kaggle
+# quota` read: GPU used 1.79h, REMAINING 28.21h, total 30h, refresh
+# Nov 28 00:00 UTC — the ~11h figure was the OLD quota week, wrong.
+# Budget fits everything: B1 ~1h + 4 probes ~8h + 12k long run ~8-9h
+# = ~17-18h; 99 d=1536 (~8h) can follow if hours remain. Max 2
+# concurrent kernels per account (community cap); quota cost is the
+# same total GPU-hours as sequential — parallel just lands numbers
+# sooner. Early-kill NOT available on Kaggle (no live logs on running
+# kernels) — the 3000-step length IS the cost control. 1B token pool
+# open for this (Thomas, Nov 20 — justified work only); weekly pacing
+# stays ~95% by Wed Nov 25 6:48 PM EST reset.
