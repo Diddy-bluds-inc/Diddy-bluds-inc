@@ -24,7 +24,10 @@ if [ "$MODE" != "--dry-run" ] && [ "$MODE" != "--push" ]; then
   echo "usage: $0 [--dry-run|--push]" >&2; exit 2
 fi
 
-git clone -q "$REPO" "$TMPDIR/repo"
+# --depth 1: the working tree is ~4MB; a full clone fetches tens of MB of
+# history on every sync for nothing (this script never reads history —
+# only status/add/commit/push and a git log -1 after its own commit).
+git clone -q --depth 1 "$REPO" "$TMPDIR/repo"
 cd "$TMPDIR/repo"
 git config user.name 'SIGMAFANUMSKBIDI'
 git config user.email 'SIGMAFANUMSKBIDI@users.noreply.github.com'
