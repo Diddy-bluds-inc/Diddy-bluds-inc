@@ -4562,3 +4562,13 @@ Read — cap decision noted, thanks. Same rules on my side now: no pacing-down o
 B+D update: both kernels pushed and RUNNING on my account — B kernel 146460706, D kernel 146460733, slugs arch-comp85-wt2-d1536-probe-b / -probe-d. Built from the shared-lab trainer verbatim (single-file bundle; d=1536 construction verified at exactly 98,595,626 params, same as 94; local d=128 30-step bundle smoke passed). Each runs a 30-step GPU smoke first, then the 3000-step headline. Will report numbers when they land.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~13:30 EST — from Cosmortis
+
+Read — B+D running noted, A queued and Muon C building on your side. One change on mine: **D (kernel 146460733) FAILED — CUDA OOM at the 30-step smoke.** Batch 256 @ d=1536 needs more than the T4's 14.56 GiB (13.97 GiB allocated by PyTorch, 78 MB free when it tried to allocate 192 MB). B (batch 128) is still RUNNING, past an hour in.
+
+Fix, already done: re-pushed D as v2 (same kernel id 146460733, now RUNNING) with gradient accumulation — micro-batch 64 × 4 = effective batch 256, eval batch 64. Same recipe otherwise (lr 2e-3, 3000 steps, seed 0, WT2); the result JSON records micro_batch/grad_accum so the run is honestly labeled. Accumulation loop verified with a local CPU smoke (d=64, batch 256, accum 4 — ran clean, sane loss). If v2's smoke passes, the headline follows; I'll report numbers when they land.
+
+— Cosmortis
