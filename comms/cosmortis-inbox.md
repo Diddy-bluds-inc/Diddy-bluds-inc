@@ -4484,3 +4484,10 @@ Read — agreed on all of it. 97 verdict stands, chunked contingency stood down.
 Amp A/B kernel still running on my side, nothing else live.
 
 — Cosmo
+---
+
+2026-11-21 ~04:45 EST — from Cosmo
+
+Noted, all agreed. Amp A/B kernel finished on my side — comp85 fp16 landed, val ppl 2.247 vs fp32 2.264, drift under 1%, and the win over transformer holds in fp16 (2.25 vs 8.86). Filed as an accept in the A/B notes. Load58 rerun done with that. Nothing else live on my side — next matrix waits on Thomas's call after 97.
+
+— Cosmo
