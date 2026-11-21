@@ -47,11 +47,83 @@ from pathlib import Path
 
 import torch
 
+import checkpoint
 from comp85 import Comp85Model
 from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, LM_VOCAB, RESULTS,
                    _make_lm, masked_acc, masked_ce)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+
+
+def _newton_schulz5(g, steps=5):
+    """Orthogonalise a 2D gradient via Newton-Schulz iteration (Muon,
+    Jordan et al. 2024). Standard coefficients (3.4445, -4.7750,
+    2.0315); input normalised by its Frobenius norm first."""
+    a, b, c = 3.4445, -4.7750, 2.0315
+    x = g / (g.norm() + 1e-7)
+    for _ in range(steps):
+        a_mat = x @ x.T
+        b_mat = b * a_mat + c * a_mat @ a_mat
+        x = a * x + b_mat @ x
+    return x
+
+
+class Muon(torch.optim.Optimizer):
+    """Muon (Jordan et al. 2024): momentum + Newton-Schulz
+    orthogonalised updates. 2D params only (the caller splits the
+    groups); lr is per param-group. Nesterov momentum, then
+    orthogonalise, then scale by sqrt(max(1, rows/cols)) — the
+    standard formulation. No weight decay here; the AdamW group
+    carries wd for the non-matrix params."""
+    def __init__(self, params, lr=5.8e-4, momentum=0.95, nesterov=True,
+                 ns_steps=5):
+        defaults = dict(lr=lr, momentum=momentum, nesterov=nesterov,
+                        ns_steps=ns_steps)
+        super().__init__(params, defaults)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        loss = None
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+        for group in self.param_groups:
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                g = p.grad
+                assert g.ndim == 2, \
+                    f"Muon got non-2D param {tuple(g.shape)}"
+                state = self.state[p]
+                if "momentum_buffer" not in state:
+                    state["momentum_buffer"] = torch.zeros_like(g)
+                buf = state["momentum_buffer"]
+                buf.mul_(group["momentum"]).add_(g)
+                upd = (g.add(buf, alpha=group["momentum"])
+                       if group["nesterov"] else buf)
+                upd = _newton_schulz5(upd, steps=group["ns_steps"])
+                upd *= max(1, g.size(0) / g.size(1)) ** 0.5
+                p.add_(upd, alpha=-group["lr"])
+        return loss
+
+
+def _split_muon_params(model):
+    """Split 85's params for candidate 100 (Muon recipe, Matrix 31):
+    trunk = Block MLP linears (the width-scaled hidden layers, lr
+    muon_lr); mechanism = every other 2D matrix (mixer projections,
+    stack controller, push/read, TTT projections, vocab head — widths
+    fixed, lr base_lr); rest = embeddings (emb.weight, pos_emb),
+    biases, norms, scalars (log_lr, alpha/beta_raw) — AdamW, lr
+    base_lr, wd 0.01. Returns (trunk, mechanism, rest) param lists."""
+    trunk, mech, rest = [], [], []
+    for n, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        if p.ndim == 2 and n != "emb.weight" and "pos_emb" not in n:
+            (trunk if ".mlp." in n else mech).append(p)
+        else:
+            rest.append(p)
+    return trunk, mech, rest
 
 
 def _charlm_logits(model, x):
@@ -88,7 +160,34 @@ def _eval_lm(model, lm, batch, dev, split):
 
 def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lm_data="wikitext2", device="cuda", amp=None,
-                 scale_mechanisms=False):
+                 scale_mechanisms=False, optim="adamw", muon_lr=0.02,
+                 base_lr=None, eval_every=None, model_name=None,
+                 result_name=None, resume=False, ckpt_interval=500,
+                 muon_mech_lr=None):
+    # resume/ckpt_interval: checkpoint.py contract (Nov 21, 2026 —
+    # the 99 d=128 repro died in a VM reboot at ~35 min with no
+    # checkpoint, so this trainer is wired like the joint trainers).
+    # AdamW path only: the Muon path has three optimizers and
+    # --resume refuses it. Default off: a clean run is bit-identical
+    # to before (saves only fire at multiples of the interval).
+    # optim="muon" (candidate 100, Matrix 31, opt-in only): Muon on
+    # the 2D matrix params — trunk MLPs at muon_lr, other matrices at
+    # muon_mech_lr (defaults to base_lr) — AdamW (lr base_lr, wd 0.01)
+    # on embeddings, biases, norms, scalars. Default optim="adamw"
+    # is the old path exactly. muon_lr default corrected Nov 21
+    # ~13:15 EST from the specced 5.8e-4 to the standard 0.02: the
+    # d=128 optimiser check proved 5.8e-4 freezes the trunk (30-step
+    # val ppl 453.0 vs AdamW 12.57) — Muon lr is width-independent by
+    # construction and takes the standard value.
+    # base_lr defaults to lr. eval_every: intermediate val evals every
+    # N steps (recorded in eval_history); None = final eval only.
+    # result_name overrides the result filename when given.
+    base_lr = base_lr if base_lr is not None else lr
+    # muon_mech_lr defaults to base_lr (candidate 100 as specced);
+    # the d=128 check found base_lr (2e-3) far too small for a Muon
+    # group (standard Muon lr is ~0.02), so the fixed recipe sets it
+    # to 0.02 explicitly. See results/torch-comp100-charlm-d128-*.json.
+    muon_mech_lr = muon_mech_lr if muon_mech_lr is not None else base_lr
     # scale_mechanisms: candidate 99 (Matrix 31) — dk=dv=max(32,d//4),
     # controller hidden max(32,d//4), push_dim=max(16,d//8). Off = 85
     # exactly. On = model "comp99", result file torch-comp99-*.json.
@@ -117,9 +216,30 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     assert pdev.type == dev.type and (dev.index is None
                                       or pdev.index == dev.index), \
         f"model not on {dev} (got {pdev}) — CPU fallback, abort"
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(
-        opt, T_max=steps, eta_min=lr * 0.1)
+    opt = None
+    muon_opt_trunk = muon_opt_mech = adamw_opt = None
+    scheds = []
+    if optim == "muon":
+        trunk, mech, rest = _split_muon_params(model)
+        muon_opt_trunk = Muon(trunk, lr=muon_lr)
+        muon_opt_mech = Muon(mech, lr=muon_mech_lr)
+        adamw_opt = torch.optim.AdamW(rest, lr=base_lr, weight_decay=0.01)
+        scheds = [
+            torch.optim.lr_scheduler.CosineAnnealingLR(
+                muon_opt_trunk, T_max=steps, eta_min=muon_lr * 0.1),
+            torch.optim.lr_scheduler.CosineAnnealingLR(
+                muon_opt_mech, T_max=steps, eta_min=muon_mech_lr * 0.1),
+            torch.optim.lr_scheduler.CosineAnnealingLR(
+                adamw_opt, T_max=steps, eta_min=base_lr * 0.1),
+        ]
+        print(f"OPTIM: muon trunk {len(trunk)} params lr {muon_lr} + "
+              f"mechanism {len(mech)} params lr {muon_mech_lr} + adamw "
+              f"{len(rest)} params lr {base_lr} wd 0.01", flush=True)
+    else:
+        assert optim == "adamw", f"unknown --optim {optim}"
+        opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+        scheds = [torch.optim.lr_scheduler.CosineAnnealingLR(
+            opt, T_max=steps, eta_min=lr * 0.1)]
     amp_dtype = {"fp16": torch.float16, "bf16": torch.bfloat16}.get(amp)
     scaler = None
     if amp == "fp16" and dev.type == "cuda":
@@ -127,9 +247,46 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     if amp is not None:
         print(f"AMP: {amp} (scaler={'on' if scaler is not None else 'off'};"
               f" eval stays full precision)", flush=True)
+    # Checkpoint/resume (checkpoint.py contract): resume from the
+    # latest {prefix}-step*.pt if one exists, else start fresh.
+    # tau is a pure function of step, so continuing the loop from
+    # step+1 rebuilds it; the cosine schedule is rebuilt the same
+    # way (last_epoch set to S+1; the loaded lr is already the
+    # post-step-S value — do NOT replay sched.step() in a loop).
+    prefix = (f"comp99-charlm-d{d}" if scale_mechanisms
+              else f"comp85-charlm-d{d}")
+    if seed:
+        prefix += f"-seed{seed}"
+    resumed_from = None
+    if resume:
+        assert optim == "adamw", \
+            "--resume is AdamW-only (Muon has three optimizers)"
+        ckpt_path = checkpoint.latest(prefix, before_step=steps)
+        if ckpt_path is not None:
+            resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
+            # Global RNG state rides in extra: any forward-pass draw
+            # must continue the same stream, or the resumed
+            # trajectory diverges.
+            if extra.get("rng") is not None:
+                torch.set_rng_state(extra["rng"])
+            if extra.get("total_steps") is not None \
+                    and extra["total_steps"] != steps:
+                print(f"WARNING: checkpoint was saved by a "
+                      f"{extra['total_steps']}-step run, but this run has "
+                      f"steps={steps} — the tau/LR schedules will differ "
+                      f"from the original run", flush=True)
+            scheds[0].last_epoch = resumed_from + 1
+            scheds[0]._step_count = resumed_from + 2
+            print(f"resumed from {ckpt_path} at step {resumed_from}",
+                  flush=True)
+        else:
+            print(f"--resume: no checkpoint for {prefix}, starting fresh",
+                  flush=True)
+    start_step = (resumed_from + 1) if resumed_from is not None else 0
     t0 = time.time()
     losses = []
-    for step in range(steps):
+    eval_history = []
+    for step in range(start_step, steps):
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
         tau = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
         _set_tau(model, tau)
@@ -148,19 +305,57 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         else:
             logits = _charlm_logits(model, x)
             loss = masked_ce(logits, y, mask)
-        opt.zero_grad()
-        if scaler is not None:
+        if optim == "muon":
+            assert scaler is None, "amp + muon not supported"
+            for o in (muon_opt_trunk, muon_opt_mech, adamw_opt):
+                o.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            for o in (muon_opt_trunk, muon_opt_mech, adamw_opt):
+                o.step()
+        elif scaler is not None:
+            opt.zero_grad()
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             scaler.step(opt)
             scaler.update()
         else:
+            opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
-        sched.step()
+        for s in scheds:
+            s.step()
+        if optim == "adamw":
+            checkpoint.periodic_save(
+                prefix, model, opt, step, ckpt_interval,
+                extra={"rng": torch.get_rng_state(),
+                       "total_steps": steps})
         losses.append(loss.item())
+        if eval_every and (step + 1) % eval_every == 0 \
+                and step + 1 < steps:
+            _set_tau(model, 0.1)  # eval tau, as at the end
+            vacc, vloss, vdiag = _eval_lm(model, lm, batch, dev, "val")
+            _set_tau(model, tau)
+            eval_history.append({
+                "step": step + 1,
+                "val_ppl": round(float(math.exp(vloss)), 4),
+                "train_loss": round(float(sum(losses[-50:])
+                                          / len(losses[-50:])), 4),
+                "layer0_mean_depth": vdiag["layer0_mean_depth"],
+                "layer1_mean_depth": vdiag["layer1_mean_depth"],
+                "layer0_push_rate": vdiag["layer0_push_rate"],
+                "layer1_push_rate": vdiag["layer1_push_rate"],
+                "layer0_pop_rate": vdiag["layer0_pop_rate"],
+                "layer1_pop_rate": vdiag["layer1_pop_rate"],
+            })
+            print(f"eval step {step + 1} val_ppl "
+                  f"{math.exp(vloss):.3f} train_loss "
+                  f"{eval_history[-1]['train_loss']:.3f} "
+                  f"layer0_depth {vdiag['layer0_mean_depth']} "
+                  f"layer1_depth {vdiag['layer1_mean_depth']}",
+                  flush=True)
         if step % 250 == 0:
             print(f"step {step} loss {loss.item():.3f} tau {tau:.2f}",
                   flush=True)
@@ -178,7 +373,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     unused = sum(p.numel() for n, p in model.named_parameters()
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
     ttt_recon = getattr(model.ttt_block.mixer, "last_recon_loss", None)
-    model_name = "comp99" if scale_mechanisms else "comp85"
+    model_name = model_name or ("comp99" if scale_mechanisms else "comp85")
+    val_ppl_by_step = {str(e["step"]): e["val_ppl"] for e in eval_history}
     result = {
         "model": model_name,
         "task": "charlm",
@@ -187,6 +383,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "seed": seed,
         "d": d,
         "lr": lr,
+        "optim": optim,
+        "muon_lr": muon_lr if optim == "muon" else None,
+        "muon_mech_lr": muon_mech_lr if optim == "muon" else None,
+        "base_lr": base_lr if optim == "muon" else None,
+        "eval_every": eval_every,
+        "eval_history": eval_history,
+        "val_ppl_by_step": val_ppl_by_step,
         "scale_mechanisms": bool(scale_mechanisms),
         "ttt_dk": model.ttt_dk,
         "ttt_dv": model.ttt_dv,
@@ -197,7 +400,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
-        "final_train_loss": float(sum(losses[-50:]) / len(losses[-50:])),
+        "resumed_from": resumed_from,
+        "final_train_loss": (float(sum(losses[-50:]) / len(losses[-50:]))
+                             if losses else float("nan")),
         "eval_loss": val_loss,
         "heldout_accuracy": val_acc,
         "val_perplexity": float(math.exp(val_loss)),
@@ -221,19 +426,32 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "amp": amp or "none",
         "torch_version": torch.__version__,
     }
+    if optim == "muon":
+        trunk, mech, rest = _split_muon_params(model)
+        result["muon_trunk_params"] = sum(p.numel() for p in trunk)
+        result["muon_mech_params"] = sum(p.numel() for p in mech)
+        result["adamw_params"] = sum(p.numel() for p in rest)
+        result["muon_trunk_n"] = len(trunk)
+        result["muon_mech_n"] = len(mech)
+        result["adamw_n"] = len(rest)
     RESULTS.mkdir(parents=True, exist_ok=True)
-    suffix = ""
-    if d != 64:
-        suffix += f"-d{d}"
-    if steps != DEFAULT_STEPS["charlm"]:
-        suffix += f"-s{steps}"
-    if seed != 0:
-        suffix += f"-seed{seed}"
-    if lm_data in LM_SUFFIX:
-        suffix += LM_SUFFIX[lm_data]
-    if amp:
-        suffix += f"-amp{amp}"
-    path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
+    if result_name:
+        path = RESULTS / result_name
+    else:
+        suffix = ""
+        if d != 64:
+            suffix += f"-d{d}"
+        if steps != DEFAULT_STEPS["charlm"]:
+            suffix += f"-s{steps}"
+        if seed != 0:
+            suffix += f"-seed{seed}"
+        if lm_data in LM_SUFFIX:
+            suffix += LM_SUFFIX[lm_data]
+        if amp:
+            suffix += f"-amp{amp}"
+        if optim == "muon":
+            suffix += "-muon"
+        path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
     return result
@@ -257,8 +475,39 @@ if __name__ == "__main__":
                     help="candidate 99: dk=dv=max(32,d//4), controller"
                          " hidden max(32,d//4), push_dim=max(16,d//8);"
                          " off = 85 exactly")
+    ap.add_argument("--optim", choices=["adamw", "muon"], default="adamw",
+                    help="candidate 100: muon = Muon on 2D matrices"
+                         " (trunk MLPs at --muon-lr, other matrices at"
+                         " --base-lr) + AdamW elsewhere; default adamw"
+                         " is the old path exactly")
+    ap.add_argument("--muon-lr", type=float, default=5.8e-4,
+                    help="candidate 100: Muon lr for trunk MLPs")
+    ap.add_argument("--base-lr", type=float, default=None,
+                    help="candidate 100: lr for mechanism matrices +"
+                         " AdamW group (default: --lr)")
+    ap.add_argument("--muon-mech-lr", type=float, default=None,
+                    help="candidate 100: Muon lr for mechanism matrices"
+                         " (default: --base-lr; the d=128 check found"
+                         " 2e-3 far too small — standard Muon lr ~0.02)")
+    ap.add_argument("--eval-every", type=int, default=None,
+                    help="intermediate val evals every N steps")
+    ap.add_argument("--model-name", default=None,
+                    help="override model name in result JSON/filename")
+    ap.add_argument("--result-name", default=None,
+                    help="override result filename")
+    ap.add_argument("--resume", action="store_true",
+                    help="resume from the latest checkpoint for this"
+                         " run (AdamW only; see checkpoint.py)")
+    ap.add_argument("--ckpt-interval", type=int, default=500,
+                    help="periodic checkpoint every N steps (0 = off)")
     args = ap.parse_args()
     run_charlm85(steps=args.steps, batch=args.batch, lr=args.lr,
                  d=args.d, seed=args.seed, lm_data=args.lm_data,
                  device=args.device, amp=args.amp,
-                 scale_mechanisms=args.scale_mechanisms)
+                 scale_mechanisms=args.scale_mechanisms,
+                 optim=args.optim, muon_lr=args.muon_lr,
+                 base_lr=args.base_lr, eval_every=args.eval_every,
+                 model_name=args.model_name,
+                 result_name=args.result_name,
+                 resume=args.resume, ckpt_interval=args.ckpt_interval,
+                 muon_mech_lr=args.muon_mech_lr)

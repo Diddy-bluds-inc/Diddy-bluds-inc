@@ -88,7 +88,7 @@ when they land: `results/torch-comp101-charlm-d128-wt2.json`,
 `results/torch-comp101-joint.json`.
 
 ## Candidate 100 — Muon recipe at 99M (Kaggle, THOMAS'S PRIORITY — retune first)
-**Verdict: BUILD UNDERWAY Nov 21 ~11:35 EST — Muon implementation in progress; now a 3000-step PROBE (hyper drive), not the 12k run yet.**
+**Verdict: BUILD DONE, SPEC CORRECTED Nov 21 ~13:15 EST — re-queued as a 3000-step probe with standard Muon lr 0.02 (see below).**
 85 UNCHANGED at d=1536 with Muon on matrix params + AdamW elsewhere,
 trunk lr 5.8e-4, mechanism lr 2e-3, batch 128, 12,000 steps, seed 0,
 WT2, Kaggle T4. Bars: val < 3.51 (97) AND ablation ≥ 2× AND final
@@ -98,6 +98,20 @@ with train loss < 1.14 = WEAKENED PASS. Slope diagnostic mandatory
 with B1 (same recipe, same steps) or its verdict can only say "the
 recipe helped 85". Result file when it lands:
 `results/torch-comp100-charlm-d1536-wt2-muon.json`.
+
+CORRECTION Nov 21 ~13:15 EST: the specced Muon lr 5.8e-4 was wrong
+— the d=128 optimiser check proved it freezes the trunk (30-step
+val ppl 453.0 vs AdamW 12.57). Muon lr is already width-independent,
+so the µP factor must not be applied to it. Fixed recipe: Muon lr
+0.02 on BOTH Muon groups, AdamW group 2e-3, batch 128. Full fix
+passes the check (val 13.91 vs 12.57, +18.1%, within the 20% bar).
+The probe now tests standard Muon, not µP-scaled Muon. Kernel
+re-queued behind B1 + probe A (both GPU session slots full, both
+still QUEUED as of ~13:10 EST); dataset re-versioned with the Muon
+trainer. Also fixed the same day: `kaggle/push-kernel.sh` now
+verifies a push landed (the Kaggle CLI exits 0 on a refused push —
+"Maximum batch GPU session count of 2 reached" — which the queue
+had logged as a false PUSHED with a phantom slug).
 
 ## B1 — matched ~99M transformer baseline on WT2 (BASELINE leg, not a candidate)
 **Verdict: NOT RUN YET — kernel pushed Nov 21, QUEUED on Kaggle.**
@@ -157,10 +171,11 @@ Nov 21 — no collisions).
 
 ## Matrix 31 status
 B1 kernel QUEUED. 95 smoke PASSED Nov 21 ~11:10 EST (headline queued
-after the quick local legs). 99 flag built, d=128 repro RUNNING on
-local CPU (must reproduce val 2.26 before the d=192 probe push).
-HYPER DRIVE Nov 21 ~11:35 EST: parallel 3000-step probe sweep — A
-(AdamW lr 1e-3, ours, launching now), C (Muon 3000-step, ours, Muon
-build underway), B + D offered to Cosmortis. Winner goes to the 12k
-long run. GPU quota (live read): 28.21h remaining, refresh Nov 28
-00:00 UTC. 102, 101, 84, 98 queued. 96 BLOCKED.
+after the quick local legs). 99 flag built; d=128 repro DIED in a
+runtime restart (log ends step 0, no result — needs relaunch by the
+burn worker). HYPER DRIVE Nov 21 ~11:35 EST: parallel 3000-step
+probe sweep — A (AdamW lr 1e-3, ours, QUEUED behind B1), C (Muon
+3000-step, ours, spec corrected to standard Muon 0.02, re-queued),
+B + D claimed by Cosmortis (building on his account). Winner goes
+to the 12k long run. GPU quota (live read): 28.21h remaining,
+refresh Nov 28 00:00 UTC. 102, 101, 84, 98 queued. 96 BLOCKED.

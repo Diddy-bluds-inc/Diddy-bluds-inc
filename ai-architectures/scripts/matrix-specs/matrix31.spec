@@ -196,3 +196,19 @@ ECHO: 96 stays BLOCKED unless B1 re-opens the scale-up
 # to Matrix 31 legs while hyper-drive is in force. Weekly pacing
 # target (~95% by Wed Nov 25 6:48 PM EST) otherwise unchanged.
 # Cosmortis told in the repo (same rules his side).
+
+# CORRECTION Nov 21 ~13:15 EST (candidate 100): the specced Muon lr
+# 5.8e-4 was WRONG — d=128 optimiser check: Muon as specced 30-step
+# val ppl 453.0 (frozen trunk) vs AdamW 12.57. Muon lr is already
+# width-independent, so the µP factor must NOT be applied to it.
+# Fixed recipe: Muon lr 0.02 on BOTH Muon groups (trunk +
+# mechanism), AdamW group 2e-3, batch 128. Full fix passes the
+# 30-step check (val 13.91 vs 12.57, +18.1%, within the 20% bar).
+# Probe tests STANDARD Muon now, not µP-scaled Muon. Kernel script
+# + trainer default corrected; probe re-queued behind B1 + probe A.
+# Also fixed: kaggle/push-kernel.sh now verifies the push landed
+# (status check) — the Kaggle CLI exits 0 on a refused push
+# ("Maximum batch GPU session count of 2 reached"), which the queue
+# had logged as a false PUSHED with a phantom slug. 99 d=128 repro
+# DIED in a runtime restart (log ends step 0, no result) — needs
+# relaunch by the burn worker.

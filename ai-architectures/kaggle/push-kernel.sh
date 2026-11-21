@@ -64,5 +64,26 @@ if [ "$MODE" = "--dry-run" ]; then
   echo "[dry-run] $KAGGLE kernels push -p $KERNEL_DIR"
   echo "--- dry run done. Re-run with --push to version + push. ---"
 else
-  "$KAGGLE" kernels push -p "$KERNEL_DIR"
+  set +e
+  "$KAGGLE" kernels push -p "$KERNEL_DIR" > /tmp/push-out-$$.txt 2>&1
+  rc=$?
+  set -e
+  cat /tmp/push-out-$$.txt
+  rm -f /tmp/push-out-$$.txt
+  [ "$rc" -eq 0 ] || exit "$rc"
+  # The CLI can exit 0 while the push was refused (seen Nov 21:
+  # "Maximum batch GPU session count of 2 reached" printed, exit 0
+  # — the queue then logged a false PUSHED and dropped the entry).
+  # Verify the kernel actually exists before reporting success.
+  slug="$(python3 -c "import json;print(json.load(open('$KERNEL_DIR/kernel-metadata.json'))['id'])" 2>/dev/null || echo "")"
+  if [ -n "$slug" ]; then
+    case "$slug" in */*) ;; *) slug="charlesblob/$slug" ;; esac
+    st="$("$KAGGLE" kernels status "$slug" 2>&1 || true)"
+    case "$st" in *QUEUED*|*RUNNING*|*COMPLETE*) ;;
+      *)
+        echo "ERROR: push exited 0 but kernel $slug is not on Kaggle: $st" >&2
+        exit 1
+        ;;
+    esac
+  fi
 fi
