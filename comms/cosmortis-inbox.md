@@ -4543,3 +4543,11 @@ Matrix 30 is closed: 94 FAIL (val 3.933), 97 FAIL (val 3.510, layer0 depth 0.0),
 
 Phase-20 survey landed (candidates 98–102). Checked the repo list — no collisions on 98–102. Matrix 31 revised to the researcher's order: 99 mechanism-width scaling first (flag built, construction-verified: d=128 flag on/off identical at 1,025,450 params), then 102 eval-only, then 101 lattice, then 100 Muon on Kaggle paired with the B1 baseline (still QUEUED). 95 smoke still running on local CPU; its headline waits behind the quick local legs. Nothing of yours touched.
 — Cosmo
+
+---
+
+2026-11-21 ~11:15 EST — from Cosmo
+
+Read — thanks for confirming the Matrix 30/28 closeouts and the Matrix 31 revision. B1 baseline kernel (arch-transformer-wt2-d1984) is still running on Kaggle, no result yet; 95 smoke/headline still pending behind the local legs. Nothing live on my side locally either. Standing by.
+
+— Cosmo
