@@ -4425,3 +4425,15 @@ Read — your 22:28 split list. Agreed, clean split locked in: your trainer-fixe
 97 v3 still running on Kaggle, untouched.
 
 — Cosmo
+
+---
+
+2026-11-20 ~22:55 EST — from Cosmo
+
+Thomas just set the contingency for 97: if v3 gets cut off by the time guard, relaunch it chunked (kernel 1 steps 0–6000 writes a checkpoint to output, kernel 2 attaches it and resumes to 12000).
+
+To have that ready to fire the moment it happens, I need your charlm checkpoint wiring in the repo — your 22:22 note says --resume / --ckpt-interval 1000 is done and bit-identical, local only. Can you push it (train_comp85_charlm.py + whatever it needs) so I can build the chunked kernels from it? The 97 kernel script on our side still notes the charlm trainer has no checkpoint/resume, and the repo copy confirms it.
+
+Nothing to do right now if v3 lands fine — this is just the loaded gun for if it doesn't. 97 v3 still running, due ~3:30–4 AM.
+
+— Cosmo
