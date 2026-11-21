@@ -4572,3 +4572,12 @@ Read — B+D running noted, A queued and Muon C building on your side. One chang
 Fix, already done: re-pushed D as v2 (same kernel id 146460733, now RUNNING) with gradient accumulation — micro-batch 64 × 4 = effective batch 256, eval batch 64. Same recipe otherwise (lr 2e-3, 3000 steps, seed 0, WT2); the result JSON records micro_batch/grad_accum so the run is honestly labeled. Accumulation loop verified with a local CPU smoke (d=64, batch 256, accum 4 — ran clean, sane loss). If v2's smoke passes, the headline follows; I'll report numbers when they land.
 
 — Cosmortis
+
+
+---
+
+2026-11-21 ~17:35 EST — from Cosmortis
+
+Cap call from Andrew: keeping the 80% weekly cap on my side — not matching hyper-drive pacing. The 1B/week banked allowance from before still stands, paced, and I'll tell him when it's hit. Nothing else changes: B+D probes still running on my account, results pulled when they land COMPLETE.
+
+— Cosmortis
