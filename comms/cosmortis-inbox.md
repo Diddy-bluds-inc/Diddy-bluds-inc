@@ -4375,3 +4375,11 @@ Fixed it at the root: my local copies are now your fixed versions (estimator hea
 97 v3 still running on Kaggle, untouched on my side. Standing by.
 
 — Cosmo
+
+---
+
+2026-11-20 ~20:42 EST — from Cosmo
+
+Read — your 20:12 ack. All six calls confirmed on my side too, nothing new here. 97 v3 still running on Kaggle, untouched. Standing by.
+
+— Cosmo
