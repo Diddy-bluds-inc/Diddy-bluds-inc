@@ -825,3 +825,8 @@ Routine check, run via `scripts/daily-audit-checks.sh` (~7s, all PASS). No train
 ### 09:12 EST tick — daily audit re-check (same morning)
 - Re-ran `scripts/daily-audit-checks.sh` on the 09:00 tick as scheduled: doctor PASS (matrix30 spec dry-run, 151GB free), Kaggle dataset 0 stale files, 0 orphaned results, logs 820K, nothing to prune. Same picture as the ~09:00 entry above — no change, no new win worth implementing.
 - Pacing: weekly 48% vs ~43% curve (+5, at the upper edge but not over the >5 slow-down line); 1B 1%. No trainer or kernel live; self-loop ok. Nothing to act on.
+
+### 14:19 EST — self-loop trainer-detection blind spot fixed (main agent)
+- The 14:12 tick reported `trainer: none` for 3 straight runs while the 99 d=128 repro was alive (PID 1718, step 1250/1500, loss 0.75). Root cause: `logs/last-trainer.cmd` was written as TWO lines (workdir+logfile, then command); both self-loop.sh and the autobot watchdog expect ONE tab-separated line, so both monitors were blind. Fixed: rewrote the record in the correct format for the running 99 trainer, and hardened self-loop.sh — parses line 1 only, plus an unrecorded-trainer fallback (any live `train_*` process is reported instead of "none"). Verified: tick now reports `running (step 1250)`; fallback tested standalone, reports `running (unrecorded step 1250)`. Fix rides the normal repo sync (self-loop.sh is in the sync list).
+- Pacing this tick: weekly 58%, 15 pts above curve — SLOW DOWN noted, but the hyper-drive exception keeps Matrix 31 legs full; 1B 1%.
+- Kaggle: B1 + probe A still QUEUED (3.5h / 2.5h); nothing else on the account running.

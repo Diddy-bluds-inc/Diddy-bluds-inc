@@ -12,7 +12,7 @@ now="$(date '+%Y-%m-%d %H:%M')"
 # 1. Trainer alive? (recorded in logs/last-trainer.cmd: workdir<TAB>logfile<TAB>command)
 TRAINER="none"
 if [ -f "$LAB/logs/last-trainer.cmd" ]; then
-  LOGFILE="$(cut -f2 "$LAB/logs/last-trainer.cmd")"
+  LOGFILE="$(head -1 "$LAB/logs/last-trainer.cmd" | cut -f2)"
   if [ -n "${LOGFILE:-}" ] && [ -f "$LOGFILE" ]; then
     # live if the log was touched in the last 15 min AND a python trainer is running
     if [ $(( $(date +%s) - $(stat -c %Y "$LOGFILE") )) -lt 900 ] && pgrep -f "train_comp" >/dev/null; then
@@ -20,9 +20,31 @@ if [ -f "$LAB/logs/last-trainer.cmd" ]; then
       # wasted work — the latest step is always near the end.
       STEP="$(tail -c 200000 "$LOGFILE" | grep -o 'step [0-9]*' | tail -1)"
       TRAINER="running ($STEP)"
+    elif pgrep -f "train_" >/dev/null; then
+      # Recorded log is stale but some trainer is alive (Nov 21 14:43:
+      # the 99 log had finished while the CPU control was running, and
+      # the tick wrongly said STALLED). Never call it stalled while a
+      # trainer runs — the finished-check below only runs on STALLED.
+      TRAINER="running (unrecorded)"
     else
       TRAINER="STALLED log=$LOGFILE"
     fi
+  fi
+fi
+
+# Fallback: the recorded file can go stale or be written in the wrong
+# format (Nov 21: a two-line file blinded the tick for 3 runs while the
+# 99 repro was alive and advancing). If no trainer was found above but
+# a train_* process is running, report it instead of "none" — a running
+# trainer must never look like no trainer. One local trainer at a time
+# is the run's invariant, so any live trainer means the box is busy.
+if [ "$TRAINER" = "none" ] && pgrep -f "train_" >/dev/null; then
+  NEWEST_LOG="$(ls -t "$LAB"/logs/comp*.log "$LAB"/logs/*charlm*.log "$LAB"/logs/*joint*.log 2>/dev/null | head -1)"
+  if [ -n "${NEWEST_LOG:-}" ] && [ -f "$NEWEST_LOG" ] && [ $(( $(date +%s) - $(stat -c %Y "$NEWEST_LOG") )) -lt 900 ]; then
+    STEP="$(tail -c 200000 "$NEWEST_LOG" | grep -o 'step [0-9]*' | tail -1)"
+    TRAINER="running (unrecorded $STEP)"
+  else
+    TRAINER="running (unrecorded)"
   fi
 fi
 
@@ -33,7 +55,7 @@ fi
 #    result-file fallback) — never restart a finished run.
 ACTION="ok"
 if [[ "$TRAINER" == STALLED* ]]; then
-  CMD="$(cut -f3- "$LAB/logs/last-trainer.cmd")"
+  CMD="$(head -1 "$LAB/logs/last-trainer.cmd" | cut -f3-)"
   D="$(echo "$CMD" | grep -o '\-\-d [0-9]*' | awk '{print $2}')"
   SEED="$(echo "$CMD" | grep -o '\-\-seed [0-9]*' | awk '{print $2}')"
   STEPS="$(echo "$CMD" | grep -o '\-\-steps [0-9]*' | awk '{print $2}')"
@@ -61,8 +83,8 @@ PYEOF
   if [ "$DONE" = "yes" ]; then
     ACTION="finished, not stalled — no restart"
   else
-  WORKDIR="$(cut -f1 "$LAB/logs/last-trainer.cmd")"
-  LOGFILE="$(cut -f2 "$LAB/logs/last-trainer.cmd")"
+  WORKDIR="$(head -1 "$LAB/logs/last-trainer.cmd" | cut -f1)"
+  LOGFILE="$(head -1 "$LAB/logs/last-trainer.cmd" | cut -f2)"
   if ! pgrep -f "train_comp" >/dev/null && [ -n "${CMD:-}" ]; then
     # setsid fully detaches the trainer: without it bash waits on the
     # backgrounded child at script exit (do_wait) and the tick hangs.
