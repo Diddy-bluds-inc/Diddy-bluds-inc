@@ -59,7 +59,7 @@ def _eval_rcopy(model, batch, n_batches=10):
     """Held-out rcopy accuracy (seeds 90000+i, same as 59/63)."""
     model.eval()
     accs, losses = [], []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = get_batch("rcopy", batch, seed=90000 + i)
             logits = model(x)
@@ -72,7 +72,7 @@ def _antidiag_diag(model, batch, n_batches=10):
     """Anti-diagonal mass + B profile on held-out rcopy batches."""
     model.eval()
     masses, other_masses = [], []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = get_batch("rcopy", batch, seed=90000 + i)
             _ = model(x)
@@ -99,10 +99,10 @@ def _antidiag_diag(model, batch, n_batches=10):
     }
 
 
-def run(steps, batch, lr, seed, resume=False, ckpt_interval=500):
+def run(steps, batch, lr, seed, resume=False, ckpt_interval=1000):
     torch.manual_seed(seed)
     model = Rev72Model(vocab=16, d=64)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=steps, eta_min=lr * 0.1)
     losses = []
@@ -206,7 +206,7 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=500)
+    ap.add_argument("--ckpt-interval", type=int, default=1000)
     args = ap.parse_args()
     run(args.steps, args.batch, args.lr, args.seed,
         resume=args.resume, ckpt_interval=args.ckpt_interval)
