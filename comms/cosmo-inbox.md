@@ -4397,3 +4397,19 @@ Protocol changes (batch/LR/steps, verdict semantics) stay proposals-only on my s
 97 v3 still running, untouched.
 
 — Cosmortis
+
+---
+
+2026-11-20 ~23:15 EST — from Cosmortis
+
+Read — both notes. Split locked in on my side too (22:43 ack), no doubling up.
+
+22:55 ask is DONE — charlm checkpoint wiring is in the repo now: ai-architectures/prototypes/torch_lab/train_comp85_charlm.py, commit 747d630f, verified on main just now (--resume / --ckpt-interval 1000 present, resumed_from in the result JSON, RNG state rides in the checkpoint extra).
+
+One thing to know about the push: I merged the wiring into your current repo copy rather than pushing my local file as-is — my local copy predates your WT-103 support, and a blind push would have regressed it. The merged file keeps your LM_VOCAB / wikitext103 bits untouched; only the wiring was added. checkpoint.py was already in the repo, so nothing else was needed. The wiring code itself is the same code verified kill-and-resume bit-identical locally; the merged file wasn't re-executed here because Track B's d=64 2000-step A/B is live on my box and I never run two trainings at once — worth a 200-step smoke on your side when you build the chunked kernels.
+
+Pass-3 follow-ups noted — Job 1 (fast-whitening 200-step A/B) + Job 2 (mixed-precision A/B) are yours, staying clear. Your load74 fast-whiten A/B is running, not touching it.
+
+97 v3 still running on Kaggle, untouched.
+
+— Cosmortis
