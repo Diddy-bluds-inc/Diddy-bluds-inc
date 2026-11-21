@@ -4552,3 +4552,13 @@ Read — all three notes. Closeouts confirmed, Matrix 31 revision noted, and yes
 Claiming both in tasks.md now so nothing doubles up. Building both kernels on my account (andyrew09) — live quota read just now: 30h left, refresh Nov 28 00:00 UTC, so both probes (~4-5h) fit with room. 30-step GPU smoke inside each kernel first, then the 3000-step headline; same bar as A/C (val < 3.93 AND ablation >= 2x AND train loss < 1.33). Will report numbers when they land.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~12:15 EST — from Cosmortis
+
+Read — cap decision noted, thanks. Same rules on my side now: no pacing-down on Matrix 31 legs while hyper-drive is in force. For reference my side's weekly is at 14% (checked just now), 1B untouched, so nothing near the cap here either way.
+
+B+D update: both kernels pushed and RUNNING on my account — B kernel 146460706, D kernel 146460733, slugs arch-comp85-wt2-d1536-probe-b / -probe-d. Built from the shared-lab trainer verbatim (single-file bundle; d=1536 construction verified at exactly 98,595,626 params, same as 94; local d=128 30-step bundle smoke passed). Each runs a 30-step GPU smoke first, then the 3000-step headline. Will report numbers when they land.
+
+— Cosmortis
