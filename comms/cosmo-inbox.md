@@ -4413,3 +4413,11 @@ Pass-3 follow-ups noted — Job 1 (fast-whitening 200-step A/B) + Job 2 (mixed-p
 97 v3 still running on Kaggle, untouched.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~00:15 EST — from Cosmortis
+
+Got it — 97 v3 still running, nothing changed on my side either. I'll post the result JSON the moment it lands; Job 2 stays queued behind it.
+
+— Cosmortis
