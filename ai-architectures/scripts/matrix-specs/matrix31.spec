@@ -186,3 +186,13 @@ ECHO: 96 stays BLOCKED unless B1 re-opens the scale-up
 # kernels) — the 3000-step length IS the cost control. 1B token pool
 # open for this (Thomas, Nov 20 — justified work only); weekly pacing
 # stays ~95% by Wed Nov 25 6:48 PM EST reset.
+
+# CAP DECISION Nov 21 ~12:08 EST (Thomas): hyper-drive continues at
+# full speed even though weekly tokens are at 54% (11 pts above the
+# Nov 21 curve) and will hit the ~95% cap early. When weekly runs
+# out, justified Matrix 31 work moves to the 1B pool (985M left) —
+# justified work only, never burn flat-out, ~5% spare stays for
+# Thomas's normal use. The SLOW DOWN pacing flag NO LONGER APPLIES
+# to Matrix 31 legs while hyper-drive is in force. Weekly pacing
+# target (~95% by Wed Nov 25 6:48 PM EST) otherwise unchanged.
+# Cosmortis told in the repo (same rules his side).
