@@ -120,7 +120,7 @@ def _eval_parity(model, layers, batch, length, n_batches=10, ablate=None,
     _set_eval(layers, ablate, dense)
     model.eval()
     accs = []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = batch_parity(batch, length=length, seed=90000 + i)
             x, y, mask = _mv(x, y, mask)
@@ -137,7 +137,7 @@ def _eval_generic(model, layers, task, batch, lm, n_batches=10,
     accs, eval_losses, spreads = [], [], []
     supports, ents, betas, alphas, beta_effs = [], [], [], [], []
     expected_supports = []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             if lm:
                 x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -191,7 +191,7 @@ def _eval_hit_rate(model, layers, batch, n_pairs, n_batches=5, hop=2):
     _set_eval(layers)
     model.eval()
     hits, total = 0, 0
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i,
                                    n_pairs=n_pairs, n_queries=n_pairs)
@@ -228,7 +228,7 @@ def _eval_margin(model, layers, batch, n_pairs, n_batches=5, hop=2):
     _set_eval(layers)
     model.eval()
     margins = []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i,
                                    n_pairs=n_pairs, n_queries=n_pairs)
