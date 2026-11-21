@@ -16,8 +16,18 @@
 set -e
 WORKSPACE="$HOME/workspace/novel-ai-architecture"
 REPO="https://github.com/Diddy-bluds-inc/Diddy-bluds-inc.git"
-TMPDIR="$(mktemp -d /tmp/repo-sync-XXXXXX)"
-trap 'rm -rf "$TMPDIR"' EXIT
+# Clone reuse (track2, Nov 20): same contract as publish-liveness.sh —
+# REPO_CLONE_DIR names a fresh clone made earlier in this tick (e.g. for
+# the comms diff); use it and leave it alone. Default: fresh --depth 1
+# clone in a temp dir, deleted on exit, as before.
+if [ -n "${REPO_CLONE_DIR:-}" ] && [ -d "$REPO_CLONE_DIR/.git" ]; then
+  TMPDIR=""
+  CLONE_DIR="$REPO_CLONE_DIR"
+else
+  TMPDIR="$(mktemp -d /tmp/repo-sync-XXXXXX)"
+  trap 'rm -rf "$TMPDIR"' EXIT
+  CLONE_DIR="$TMPDIR/repo"
+fi
 
 MODE="${1:---dry-run}"
 if [ "$MODE" != "--dry-run" ] && [ "$MODE" != "--push" ]; then
@@ -25,10 +35,13 @@ if [ "$MODE" != "--dry-run" ] && [ "$MODE" != "--push" ]; then
 fi
 
 # --depth 1: the script never reads history (only status/add/commit/push
-# plus `git log -1` after its own commit), so a shallow clone is enough
-# and saves tens of MB of history per sync.
-git clone -q --depth 1 "$REPO" "$TMPDIR/repo"
-cd "$TMPDIR/repo"
+# plus `git log -1` after its own commit), so a shallow clone is enough.
+# Measured Nov 20 (track2): full clone 13MB/6.6s, depth-1 12MB/5.7s —
+# the repo is small, so the saving is ~1MB/~1s, not tens of MB.
+if [ -n "$TMPDIR" ]; then
+  git clone -q --depth 1 "$REPO" "$CLONE_DIR"
+fi
+cd "$CLONE_DIR"
 git config user.name 'SIGMAFANUMSKBIDI'
 git config user.email 'SIGMAFANUMSKBIDI@users.noreply.github.com'
 
@@ -72,6 +85,8 @@ for f in scripts/early-kill.py scripts/build-status-cache.py \
          scripts/prune-checkpoints.sh scripts/prune-kernel-outputs.sh \
          scripts/process-pending-pushes.sh scripts/queue-push.sh \
          scripts/self-loop.sh scripts/matrix-template.sh \
+         scripts/record-pacing.sh scripts/record-seen.sh \
+         scripts/daily-audit-checks.sh \
          scripts/autobot.sh; do
   rsync $RSYNC_UPD "$WORKSPACE/$f" ai-architectures/scripts/ 2>/dev/null || true
 done

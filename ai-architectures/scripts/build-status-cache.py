@@ -84,9 +84,21 @@ def main():
         a = f"{a:.3f}" if isinstance(a, (int, float)) else str(a)
         lines.append(f"- {d['_file']}: {d.get('task')} "
                      f"steps={d.get('steps')} acc={a}")
-    (RES / "status-cache.md").write_text("\n".join(lines) + "\n")
+    # Write only when the content actually changed (track2, Nov 20):
+    # the tick rebuilds this 48x/day; an unconditional rewrite bumps
+    # the mtime every time, which makes the repo sync re-copy it (and
+    # re-list it as changed) for zero new information. Same bytes on
+    # disk, no mtime churn, no pointless rsync.
+    new_text = "\n".join(lines) + "\n"
+    cache_path = RES / "status-cache.md"
+    if cache_path.exists() and cache_path.read_text() == new_text:
+        print(f"status-cache.md unchanged ({len(lines)} lines, "
+              f"{len(rows)} files indexed)")
+        return
+    cache_path.write_text(new_text)
     print(f"wrote results/status-cache.md ({len(lines)} lines, "
           f"{len(rows)} files indexed)")
+    return
 
 
 if __name__ == "__main__":

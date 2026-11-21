@@ -122,5 +122,10 @@ fi
 bash "$LAB/scripts/process-pending-pushes.sh" >/dev/null 2>&1 || true
 
 # 4. One-line log only. Never read notes.md / final-report.md here — status cache only.
+# Keep the log bounded (track2, Nov 20): one line per tick, 48/day — an
+# unbounded append would be ~4KB/day forever, and any future full read
+# would cost more every day. Newest 60 lines (~8KB) is plenty; older
+# history lives in the tick's own run records, not here.
 echo "$now | trainer: $TRAINER | kernel: $KERNEL | action: $ACTION" >> "$LOG"
+tail -n 60 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 echo "$now | trainer: $TRAINER | kernel: $KERNEL | action: $ACTION"

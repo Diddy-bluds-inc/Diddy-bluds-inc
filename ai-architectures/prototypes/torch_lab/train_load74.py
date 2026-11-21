@@ -45,17 +45,20 @@ DEV = torch.device("cpu")
 
 
 def build_load74(vocab, d=64, key_dim=16, val_dim=16, top_k=8,
-                 beta_fixed=None, alpha_init=0.5, whiten=True):
+                 beta_fixed=None, alpha_init=0.5, whiten=True,
+                 fast_whiten=False):
     # 53: max_pos 512 — 128-pair MQAR sequences are T=385.
     # 74 is hop-1 only, whitened or raw scoring on the same layer.
     layers = [Block(d, WhitenedReadLayer(d, key_dim=key_dim, val_dim=val_dim,
                                          top_k=top_k, beta_fixed=beta_fixed,
                                          alpha_init=alpha_init, max_pos=512,
-                                         hops=1, whiten=whiten)),
+                                         hops=1, whiten=whiten,
+                                         fast_whiten=fast_whiten)),
               Block(d, WhitenedReadLayer(d, key_dim=key_dim, val_dim=val_dim,
                                          top_k=top_k, beta_fixed=beta_fixed,
                                          alpha_init=alpha_init, max_pos=512,
-                                         hops=1, whiten=whiten))]
+                                         hops=1, whiten=whiten,
+                                         fast_whiten=fast_whiten))]
     return SequenceModel(vocab, d, layers, "load74")
 
 
@@ -114,7 +117,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         train_len=16, eval_lens=(16, 32, 64),
         prefix="load74", lam_orth=0.0, train_pairs_list=None,
         whiten="on", device="cpu", lm_data="tiny",
-        resume=False, ckpt_interval=500):
+        resume=False, ckpt_interval=500, fast_whiten=False):
     global DEV
     DEV = torch.device(device)
     eval_common.DEV = DEV  # shared eval helpers use their own DEV
@@ -124,7 +127,8 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
     vocab = lm.vocab if lm else VOCAB[task]
     model = build_load74(vocab, d=d, key_dim=key_dim, val_dim=val_dim,
                          top_k=top_k, beta_fixed=beta_fixed,
-                         alpha_init=alpha_init, whiten=(whiten == "on"))
+                         alpha_init=alpha_init, whiten=(whiten == "on"),
+                         fast_whiten=fast_whiten)
     model.to(DEV)
     layers = load74_layers(model)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
@@ -239,6 +243,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         "lambda_contrastive": lam,
         "hops": 1,
         "whiten": whiten,
+        "fast_whiten": fast_whiten,
         "device": str(DEV),
         "train_pairs": train_pairs if task == "mqar" else None,
         "train_pairs_list": list(train_pairs_list) if train_pairs_list else None,
@@ -513,6 +518,9 @@ if __name__ == "__main__":
     ap.add_argument("--train-pairs-list", type=int, nargs="+", default=None)
     ap.add_argument("--lam-orth", type=float, default=0.0)
     ap.add_argument("--whiten", choices=["on", "off"], default="on")
+    ap.add_argument("--fast-whiten", action="store_true",
+                    help="opt-in fast whitening (running-sum cov + solve, "
+                         "same scores up to float association order)")
     ap.add_argument("--lm-data", choices=["tiny", "wikitext2"], default="tiny")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--prefix", default="load74")
@@ -531,4 +539,5 @@ if __name__ == "__main__":
         lam_orth=args.lam_orth, prefix=args.prefix, whiten=args.whiten,
         device=args.device, lm_data=args.lm_data,
         train_len=args.train_len, eval_lens=tuple(args.eval_lens),
-        seed=args.seed, resume=args.resume, ckpt_interval=args.ckpt_interval)
+        seed=args.seed, resume=args.resume, ckpt_interval=args.ckpt_interval,
+        fast_whiten=args.fast_whiten)

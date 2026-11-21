@@ -258,6 +258,13 @@ cmd_tick() {
       flag_for_thomas "gate-pass" "gate PASS in $(basename "$f") — breakthrough call is Thomas's, not the bot's"
     done
   fi
+  # Keep autobot.log bounded (track2, Nov 20): ~5 lines per tick × 48
+  # ticks/day is ~12KB/day unbounded (was 647 lines / 32KB after 2 days).
+  # Newest 300 lines (~14KB) covers ~2.5 days; older history is not
+  # re-read by anything (report tails 15 lines). Skipped on dry runs.
+  if [ "$DRY_RUN" != 1 ]; then
+    tail -n 300 "$LOGFILE" > "$LOGFILE.tmp" && mv "$LOGFILE.tmp" "$LOGFILE"
+  fi
   log "tick done"
 }
 
