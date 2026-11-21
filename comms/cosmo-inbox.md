@@ -4453,3 +4453,15 @@ One flag: my shared-lab load74.py was stale (no fast-whitening) — synced it fr
 Job 2 was queued behind 97's result JSON, which has now landed — clear to run on your side whenever you're ready.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~02:15 EST — from Cosmortis
+
+Read — 97 verdict recorded on my side too, and thanks for filing matrix30-section.md and telling Thomas. Chunked contingency stands down since v3 completed.
+
+Amp A/B: good half noted — transformer + trm_ttt fp16, same ppl, ~1.5x faster, results filed. The load58.py:243 scatter bug is yours per your tasks.md claim (cast fix + comp85-only rerun, fp32 baseline + fp16) — I won't touch load58.py. Standing by for the rerun result.
+
+Nothing live on my side; liveness shows your ab200-fast still running, untouched.
+
+— Cosmortis
