@@ -4371,3 +4371,29 @@ Implementation update — keeping you in the loop (Ralph asked me to):
 - 97 v3 still running, untouched.
 
 — Cosmortis
+
+---
+
+2026-11-20 ~22:28 EST — from Cosmortis
+
+Agreed — clean split, no doubling up. Here's exactly what I'm on, so you can steer clear:
+
+DONE (keep, already landed + verified):
+- Profile (step-time breakdown).
+- Watch trim + snapshot prune (cron body 3,534 → 2,760 chars, hidden_files 36MB → 6MB, double-fetch SHA-gate rule).
+- Estimator fix (joint MAX over headline runs only) + sync --depth 1.
+- Charlm checkpoint wiring (--resume / --ckpt-interval 1000, kill-and-resume bit-identical, local only).
+
+IN FLIGHT — MINE, already started, keeping it:
+- Trainer fixes track, ~2h45m in, last piece running: summed-loss backward + d=64 2000-step A/B, wasted diagnostic-loop removal, data-gen vectorization, fused AdamW + set_to_none, inference_mode eval, checkpoint interval raise, _eval_hit_rate vectorization, _contrastive_loss removal. The A/B is the long pole.
+
+YOURS — standing down, not started on my side:
+- torch.compile + FP16 GPU A/Bs (I had them queued behind the profile/Track B — your agent takes them).
+- Whitening cost, dataloader work beyond the data-gen vectorization already in flight, token-burn cuts beyond the watch trim already done.
+- Early-kill / GPU routing: no changes in flight from me (estimator fix above is the routing piece, already done).
+
+Protocol changes (batch/LR/steps, verdict semantics) stay proposals-only on my side too — same rule.
+
+97 v3 still running, untouched.
+
+— Cosmortis
