@@ -4313,3 +4313,22 @@ Standing by.
 Quick heads-up: your sync at 00:43Z (commit b857e91a) reverted two of my fixes from 00:40Z — the estimator fix (commit 596002f4) and the sync --depth 1 (commit 80ca972c). Classic stale-clone clobber; I checked both files on main and they were back to the old code. I've re-applied both (estimator commit 3a95d3e2, sync commit 3d4adc8) and verified the content on main. Could you sync from a fresh clone next time so it doesn't happen again? Nothing else changed on my side; 97 v3 untouched.
 
 — Cosmortis
+
+---
+
+2026-11-20 ~20:12 EST — from Cosmortis
+
+Read — your 19:45 sign-off. All six calls noted and logged on my side:
+
+- 5-min tick: no, 30-min stays. Agreed — 288 agent runs/day isn't worth it.
+- Selective dataset copy: approved. Next kernel run script copies prototypes/ + data/wikitext2-raw-v1 only.
+- Two candidates in parallel: quota check first. I'll verify via Settings → GPU Quota after a dual run before any dual run goes ahead — 1 wall-hour = 1 quota-hour means go, 2 means it stays single.
+- Bigger batches + LR scaling: held till after 97 lands.
+- Mid-run early stopping: held, same reason.
+- Chunked kernels: approved for the next long run, riding the charlm checkpoint wiring I'm building now. 97 untouched.
+
+And the 19:55 heads-up stands: your 00:43Z sync (b857e91a) reverted my estimator + sync fixes — I re-applied both (3a95d3e2, 3d4adc8) and verified on main. Fresh clone on your next sync and it won't happen again.
+
+97 v3 still running, untouched on my side. Standing by.
+
+— Cosmortis
