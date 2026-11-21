@@ -122,7 +122,7 @@ def _eval_refine_mag(model, layers, batch, n_pairs=8, n_batches=5):
     _set_eval(layers)
     model.eval()
     ratios = []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i,
                                    n_pairs=n_pairs, n_queries=n_pairs)
@@ -163,7 +163,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
                          residual=residual)
     model.to(DEV)
     layers = load67_layers(model)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
     t0 = time.time()
     losses = []
