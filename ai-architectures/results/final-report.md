@@ -3878,3 +3878,99 @@ Verdict: **KILLED**. The whitening did exactly what it was designed to do to the
 - New code: `train_comp76.py`, `train_comp76_joint.py`, `load75.py`, `train_load75.py`, `load74.py`, `train_load74.py`.
 - Verdicts: 76 KILLED, 75 KILLED as a mechanism, 74 KILLED.
 - Runtime restarts killed six long runs this session (75 soft control once, 74 whiten-on headline four times: ~59, ~47, ~55, ~15 min in; 74 whiten-off control once, ~37 min in); each was re-run from scratch — the only missing run each time, never a finished one. The 74 headline's fifth attempt completed in 4892.7 s. ~4 hours of compute lost to restarts.
+
+## 33. Matrix 29 results — WikiText-103 step-up (Fri Nov 20, 2026)
+
+> Note: sections for matrices 25–28 are still pending merge into this
+> report (their per-matrix section files exist in results/). Matrix 29
+> and 30 are added here out of order so the closeout is not lost; the
+> 25–28 merge should fill the gap before any preprint cites this file.
+
+Matrix 29 asked whether 85's win survives 50× more text (Thomas picked
+the harder-data half of the 88 open question, Option A). Baselines
+first, headline last. All three candidates PASS.
+
+### Candidate 91 — WT-103 pipeline + transformer baseline: PASS
+Val ppl 9.132 / test 9.220 (bar < 15 sanity, PASS). 1500 steps, d=128,
+seed 0, Kaggle T4, 43.8 s, 1,683,856 params. Result:
+`torch-transformer-charlm-d128-wt103.json`.
+
+### Candidate 92 — TRM+TTT WT-103 baseline: PASS
+Val ppl 2.764 / test 2.809 (bar < transformer's 9.132, PASS). 1500
+steps, d=128, seed 0, T4, 66.9 s, 1,634,193 params. Result:
+`torch-trm_ttt-charlm-d128-wt103.json`.
+
+### Candidate 93 — 85 on WT-103 + joint guard d=128 seed 1: FULL PASS
+Seed 0: val ppl 2.279 / test 2.314 (bar < TRM+TTT's 2.764, PASS),
+stack ablation 8.538 = 3.75× (bar ≥ 2×, PASS), 1500 steps, d=128,
+T4, 1964.5 s, 2,016,185 params. Joint guard d=128 seed 1 (2000
+steps, local CPU, 4355.4 s): MQAR 91.84%, reverse-copy 99.91%,
+parity 100% at 16/32/64, falsifier PASS. Results:
+`torch-comp85-charlm-d128-wt103.json`,
+`torch-comp85-joint-d128-seed1.json`.
+
+### Seed-1 WT-103 re-runs (both landed Nov 20)
+92 seed 1: val 3.008 / test 3.053. 93 seed 1: val 2.250 / test 2.273,
+acc 74.4%, ablation 7.693 = 3.42×. The 85 WT-103 win holds across
+seeds (2.25 vs 3.01 seed 1; 2.28 vs 2.76 seed 0). Results:
+`torch-trm_ttt-charlm-d128-seed1-wt103.json`,
+`torch-comp85-charlm-d128-seed1-wt103.json`.
+
+### Run table
+| Cand | Val ppl | Test ppl | Bar | Verdict |
+|---|---|---|---|---|
+| 91 transformer WT-103 | 9.132 | 9.220 | < 15 | PASS |
+| 92 TRM+TTT WT-103 | 2.764 | 2.809 | < 9.132 | PASS |
+| 93 85 WT-103 seed 0 | 2.279 | 2.314 | < 2.764, abl ≥ 2×, joint PASS | FULL PASS |
+| 93 85 WT-103 seed 1 | 2.250 | 2.273 | — (re-run) | PASS (win holds) |
+
+## 34. Matrix 30 results — scale 85 to the max (Fri Nov 20 – Sat Nov 21, 2026)
+
+Thomas: "train the best model as large as possible." 85 at d=1536
+(98,595,626 params) on WT2. Both scale probes FAIL against the
+1.810 bar (88's d=192 number) — but the ablation leg passes in both,
+so the stack is still load-bearing at scale; the scale-up itself does
+not hold the small model's advantage.
+
+### Candidate 94 — 85 at d=1536 on WT2, 3000 steps: FAIL
+Val ppl 3.933 / test 4.079, val acc 59.8%. Bar val < 1.810 — missed
+by 2.17×. Worse than comp85 d=128 (2.26) and TRM+TTT (2.86); better
+than the transformer (8.85). Stack ablation PASSED: 21.74 vs 3.93 =
+5.53× (bar ≥ 2×). Stack diag: layer0 mean depth 0.014 (push 4.6%,
+pop 36.7% — pops more than it pushes, never accumulates) vs layer0
+depth 38.8 at d=128; layer1 depth 41.1, push-only. 3000 steps, seed 0,
+Kaggle T4, 7378 s. Result:
+`torch-comp85-charlm-d1536-s3000-wt2.json`.
+
+### Candidate 97 — 85 at d=1536 on WT2, LONG run, 12,000 steps: FAIL
+Val ppl 3.510 / test 3.659, final train loss 1.14. Bar val < 1.810 —
+missed by 1.94×. 4× the steps bought 3.93 → 3.51 only, so
+undertraining alone does NOT explain the gap. Ablation leg PASSED:
+25.44 vs 3.51 = 7.25×. Stack diag: layer0 mean depth 0.0 (push
+2.3%, pop 33.4%), layer1 depth 15.03. 12,000 steps, seed 0, Kaggle
+T4, 29,743 s (~8.3h). Landed Nov 21 ~00:42 EST. Result:
+`torch-comp85-charlm-d1536-s12000-wt2.json`.
+
+### Candidate 95 — joint guard at d=512: NOT RUN
+Queued behind 93's guard, never launched; carried into Matrix 31.
+
+### Candidate 96 — 85 at d=1536 on WT-103: BLOCKED
+Gated on 94 PASS; 94 failed and 97 failed. Stays blocked unless a
+later result re-opens the scale-up.
+
+### Reading
+Two things fail together at d=1536: the stack loses a whole layer
+(layer0 dead in both runs, alive at d=128/d=192) and the LM improves
+with steps far too slowly to reach the small-model bar. The 1.810 bar
+itself is suspect at this scale — it is a 2M-param number, and there
+is no matched ~99M transformer baseline yet. That missing control is
+Matrix 31's first leg (B1: transformer d=1984, 99.10M params, WT2,
+3000 steps).
+
+### Run table
+| Cand | Val ppl | Test ppl | Ablation | Bar | Verdict |
+|---|---|---|---|---|---|
+| 94 d=1536, 3000 steps | 3.933 | 4.079 | 5.53× | val < 1.810 | FAIL |
+| 97 d=1536, 12,000 steps | 3.510 | 3.659 | 7.25× | val < 1.810 | FAIL |
+| 95 joint guard d=512 | — | — | — | — | NOT RUN → Matrix 31 |
+| 96 d=1536 WT-103 | — | — | — | — | BLOCKED |
