@@ -117,7 +117,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         train_len=16, eval_lens=(16, 32, 64),
         prefix="load74", lam_orth=0.0, train_pairs_list=None,
         whiten="on", device="cpu", lm_data="tiny",
-        resume=False, ckpt_interval=1000, fast_whiten=True):
+        resume=False, ckpt_interval=500, fast_whiten=True):
     global DEV
     DEV = torch.device(device)
     eval_common.DEV = DEV  # shared eval helpers use their own DEV
@@ -533,7 +533,7 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=1000)
+    ap.add_argument("--ckpt-interval", type=int, default=500)
     args = ap.parse_args()
     run(args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d,
         key_dim=args.key_dim, val_dim=args.val_dim, top_k=args.top_k,
