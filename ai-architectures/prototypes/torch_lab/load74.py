@@ -26,6 +26,21 @@ Newton-Schulz (5 iters) was tried first and REJECTED: it does not
 converge at this condition number (||W A W - I||_max 0.55 on a
 well-conditioned test matrix), so the implementation uses the
 spec's Cholesky alternative, which is exact (err ~1e-6).
+
+Fast whitening (efficiency pass #3, Nov 20 2026, Track 1):
+`fast_whiten=True` (off by default) replaces the per-step
+Cholesky inverse-sqrt + full Kt with the algebraically identical
+Mahalanobis form scores = (q-mu)^T (Sigma+eps I)^(-1) (x_i-mu),
+computed from running sums S1 = sum k, S2 = sum k k^T
+(O(k^2) per step instead of O(N k^2)) plus one
+torch.linalg.solve per step and an O(N k) Xc @ z. Exact
+arithmetic: W W^T = (Sigma+eps I)^(-1), so the scores are the
+same; measured max |score diff| 2.1e-05 on scores of scale ~1
+(see results/automation-audit-track1.md). Default off, so every
+existing run is bit-identical to before; turn it on only via
+set_fast_whiten(True) / train_load74.py --fast-whiten. When
+track_cond is set the diagnostics need W itself, so the fast
+path falls back to the Cholesky path for those runs.
 """
 import math
 
@@ -37,7 +52,8 @@ import torch.nn.functional as F
 class WhitenedReadLayer(nn.Module):
     def __init__(self, d, key_dim=16, val_dim=16, top_k=8,
                  max_pos=256, beta_init=1.0, beta_fixed=None,
-                 alpha_init=0.5, hops=1, whiten=True, eps=1e-2):
+                 alpha_init=0.5, hops=1, whiten=True, eps=1e-2,
+                 fast_whiten=False):
         super().__init__()
         self.d = d
         self.key_dim = key_dim
@@ -46,6 +62,7 @@ class WhitenedReadLayer(nn.Module):
         self.hops = hops
         self.whiten = whiten
         self.eps = eps
+        self.fast_whiten = fast_whiten
         self.track_cond = False
         self.eval_hops = None  # eval-time override: 1 = answer from hop 1
         self.ablate_read = False
@@ -101,6 +118,11 @@ class WhitenedReadLayer(nn.Module):
 
     def set_whiten(self, on=True):
         self.whiten = on
+
+    def set_fast_whiten(self, on=True):
+        """Opt-in fast whitening (default off). Same scores up to
+        float association order; see the module docstring."""
+        self.fast_whiten = bool(on)
 
     def set_track_cond(self, on=False):
         self.track_cond = on
@@ -205,6 +227,14 @@ class WhitenedReadLayer(nn.Module):
         scores_list_h1 = []
         scores_list_h2 = []
         prev_xt = torch.zeros(B, self.d, device=device, dtype=dtype)
+        # Fast-whitening running sums (only when the opt-in fast
+        # path is on): S1 = sum of stored keys, S2 = sum of k k^T,
+        # so cov costs O(k^2) per step instead of O(N k^2).
+        fast = self.whiten and self.fast_whiten and not self.track_cond
+        if fast:
+            S1 = torch.zeros(B, self.key_dim, device=device, dtype=dtype)
+            S2 = torch.zeros(B, self.key_dim, self.key_dim,
+                             device=device, dtype=dtype)
         for t in range(T):
             xt = x[:, t]
             # Write key binds the PREVIOUS token's state (the key
@@ -214,6 +244,9 @@ class WhitenedReadLayer(nn.Module):
             q_t = self.key_proj(xt)
             v_t = self.value_proj(xt) + self.pos_emb(pos[t])
             X = torch.cat([X, k_t.unsqueeze(1)], dim=1)
+            if fast:
+                S1 = S1 + k_t
+                S2 = S2 + torch.einsum("bi,bj->bij", k_t, k_t)
             V = torch.cat([V, v_t.unsqueeze(1)], dim=1)
             # --- Load-adaptive temperature: sharpen with log-load.
             # N = t+1 patterns stored; at N=1 beta_eff == beta.
@@ -233,9 +266,29 @@ class WhitenedReadLayer(nn.Module):
                     # Mahalanobis scoring in the store's own
                     # geometry (keys only). Spec: scores =
                     # q~ . K~ / sqrt(d_k), times beta_eff.
-                    Kt, qt = self._whiten(X, q_t)
-                    scores = (torch.einsum("bnk,bk->bn", Kt, qt)
-                              / math.sqrt(self.key_dim) * beta_eff)
+                    if fast:
+                        # Algebraically identical to the Cholesky
+                        # path: W W^T = (Sigma+eps I)^(-1), so
+                        # q~ . K~ = (q-mu)^T A^(-1) (x_i-mu).
+                        # cov from the running sums, one solve,
+                        # then an O(N k) dot — no per-step
+                        # Cholesky, no full Kt.
+                        N = X.shape[1]
+                        mu = S1 / N
+                        cov = (S2 - N * mu.unsqueeze(-1)
+                               * mu.unsqueeze(1)) / max(N - 1, 1)
+                        eye = torch.eye(self.key_dim, device=device,
+                                        dtype=dtype)
+                        A = cov + self.eps * eye
+                        z = torch.linalg.solve(
+                            A, (q_t - mu).unsqueeze(-1)).squeeze(-1)
+                        scores = (torch.einsum(
+                            "bnk,bk->bn", X - mu.unsqueeze(1), z)
+                            / math.sqrt(self.key_dim) * beta_eff)
+                    else:
+                        Kt, qt = self._whiten(X, q_t)
+                        scores = (torch.einsum("bnk,bk->bn", Kt, qt)
+                                  / math.sqrt(self.key_dim) * beta_eff)
                 else:
                     scores = torch.einsum("bnk,bk->bn", X, q_t) * beta_eff
                 scores_list.append(scores)

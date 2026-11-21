@@ -98,9 +98,9 @@ rsync $RSYNC_UPD "$WORKSPACE/scripts/tests/test_kernel_time_guard.py" ai-archite
 rsync $RSYNC_UPD "$WORKSPACE/scripts/matrix-specs/"*.spec ai-architectures/scripts/matrix-specs/ 2>/dev/null || true
 for f in prototypes/torch_lab/eval_common.py prototypes/torch_lab/train_load64.py \
          prototypes/torch_lab/train_load67.py prototypes/torch_lab/train_load74.py \
-         prototypes/torch_lab/train_load75.py prototypes/torch_lab/train.py \
-         prototypes/torch_lab/tasks.py prototypes/torch_lab/train_gpu.py \
-         prototypes/torch_lab/train_comp85_charlm.py \
+         prototypes/torch_lab/load74.py prototypes/torch_lab/train_load75.py \
+         prototypes/torch_lab/train.py prototypes/torch_lab/tasks.py \
+         prototypes/torch_lab/train_gpu.py prototypes/torch_lab/train_comp85_charlm.py \
          prototypes/torch_lab/kernel_time_guard.py; do
   rsync $RSYNC_UPD "$WORKSPACE/$f" ai-architectures/prototypes/torch_lab/ 2>/dev/null || true
 done
