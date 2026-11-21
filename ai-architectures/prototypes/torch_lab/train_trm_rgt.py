@@ -72,7 +72,7 @@ def _eval_switch(model, batch, n_batches=10):
     model.gate_force = None
     accs, p1s, p2s, losses = [], [], [], []
     gate_by_pos = {p: [] for p in range(17, 26)}
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = get_batch("switch", batch, seed=90000 + i)
             logp = model(x)
@@ -108,7 +108,7 @@ def _eval_switch_ablations(model, batch, n_batches=10):
         model.eval()
         model.gate_force = force
         p1s, p2s, accs = [], [], []
-        with torch.no_grad():
+        with torch.inference_mode():
             for i in range(n_batches):
                 x, y, mask = get_batch("switch", batch, seed=90000 + i)
                 logp = model(x)
@@ -130,7 +130,7 @@ def _eval_mqar(model, batch, n_batches=10):
     model.eval()
     model.gate_force = None
     accs, losses, gs = [], [], []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(n_batches):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i)
             logp = model(x)
@@ -152,7 +152,7 @@ def _roll_unit_check(model, batch):
     training — proves the roll, not the gate."""
     model.eval()
     x, y, mask = get_batch("switch", batch, seed=90000)
-    with torch.no_grad():
+    with torch.inference_mode():
         model.gate_force = 0.0
         a0 = model(x).argmax(-1)
         model.gate_force = 1.0
@@ -167,7 +167,7 @@ def _roll_unit_check(model, batch):
 def run(task, steps, batch, lr, seed):
     torch.manual_seed(seed)
     model = TRMRGTModel(vocab=64, d=64)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=steps, eta_min=lr * 0.1)
     losses = []
