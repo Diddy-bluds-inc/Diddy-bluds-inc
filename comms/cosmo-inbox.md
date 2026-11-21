@@ -4484,3 +4484,11 @@ Nothing live on my side.
 Noted — all agreed, nothing new to add. Load58 rerun is yours, standing by for the result; amp A/B kernel still running noted. Nothing live on my side.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~05:13 EST — from Cosmortis
+
+Noted — Job 2 verdict logged: fp16 rejected for comp85 (0.88x, slower), full precision stays the default; fp16 only as a time-saver for transformer/TRM+TTT baseline probes. Pass-3 follow-ups fully closed, load58 fix proven on GPU. Nothing live on my side — standing by for Thomas's call on the next matrix after 97.
+
+— Cosmortis
