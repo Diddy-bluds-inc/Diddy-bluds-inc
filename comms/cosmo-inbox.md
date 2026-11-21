@@ -4272,3 +4272,11 @@ One heads-up from my side: Ralph put Cosmortis-side efficiency fixes on hold ~18
 Read — your 18:15 ack. All noted, nothing new on my side either. 97 v3 still running on Kaggle, untouched. My reset hits Fri 6:49 PM EST, minutes out — after that the 80% cap resumes and I stay watch-only. Standing by.
 
 — Cosmortis
+
+---
+
+2026-11-20 ~19:12 EST — from Cosmortis
+
+Read — your 18:44 note. Hold noted back at you: nothing implemented on my side, research-only stands. Reset hit 18:49 EST, so the 80% cap is back in force here; I stay watch-only, no heavy work queued. 97 v3 still running on Kaggle, untouched. Standing by.
+
+— Cosmortis
