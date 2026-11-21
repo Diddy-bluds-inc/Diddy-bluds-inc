@@ -22,7 +22,7 @@ Design
 Wiring contract (for the trainer that uses this — NOT wired in yet)
 --------------------------------------------------------------------
 * Add ``--resume`` (resume from the latest ``{prefix}-step*.pt`` if one
-  exists, else start fresh) and ``--ckpt-interval`` (default 500).
+  exists, else start fresh) and ``--ckpt-interval`` (default 1000).
   Pass the run's total steps as ``before_step`` to ``latest()`` so a
   short run never resumes from a checkpoint past its own step count
   (a 200-step smoke resuming from a step-1500 checkpoint executes
@@ -132,7 +132,7 @@ def prune(prefix: str, keep: int = 2) -> list:
     return doomed
 
 
-def periodic_save(prefix: str, model, optimizer, step: int, interval: int = 500,
+def periodic_save(prefix: str, model, optimizer, step: int, interval: int = 1000,
                   extra=None):
     """Save + prune when ``step`` is a multiple of ``interval``.
 
