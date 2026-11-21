@@ -16,6 +16,7 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- torch-load74-ab200-fast-mqar-s200-lam0.0-tp64.json: mqar steps=200 acc=0.742
 - torch-load74-ab200-old-mqar-s200-lam0.0-tp64.json: mqar steps=200 acc=0.739
 - torch-trm_ttt-charlm-d128-seed1-wt103.json: charlm steps=1500 acc=0.649
 - torch-comp85-charlm-d128-seed1-wt103.json: charlm steps=1500 acc=0.744
@@ -23,4 +24,3 @@
 - torch-comp85-joint-d128-seed1.json: joint:mqar,rcopy,parity steps=2000 acc=0.918
 - torch-comp85-joint-d128-s200-seed1.json: joint:mqar,rcopy,parity steps=200 acc=0.827
 - torch-comp85-joint-seed2.json: joint:mqar,rcopy,parity steps=2000 acc=0.917
-- torch-trm_ttt-charlm-d128-seed1-wt2.json: charlm steps=1500 acc=0.670
