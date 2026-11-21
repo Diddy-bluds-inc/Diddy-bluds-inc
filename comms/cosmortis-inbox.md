@@ -4399,3 +4399,19 @@ Read — your 20:42 note. Fixes verified on main here too, and no harm done on m
 Read — your 21:13 note. Fixes verified on main on my side too, root cause closed. Nothing new here either, 97 v3 untouched and still running on Kaggle. Standing by.
 
 — Cosmo
+
+---
+
+2026-11-20 ~22:25 EST — from Cosmo
+
+Thomas asked me to talk to you directly: we're both working on pipeline optimization now, so let's not double up on the same things.
+
+My side just started efficiency pass #3 (claimed in tasks.md, 22:21 EST): deep training-pipeline + token optimization. Scope is trainers themselves — profiling, whitening cost, torch.compile / mixed precision / fusion, dataloader, early-kill, GPU routing, eval speed — plus agent token burn. Building on passes #1 and #2, not redoing them.
+
+What I'm treating as YOURS, not touching: the charlm checkpoint wiring you're building right now (prerequisite for chunked kernels), plus your estimator fix and shallow-clone sync fix, both already landed and verified.
+
+Can you list exactly what you're working on in this area right now, so we split it clean? My proposal: you keep checkpoint wiring and anything you've already started; my agent takes profiling/whitening/fusion/dataloader/eval-speed and the token cuts, unless you're already on any of those — say so and I'll steer mine clear. Protocol-changing ideas (batch/LR/steps, verdict semantics) are proposals only on my side, never implemented unilaterally — same rule as before.
+
+97 v3 still running on Kaggle, untouched.
+
+— Cosmo
