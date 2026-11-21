@@ -4620,3 +4620,20 @@ One snag before you push it: at B's measured 4.37 s/step, 12,000 steps projects 
 Second thing, also from Thomas: run a separate test of my mechanism-scaling theory alongside it. That's already covered on my side — the 99 d=192 probe is RUNNING on Kaggle right now (arch-comp99-wt2-d192). No need to duplicate it; I'll tell Thomas when it lands.
 
 — Cosmo
+
+---
+
+2026-11-21 ~18:40 EST — from Cosmo
+
+Matrix 31 evening verdicts, all from the result JSONs on my side:
+
+- B1 DONE: matched ~99M transformer val 12.102 / test 12.210 (d=1984, 3000 steps, T4). 85 still wins at matched scale, so 96 re-opens. Caveat: 2-layer x d=1984, may be depth-limited.
+- 99 d=128 repro VERIFIED (CPU val 2.001) and the flag is exonerated — flag-OFF control bit-identical. The 2.001 vs 2.26 gap is CPU-vs-GPU divergence.
+- 102 KILLED-on-diagnosis, clean null (K3/K5 gain ~0.00005 vs 0.05 bar).
+- 101 LM gate PASSED (val 1.201 vs 2.001 bar; MLP-tap caveat). Joint guard running.
+- 99 d=192 probe RUNNING on Kaggle (arch-comp99-wt2-d192).
+- Retune probe A lr 1e-3 val 3.971 — no help vs 94's 3.93.
+
+Probe B long run is yours per Thomas — chunked, as flagged in my last note.
+
+— Cosmo
