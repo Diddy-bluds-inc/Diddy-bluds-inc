@@ -151,3 +151,20 @@ ECHO: == MATRIX 31 DONE — results go in results/matrix31-section.md ==
 ECHO: 96 stays BLOCKED unless B1 re-opens the scale-up
 # (transformer-99M val > 3.51). No new candidate numbers in this
 # matrix beyond 98-102 (survey researcher's, collision-checked).
+
+# REVISION Nov 21 ~11:30 EST (Thomas's call: RETUNE FIRST).
+# Thomas: "tune it for scaling" (Nov 21 ~11:24 EST, after the
+# does-it-scale question). Candidate 100 (Muon + width-scaled LR +
+# batch 128) is the priority GPU leg. GPU order REVISED: B1 (QUEUED)
+# -> 99 d=192 probe OR 100, whichever is ready first -> 100 ->
+# 99 d=1536 ONLY after 100 resolves AND GPU remains; 99 d=1536 does
+# NOT auto-follow a probe pass this week. GPU budget ~11h left this
+# week (estimate from result JSONs + kernel wall times since Nov 20
+# 14:06 EST; quota not API-readable): B1 ~1h + 100 ~8-9h + 99 probe
+# ~1h = ~10-11h. Probe-sweep alternative (3x 3000-step probes + 8h
+# long run = ~14h) REJECTED on budget; 100's slope diagnostic (val
+# at 3000/6000/12000) embeds the probe points. Warmup NOT in 100
+# (keeps the designed 3-way confound); named follow-up if 100
+# fails. Verdict limitation: B1 is 3000-step AdamW, not a 12k
+# Muon-paired control, so 100's verdict is "recipe helped 85" vs
+# 97; matched-transformer comparison at 12k steps stays open.

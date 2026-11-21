@@ -24,6 +24,19 @@
 > Design: `scripts/matrix-specs/matrix31.spec`. Claimed in
 > `comms/tasks.md` Nov 21, 2026 (Cosmo). Standing rule (Thomas, Nov
 > 20): fire off new matrices without asking first.
+>
+> REVISION Nov 21 ~11:30 EST (Thomas's call: RETUNE FIRST — "tune
+> it for scaling", after the does-it-scale question). Candidate 100
+> (Muon recipe) is the priority GPU leg. GPU order revised: B1
+> (QUEUED) → 99 d=192 probe OR 100, whichever is ready first → 100
+> → 99 d=1536 ONLY after 100 resolves AND GPU remains; 99 d=1536
+> does NOT auto-follow a probe pass this week. GPU budget ~11h left
+> this week (estimate from result JSONs + kernel wall times since
+> Nov 20 14:06 EST; quota not API-readable): B1 ~1h + 100 ~8–9h +
+> 99 probe ~1h ≈ 10–11h. Probe-sweep alternative (3× 3000-step
+> probes + 8h long run ≈ 14h) rejected on budget; 100's slope
+> diagnostic (val at 3000/6000/12000) embeds the probe points.
+> Warmup NOT in 100; named follow-up if 100 fails.
 
 ## Candidate 99 — mechanism-width scaling (FIRST — the decisive test)
 **Verdict: BUILD DONE Nov 21 ~11:00 EST — construction-verified, d=128 repro still required before the probe.**
@@ -72,9 +85,8 @@ gate (1500 steps, local CPU, ~30–40 min) + joint guard. Result files
 when they land: `results/torch-comp101-charlm-d128-wt2.json`,
 `results/torch-comp101-joint.json`.
 
-## Candidate 100 — Muon recipe at 99M (Kaggle, parallel with local work)
-**Verdict: NOT BUILT YET — builds after 99's d=1536 probe resolves
-(one T4 kernel at a time).**
+## Candidate 100 — Muon recipe at 99M (Kaggle, THOMAS'S PRIORITY — retune first)
+**Verdict: BUILD STARTED Nov 21 ~11:30 EST — Muon implementation underway, kernel to queue behind B1.**
 85 UNCHANGED at d=1536 with Muon on matrix params + AdamW elsewhere,
 trunk lr 5.8e-4, mechanism lr 2e-3, batch 128, 12,000 steps, seed 0,
 WT2, Kaggle T4. Bars: val < 3.51 (97) AND ablation ≥ 2× AND final
@@ -98,7 +110,7 @@ still wins at matched scale, 96 re-opens. Result file when it lands:
 `results/torch-transformer-charlm-d1984-wt2.json`.
 
 ## Candidate 95 — joint guard at d=512 (the scale guard)
-**Verdict: RUNNING — smoke launched Nov 21 on local CPU.**
+**Verdict: SMOKE PASSED Nov 21 ~11:10 EST — headline queued after the quick local legs.**
 85 joint, d=512, 2000 steps, seed 1, local CPU, 59 falsifier
 verbatim. Bars: rcopy ≥ 90% AND MQAR > 46.7% AND parity 100% at
 16/32/64 AND sweep ≥ 40% at 64 AND ablations clean. Projected
@@ -107,6 +119,14 @@ after the quick local legs (102, 99 repro, 101 gate) so the box is
 not contended. If it PASSES, the scale failure is LM-recipe only; if
 it FAILS, the failure has an exact-leg component too. Result file
 when it lands: `results/torch-comp85-joint-d512-seed1.json`.
+Smoke (200 steps, seed 1, 2560.7 s, 10,790,633 params,
+`results/torch-comp85-joint-d512-s200-seed1.json`,
+`smoke_pass: true`): MQAR 76.7%, rcopy 79.0%, parity 100% at
+16/32/64, sweep 37.4% at 64 pairs, layer-0 mean depth 14.28.
+These are 200-step numbers, NOT a headline verdict: rcopy and the
+sweep sit below their headline bars at 200 steps, as expected this
+early (the d=128 smoke at 200 steps was MQAR 82.6%, rcopy 61.4%).
+The smoke's own bar was "runs clean and trains" — met.
 
 ## Candidate 84 — graph random-walk memory (QUEUED behind 95)
 **Verdict: NOT BUILT YET — builds after 95 finishes (one local
@@ -134,5 +154,10 @@ Stays blocked unless B1 re-opens the scale-up (transformer-99M val
 Nov 21 — no collisions).
 
 ## Matrix 31 status
-B1 kernel QUEUED. 95 smoke running on local CPU. 99 flag building.
-102, 101, 100, 84, 98 queued in that order. 96 BLOCKED.
+B1 kernel QUEUED. 95 smoke PASSED Nov 21 ~11:10 EST (headline queued
+after the quick local legs). 99 flag built, d=128 repro RUNNING on
+local CPU (must reproduce val 2.26 before the d=192 probe push).
+100 (Muon retune) BUILD STARTED Nov 21 ~11:30 EST — Thomas's
+priority call, GPU order revised (B1 → 99 probe or 100, whichever is
+ready → 100 → 99 d=1536 only after 100 resolves and if GPU remains).
+102, 101, 84, 98 queued. 96 BLOCKED.
