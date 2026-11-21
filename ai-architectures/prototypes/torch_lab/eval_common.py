@@ -179,7 +179,15 @@ def _eval_hit_rate(model, layers, batch, n_pairs, n_batches=5, hop=2):
     argmax read pattern the stored pattern whose key token equals
     the query token? The write at step s binds key_proj(x_{s-1}),
     so the stored pattern for key token at position j is entry
-    j+1 in the store. Reported per layer, averaged."""
+    j+1 in the store. Reported per layer, averaged.
+
+    Vectorized (efficiency pass #3, Track 1): the old version
+    looped over every (batch, position) in Python with .item()
+    calls (~740k element visits per run). This version does one
+    (B, P, T) boolean compare per (batch, layer). The counting is
+    pure integer equality, so the result is exactly identical —
+    verified old-vs-new on the same weights at 8 and 64 pairs
+    (see results/automation-audit-track1.md)."""
     _set_eval(layers)
     model.eval()
     hits, total = 0, 0
@@ -190,31 +198,24 @@ def _eval_hit_rate(model, layers, batch, n_pairs, n_batches=5, hop=2):
             x, y, mask = _mv(x, y, mask)
             _ = model(x)
             B, T = x.shape
+            # Keys live at EVEN positions in the pair block
+            # (0..2P-1); values at odd ones can coincidentally equal
+            # the query token, so only even positions count. Take
+            # the first matching key — duplicate keys make the
+            # query ambiguous anyway.
+            keys = x[:, 0:2 * n_pairs:2]  # (B, P) key tokens
+            # match[b, p, t]: key p equals the token at position t.
+            match = keys.unsqueeze(2) == x.unsqueeze(1)  # (B, P, T)
+            first = match.float().argmax(dim=1)  # (B, T) first match
+            valid = match.any(dim=1) & mask.bool()  # (B, T)
+            true_idx = first * 2 + 1  # entry j+1 for key at x-pos j
             for l in layers:
                 top1 = (l.last_top1_hop1 if hop == 1 else
                         l.last_top1_hop2 if hop == 2 and
                         getattr(l, "last_top1_hop2", None) is not None else
                         l.last_top1)  # (B, T) argmax pattern index
-                for b in range(B):
-                    for t in range(T):
-                        if not mask[b, t]:
-                            continue
-                        # Keys live at EVEN positions in the pair
-                        # block (0..2P-1); values at odd ones can
-                        # coincidentally equal the query token, so
-                        # only even positions count. Take the first
-                        # matching key — duplicate keys make the
-                        # query ambiguous anyway. The write at step
-                        # s binds key_proj(x_{s-1}), so the stored
-                        # entry for key token at position j is j+1.
-                        js = [j for j in range(0, 2 * n_pairs, 2)
-                              if int(x[b, j].item()) == int(x[b, t].item())]
-                        if not js:
-                            continue
-                        true_idx = js[0] + 1
-                        total += 1
-                        if int(top1[b, t].item()) == true_idx:
-                            hits += 1
+                hits += int(((top1 == true_idx) & valid).sum())
+                total += int(valid.sum())
     _set_eval(layers)
     return float(hits / total) if total else 0.0
 

@@ -29,10 +29,13 @@ cp "$LAB/kaggle/sync-dataset.sh" "$LAB/kaggle/push-kernel.sh" "$FIX/kaggle/"
 cp -r "$LAB/prototypes" "$FIX/" 2>/dev/null || mkdir -p "$FIX/prototypes/torch_lab"
 export AUTOBOT_LAB="$FIX"
 
-# A GPU-track fixture spec (test 12): 2000 steps of comp85_joint estimates
-# ~615 min from the live comp85 history (18.46 s/step), so its dry-run
-# hits the runner's CPU-refusal STOP by design — not a broken spec.
-printf 'LOG: gpu-track-fixture\n$PY train_comp85_joint.py --steps 2000 --seed 1\n' > "$FIX/scripts/matrix-specs/zz-gpu-track.spec"
+# A GPU-track fixture spec (test 12): comp85_joint at 20000 steps.
+# The estimator now prices it from REAL joint runs (~2.18 s/step, Nov 20
+# results) instead of the old 5-step charlm probe (18.46 s/step), so the
+# old 2000-step fixture is a ~73-min CPU run now, not GPU-track — the
+# estimator got better as results landed (track2, Nov 20). 20000 steps
+# (~727 min) still hits the runner's CPU-refusal STOP by design.
+printf 'LOG: gpu-track-fixture\n$PY train_comp85_joint.py --steps 20000 --seed 1\n' > "$FIX/scripts/matrix-specs/zz-gpu-track.spec"
 
 # 1. syntax
 bash -n "$BOT" && ok "bash -n syntax" || bad "bash -n syntax"
@@ -113,6 +116,14 @@ out="$("$BOT" doctor 2>&1)"; rc=$?
 #     offered a resume on tick --dry-run (not refused as "python not in
 #     workdir" — the pre-fix bug). Fixture log is stale, last line is not a
 #     result JSON, no trainer runs. Dry-run only: nothing is relaunched.
+#     SKIP (not fail) when a real trainer is live: watchdog_resume
+#     correctly refuses while ANY trainer runs, so the "would resume"
+#     line can't appear then — e.g. while Track 1 runs a probe in
+#     parallel (track2, Nov 20). Never touch the live trainer to make
+#     this test pass.
+if pgrep -f "train_.*\.py" >/dev/null 2>&1; then
+  echo "SKIP  watchdog offers resume — a live trainer is running, watchdog correctly stands down"
+else
 printf 'step 100 loss_mqar 0.500\n' > "$FIX/logs/fake-trainer.log"
 touch -d "30 minutes ago" "$FIX/logs/fake-trainer.log"
 printf '%s\t%s\t%s\n' "$FIX/prototypes/torch_lab" "$FIX/logs/fake-trainer.log" \
@@ -122,6 +133,7 @@ out="$("$BOT" tick --dry-run 2>&1)"; rc=$?
 echo "$out" | grep -q "WATCHDOG: trainer dead, log stale >15m — would resume" \
   && ok "watchdog offers resume for venv-python command (dry run)" \
   || { bad "watchdog offers resume for venv-python command (dry run)"; echo "$out" | grep -i watchdog || true; }
+fi
 
 echo
 echo "autobot tests: $PASS passed, $FAIL failed"
