@@ -54,3 +54,30 @@ Question: is fp16/bf16 ever worth it, or full precision forever?
   perplexity drift is within ~1% on all three models AND the
   85-vs-transformer win (val ratio ~0.26) holds in fp16.
 - Anything else: reject, or propose a narrower follow-up.
+
+## Crash + fix + rerun (Nov 21, 2026 ~02:00 EST)
+
+- First kernel (arch-amp-fp16-wt2-d128) ERRORED: transformer + trm_ttt
+  fp16 legs landed (transformer val 8.857 vs fp32 8.847, 17.1s vs 28.0s;
+  trm_ttt val 2.858 vs 2.862, 35.8s vs 50.7s — same quality,
+  ~1.4-1.6x faster). The comp85 fp16 leg crashed at smoke:
+  `RuntimeError: scatter(): Expected self.dtype to be equal to src.dtype`
+  at load58.py:243, `weights.scatter_(1, top_idx, top_w)` under
+  autocast — softmax upcasts top_w to fp32 while weights is fp16.
+- Fix: `top_w.to(weights.dtype)` at both scatter sites in load58.py
+  (hop 1 + hop 2). Full-precision no-op (verified: fp32 outputs
+  bit-identical with/without the cast). CPU smokes pass: amp-off
+  5-step loss 5.5299 / val 61.98; amp-bf16 5-step loss 5.5293 / val
+  61.95. CPU autocast does NOT reproduce the CUDA dtype mismatch
+  (CPU softmax stays bf16), so the GPU rerun is the real proof.
+- Rerun kernel: kaggle/kernel-amp-fp16-comp85-wt2-d128
+  (slug charlesblob/arch-amp-fp16-comp85-wt2-d128), comp85 ONLY —
+  fp32 paired baseline + fp16, same protocol (1500 steps, d=128,
+  WT2, seed 0). Transformer/TRM+TTT legs are NOT rerun. Dataset
+  re-versioned with the fix (status ready before queueing);
+  queued via scripts/queue-push.sh, no gates. Expected files:
+  results/torch-comp85-charlm-d128-wt2-ampfp16.json (new) and a
+  fresh paired fp32 leg in the kernel log (the local fp32 JSON is
+  not overwritten by the tick's copy-if-absent pull — read the
+  paired baseline from the kernel log).
+- Verdict pending the comp85 fp16 numbers.

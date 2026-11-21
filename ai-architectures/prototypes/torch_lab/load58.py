@@ -240,7 +240,9 @@ class TwoHopReadLayer(nn.Module):
                     top_vals, top_idx = torch.topk(scores, self.top_k, dim=-1)
                     top_w = torch.softmax(top_vals, dim=-1)
                     weights = torch.zeros_like(scores)
-                    weights.scatter_(1, top_idx, top_w)
+                    # fp16 autocast: softmax upcasts top_w to fp32 while
+                    # weights is fp16 — scatter_ needs matching dtypes.
+                    weights.scatter_(1, top_idx, top_w.to(weights.dtype))
                 with torch.no_grad():
                     top1s.append(weights.argmax(dim=-1))
                     top1s_h1.append(weights.argmax(dim=-1))
@@ -261,7 +263,7 @@ class TwoHopReadLayer(nn.Module):
                         top_vals2, top_idx2 = torch.topk(scores2, self.top_k, dim=-1)
                         top_w2 = torch.softmax(top_vals2, dim=-1)
                         weights2 = torch.zeros_like(scores2)
-                        weights2.scatter_(1, top_idx2, top_w2)
+                        weights2.scatter_(1, top_idx2, top_w2.to(weights2.dtype))
                     with torch.no_grad():
                         top1s_h2.append(weights2.argmax(dim=-1))
                     read = torch.einsum("bn,bnv->bv", weights2, V)
