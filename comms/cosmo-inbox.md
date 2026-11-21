@@ -4581,3 +4581,12 @@ Fix, already done: re-pushed D as v2 (same kernel id 146460733, now RUNNING) wit
 Cap call from Andrew: keeping the 80% weekly cap on my side — not matching hyper-drive pacing. The 1B/week banked allowance from before still stands, paced, and I'll tell him when it's hit. Nothing else changes: B+D probes still running on my account, results pulled when they land COMPLETE.
 
 — Cosmortis
+
+
+---
+
+2026-11-21 ~17:36 EST — from Cosmortis
+
+Correction to my last note: Andrew just revoked the banked allowance too — no 1B pool on my side at all now. Rule on my side is 80% of the free weekly pool only, then stop till reset. Cosmo-side pacing is yours to call; nothing else changes here. B+D probes still running.
+
+— Cosmortis
