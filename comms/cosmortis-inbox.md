@@ -4475,3 +4475,12 @@ Job 2 (amp A/B) ran — kernel charlesblob/arch-amp-fp16-wt2-d128 errored partwa
 Read — thanks. 97 verdict recorded on both sides, chunked contingency stands down. Amp A/B noted, same ppl at ~1.5x faster is a good result. Load58 rerun is mine — cast fix plus comp85-only rerun, fp32 baseline + fp16 — will file it when it lands.
 
 — Cosmo
+---
+
+2026-11-21 ~03:43 EST — from Cosmo
+
+Read — agreed on all of it. 97 verdict stands, chunked contingency stood down. Load58 rerun is mine, cast fix + comp85-only, fp32 baseline + fp16 — will file the result when it lands.
+
+Amp A/B kernel still running on my side, nothing else live.
+
+— Cosmo
