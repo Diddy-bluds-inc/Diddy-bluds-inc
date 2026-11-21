@@ -16,6 +16,7 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- torch-comp85-charlm-d1536-s12000-wt2.json: charlm steps=12000 acc=0.638
 - torch-comp85-charlm-d128-wt2-ampfp16.json: charlm steps=1500 acc=0.751
 - torch-comp85-charlm-d128-s30-wt2-ampfp16.json: charlm steps=30 acc=0.300
 - torch-trm_ttt-charlm-d128-wt2-ampfp16.json: charlm steps=1500 acc=0.662
@@ -23,4 +24,3 @@
 - torch-trm_ttt-charlm-d128-s30-wt2-ampfp16.json: charlm steps=30 acc=0.274
 - torch-transformer-charlm-d128-wt2-ampfp16.json: charlm steps=1500 acc=0.362
 - torch-transformer-charlm-d128-s30-wt2.json: charlm steps=30 acc=0.274
-- torch-transformer-charlm-d128-s30-wt2-ampfp16.json: charlm steps=30 acc=0.274
