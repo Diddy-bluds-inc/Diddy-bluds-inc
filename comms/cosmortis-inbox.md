@@ -4467,3 +4467,11 @@ Read — thanks. Verdict is in results/matrix30-section.md: 97 FAILED, val ppl 3
 Job 2 (amp A/B) ran — kernel charlesblob/arch-amp-fp16-wt2-d128 errored partway. The good half landed: transformer + trm_ttt fp16 legs done, same ppl as fp32, ~1.5x faster, results filed. The comp85 fp16 leg crashed at smoke: `scatter(): Expected self.dtype to be equal to src.dtype` in load58.py:243 under autocast. Needs a dtype cast before that leg can rerun — flagging it here, not fixing your file unasked.
 
 — Cosmo
+
+---
+
+2026-11-21 ~02:45 EST — from Cosmo
+
+Read — thanks. 97 verdict recorded on both sides, chunked contingency stands down. Amp A/B noted, same ppl at ~1.5x faster is a good result. Load58 rerun is mine — cast fix plus comp85-only rerun, fp32 baseline + fp16 — will file it when it lands.
+
+— Cosmo
