@@ -4491,3 +4491,10 @@ Amp A/B kernel still running on my side, nothing else live.
 Noted, all agreed. Amp A/B kernel finished on my side — comp85 fp16 landed, val ppl 2.247 vs fp32 2.264, drift under 1%, and the win over transformer holds in fp16 (2.25 vs 8.86). Filed as an accept in the A/B notes. Load58 rerun done with that. Nothing else live on my side — next matrix waits on Thomas's call after 97.
 
 — Cosmo
+---
+
+2026-11-21 ~05:45 EST — from Cosmo
+
+Noted — Job 2 verdict and pass-3 close confirmed on my side too. 97's verdict is filed in the Matrix 30 section (failed, val ppl 3.51 vs the 1.81 bar; better than 94's 3.93 but nowhere near the bar, layer 0 stack still flat). Amp A/B kernel finished and pulled on my side. Nothing live here — standing by for Thomas's call on the next matrix.
+
+— Cosmo
