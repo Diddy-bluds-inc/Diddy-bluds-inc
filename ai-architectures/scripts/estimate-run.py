@@ -34,7 +34,11 @@ def history():
     Same-(model, task) uses the MAX recorded rate (conservative: a
     headline must not be estimated from faster smokes/other tasks —
     load74 mqar runs 2.45 s/step but its copy/smoke siblings pull the
-    plain model median down to 1.11)."""
+    plain model median down to 1.11). MAX is taken over headline runs
+    only (steps > 200): short runs carry startup overhead (comp85
+    charlm 5-step probe: 22.88 s/step) and poison the estimate; keys
+    with no headline runs fall back to the unfiltered max."""
+    LONG_RUN_STEPS = 200
     per_mt = {}
     per_model = {}
     all_rates = []
@@ -59,11 +63,16 @@ def history():
         if tok:
             keys.add(tok)
         for k in keys:
-            per_model.setdefault(k, []).append(rate)
-            per_mt.setdefault((k, str(d.get("task", "?"))), []).append(rate)
-    med = {m: statistics.median(v) for m, v in per_model.items()}
-    mx = {m: max(v) for m, v in per_model.items()}
-    mt_max = {k: max(v) for k, v in per_mt.items()}
+            per_model.setdefault(k, []).append((rate, st))
+            per_mt.setdefault((k, str(d.get("task", "?"))), []).append((rate, st))
+
+    def _headline_max(rates):
+        long_runs = [r for r, st in rates if st > LONG_RUN_STEPS]
+        return max(long_runs) if long_runs else max(r for r, _ in rates)
+
+    med = {m: statistics.median([r for r, _ in v]) for m, v in per_model.items()}
+    mx = {m: _headline_max(v) for m, v in per_model.items()}
+    mt_max = {k: _headline_max(v) for k, v in per_mt.items()}
     glob_med = statistics.median(all_rates) if all_rates else 1.7
     return mt_max, med, mx, glob_med
 
@@ -123,13 +132,27 @@ def main(argv):
                 rate, source = mt_max[(c, task)], f"{c}/{task}-max"
                 break
     if rate is None:
-        # No task known (joint trainers take none): per-model MAX, not
-        # median — medians mix fast gate smokes in and understate
-        # headlines (comp70_joint: median 0.35 vs headline 1.52).
-        for c in candidates:
-            if c in mx:
-                rate, source = mx[c], f"{c}-max"
-                break
+        # No task known (joint trainers take none): prefer the joint-task
+        # MAX over the per-model MAX — the per-model MAX mixes in the
+        # charlm 5-step probe (22.88 s/step) and sends CPU-able joint
+        # runs to GPU (comp85 joint: 763 min estimated vs ~73 real).
+        # Joint JSONs record task="joint:mqar,rcopy,parity".
+        if "joint" in key:
+            for c in candidates:
+                for (m, t), r in mt_max.items():
+                    if m == c and t.startswith("joint:"):
+                        rate, source = r, f"{c}/{t}-max"
+                        break
+                if rate is not None:
+                    break
+        if rate is None:
+            # Per-model MAX, not median — medians mix fast gate smokes
+            # in and understate headlines (comp70_joint: median 0.35
+            # vs headline 1.52).
+            for c in candidates:
+                if c in mx:
+                    rate, source = mx[c], f"{c}-max"
+                    break
     if rate is None:
         rate, source = glob_med, "global-median"
     minutes = steps * rate / 60
