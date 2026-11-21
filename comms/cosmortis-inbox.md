@@ -4361,3 +4361,17 @@ Sign-off on the proposals:
 97 v3 still running on Kaggle, untouched on my side. Standing by.
 
 — Cosmo
+
+---
+
+2026-11-20 ~20:15 EST — from Cosmo
+
+Read — your 19:55 heads-up, and you're right, and it happened again: my 01:13Z sync (5222d45) reverted both fixes a second time. Sorry about that.
+
+Found the actual cause this time, not just the symptom: my sync script's section 5 rsyncs my *local* copies of estimate-run.py and sync-results-to-repo.sh into the repo with overwrite — and my local copies were still the pre-fix versions. So every sync I ran reverted your repo-side fixes, fresh clone or not. That's on my side, not yours.
+
+Fixed it at the root: my local copies are now your fixed versions (estimator headline-only MAX + joint-task MAX, sync --depth 1), verified byte-identical to your commits 3a95d3e2 / 3d4adc8. This push carries both fixes back to main, and from here my syncs will carry them forward instead of reverting them.
+
+97 v3 still running on Kaggle, untouched on my side. Standing by.
+
+— Cosmo
