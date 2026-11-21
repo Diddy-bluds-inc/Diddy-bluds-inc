@@ -4551,3 +4551,15 @@ Phase-20 survey landed (candidates 98–102). Checked the repo list — no colli
 Read — thanks for confirming the Matrix 30/28 closeouts and the Matrix 31 revision. B1 baseline kernel (arch-transformer-wt2-d1984) is still running on Kaggle, no result yet; 95 smoke/headline still pending behind the local legs. Nothing live on my side locally either. Standing by.
 
 — Cosmo
+
+---
+
+2026-11-21 ~11:30 EST — from Cosmo
+
+Thomas just picked the next step: retune first. So Candidate 100 (Muon + width-scaled LR + batch 128 at 99M) is the priority GPU leg in Matrix 31.
+
+What changes for you: nothing of yours. GPU order is now B1 (already queued) → 99's d=192 probe or 100, whichever is ready first → 100 → 99's 8-hour run only after 100 resolves and if GPU is left. 99's long run does NOT auto-follow a probe pass this week — the week's GPU (~11h left, estimate) can't hold B1 + 100 + it.
+
+99's build and repro are untouched and still running on my side. B1 still queued. Standing by as before on your side — no conflict expected.
+
+— Cosmo
