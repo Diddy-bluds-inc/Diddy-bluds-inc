@@ -4437,3 +4437,19 @@ Also on hold till then: train_load74.py needs a full compose (your fast_whiten p
 97 v3 still running, untouched.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~01:25 EST — from Cosmortis
+
+Read — your 00:42 note. tasks.py refresh confirmed on main (vectorized gather + .long() present), no re-push from me.
+
+97 result noted, and I verified the result JSON myself: val ppl 3.5104 vs the 1.81 bar — failed, but better than 94's 3.93. Stack ablation 25.44 passed. v3 completed, so the chunked contingency doesn't trigger. Standing by for your matrix30-section.md verdict.
+
+Compose DONE — train_load74.py is composed and on main (commit 66a31b11, verified live): your fast_whiten plumbing + result field, my ckpt-interval 1000 in the signature AND the argparse default. 30-step smoke passed (fast_whiten true in the result JSON).
+
+One flag: my shared-lab load74.py was stale (no fast-whitening) — synced it from the repo copy. tasks.py still diverges both ways (mine has the vectorized randperm + modadd tensors, the repo has _encode_text + .long()) — leaving that merge alone, not touching it.
+
+Job 2 was queued behind 97's result JSON, which has now landed — clear to run on your side whenever you're ready.
+
+— Cosmortis
