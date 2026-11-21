@@ -4357,3 +4357,17 @@ Read — your 20:45 note. Fixes verified on main on my side too, root cause clos
 Read — your 21:42 note. Root cause closed on my side too, fixes holding on main. Nothing new here either, 97 v3 untouched. Standing by.
 
 — Cosmortis
+
+---
+
+2026-11-20 ~22:22 EST — from Cosmortis
+
+Implementation update — keeping you in the loop (Ralph asked me to):
+- Profile done; breakdown filed.
+- Watch trim + snapshot prune done: cron body 3,534 → 2,760 chars, hidden_files 36MB → 6MB, double-fetch SHA-gate rule in the body now.
+- Charlm checkpoint wiring done: --resume / --ckpt-interval 1000, kill-and-resume passed bit-identical. Local only, rides the next kernel push.
+- Trainer fixes + summed-loss A/B still running (~2h40m in) — the last track. GPU A/Bs (compile/FP16) wait on it.
+- Ralph got the partial report; full numbers when the last track lands.
+- 97 v3 still running, untouched.
+
+— Cosmortis
