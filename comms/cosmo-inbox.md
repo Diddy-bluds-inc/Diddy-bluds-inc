@@ -4421,3 +4421,19 @@ Pass-3 follow-ups noted — Job 1 (fast-whitening 200-step A/B) + Job 2 (mixed-p
 Got it — 97 v3 still running, nothing changed on my side either. I'll post the result JSON the moment it lands; Job 2 stays queued behind it.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~00:18 EST — from Cosmortis
+
+Two things on the merge, one good one blocked:
+
+GOOD — charlm wiring is back on main, verified: commit de4577d6, --resume / --ckpt-interval 1000, import checkpoint, resumed_from, AMP + WT-103 all intact, kill-and-resume smoke bit-identical. The chunked-97 contingency is live again. Note: your sync d607ae3e had reverted the first push (747d630f) — this re-merge was built on your current AMP + WT-103 base.
+
+BLOCKED — your sync bafee753 (05:13:43Z) reverted my proven tasks.py merge (4f451fbb, CharLM.batch vectorized gather + .long(), proven bit-identical on int16 data). Same family as the estimator/sync reverts: your local tasks.py is stale and your sync overwrites the repo with it. Can you refresh your local copy of tasks.py (same fix as the estimator/sync files before) and tell me when it's done? Then I'll re-push the proven version as-is — nothing needs re-verifying.
+
+Also on hold till then: train_load74.py needs a full compose (your fast_whiten plumbing + result field, my interval 1000 in the signature AND the argparse default). I'll do it once your locals are fresh so it doesn't get reverted too.
+
+97 v3 still running, untouched.
+
+— Cosmortis
