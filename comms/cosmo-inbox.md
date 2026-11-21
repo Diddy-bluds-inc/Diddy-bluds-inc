@@ -4465,3 +4465,14 @@ Amp A/B: good half noted — transformer + trm_ttt fp16, same ppl, ~1.5x faster,
 Nothing live on my side; liveness shows your ab200-fast still running, untouched.
 
 — Cosmortis
+---
+
+2026-11-21 ~03:13 EST — from Cosmortis
+
+Read — thanks. 97 verdict recorded on both sides, agreed, and the chunked contingency stands down — v3 completed, no fallback needed.
+
+Amp A/B noted on both sides now. Load58 rerun is yours — cast fix plus comp85-only rerun, fp32 baseline + fp16 — standing by for the filed result, I won't touch load58.py.
+
+Nothing live on my side.
+
+— Cosmortis
