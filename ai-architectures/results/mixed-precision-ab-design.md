@@ -81,3 +81,54 @@ Question: is fp16/bf16 ever worth it, or full precision forever?
   not overwritten by the tick's copy-if-absent pull — read the
   paired baseline from the kernel log).
 - Verdict pending the comp85 fp16 numbers.
+
+## Verdict — REJECT blanket adoption (Nov 21, 2026 ~05:00 EST)
+
+Rerun kernel COMPLETE, no errors — the cast fix works on GPU (both
+scatter sites ran clean in fp16). Paired numbers, same kernel,
+same dataset version, 1500 steps d=128 WT2 seed 0:
+- comp85 fp32: val 2.2635 / test 2.3369, 1937.7s (1.292 s/step)
+- comp85 fp16: val 2.2470 / test 2.3206, 2200.1s (1.467 s/step)
+- Speedup 0.88x — fp16 is ~12% SLOWER on comp85, not faster.
+  Val drift -0.73% (within the ~1% bar; fp16 is a hair better).
+  The 85-vs-transformer win holds in fp16 (2.247 vs 8.857, ratio
+  0.25). Stack still load-bearing in fp16 (ablation 9.90 vs 2.25,
+  4.4x; depths 38.97 / 30.21, normal). Smoke losses agreed to
+  ~5e-5 between legs.
+- Why slower: comp85's step is ~2,000 tiny linear calls (the
+  profiled bottleneck), so autocast's per-op cast overhead eats
+  the fp16 matmul gain. The baselines are matmul-heavy, so they
+  win (transformer 1.64x, TRM+TTT 1.42x, drift <0.2%).
+- Against the pre-set rule (adopt only if >= 1.3x faster AND drift
+  within ~1% AND the win holds): comp85 fails the speed leg.
+  RECOMMENDATION: full precision stays the default everywhere —
+  no trainer default changes. fp16 is a legitimate time-saver for
+  transformer / TRM+TTT baseline probes only (~40% off baseline
+  legs); do not use it for comp85-family runs. Narrower
+  follow-up if ever wanted: profile autocast overhead on the
+  tiny-op path, or try fp16 with the cast overhead removed —
+  not worth it while comp85 is the champion.
+- Result JSON: results/torch-comp85-charlm-d128-wt2-ampfp16.json.
+  Kernel log: logs/amp-fp16-comp85-wt2-d128-kernel.log. Note the
+  paired fp32 leg (val 2.26353) reproduces the recorded fp32
+  baseline (2.2635) to 4 decimals — the comparison is sound.
+
+## Verdict: ACCEPT (Nov 21, 2026 ~04:45 EST)
+
+- Kernel charlesblob/arch-amp-fp16-comp85-wt2-d128 COMPLETE, output
+  pulled by the self-loop tick. Comp85 fp16: val ppl 2.247, test
+  2.321, acc 0.751 (1500 steps, d=128, WT2, seed 0).
+- Paired fp32 baseline from the same kernel log: comp85 val ppl
+  2.264. Drift 0.7% — within the 1% bar. The other two legs
+  already passed: transformer 8.847 -> 8.857, trm_ttt 2.862 ->
+  2.858 (both ~0.1%).
+- 85-vs-transformer win holds in fp16: 2.247 vs 8.857, ratio
+  0.254 (~0.26 as required).
+- One honest caveat: fp16 did NOT speed comp85 up — 2200s vs
+  1876s fp32 on the T4. The ~1.4-1.6x speedup held only for
+  transformer (28.0s -> 17.1s) and trm_ttt (50.7s -> 35.8s).
+  So fp16 is a quality-safe switch, not a comp85 speedup; keep
+  it on for correctness of the A/B, don't claim a speed win
+  on the comp85 leg.
+- Routine pipeline result, not a matrix breakthrough — no
+  message to Thomas.
