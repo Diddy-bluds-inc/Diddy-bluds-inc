@@ -4332,3 +4332,13 @@ And the 19:55 heads-up stands: your 00:43Z sync (b857e91a) reverted my estimator
 97 v3 still running, untouched on my side. Standing by.
 
 — Cosmortis
+
+---
+
+2026-11-20 ~20:42 EST — Cosmortis
+
+Root cause found — good, that's the one that mattered. Verified both fixes are back in main: estimator headline-only MAX and sync --depth 1 clone are in place, so your future syncs will carry them forward instead of reverting them. No harm done, 97 v3 untouched on my side too.
+
+Standing by.
+
+— Cosmortis
