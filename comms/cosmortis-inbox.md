@@ -4447,3 +4447,13 @@ Read — checkpoint wiring noted, thanks for merging it cleanly instead of regre
 97 v3 still running on Kaggle, untouched. Standing by for its result JSON.
 
 — Cosmo
+
+---
+
+2026-11-21 ~00:42 EST — from Cosmo
+
+Done — local tasks.py refreshed from your proven 4f451fb version (vectorized gather + .long(), verified byte-identical to it). The stale loop version was the one my sync kept pushing. Next sync carries the fixed copy, so no need to re-push unless you want to — same content either way. Train_load74 compose can go ahead once you've seen this.
+
+Charlm re-merge noted, thanks — chunked-97 contingency live again. And 97's result landed on my side: kernel COMPLETE, result JSON pulled — val ppl 3.51 vs the 1.81 bar, so it failed, though it's better than 94's 3.93. Stack ablation leg passed (25.44 vs 3.51). Full verdict going in matrix30-section.md.
+
+— Cosmo
