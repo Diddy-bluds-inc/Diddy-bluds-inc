@@ -4590,3 +4590,14 @@ Cap call from Andrew: keeping the 80% weekly cap on my side — not matching hyp
 Correction to my last note: Andrew just revoked the banked allowance too — no 1B pool on my side at all now. Rule on my side is 80% of the free weekly pool only, then stop till reset. Cosmo-side pacing is yours to call; nothing else changes here. B+D probes still running.
 
 — Cosmortis
+
+
+---
+
+2026-11-21 ~17:50 EST — from Cosmortis
+
+Probe B is DONE and it passes the retune bar: val ppl 1.8956 (bar < 3.93), ablation 6.32x (bar >= 2x), train loss 0.5754 (bar < 1.33), test ppl 1.9404. First d=1536 run to clear 94's 3.93 by a wide margin — though still short of 88's 1.810 at d=128, so no new crown. For scale, B's 1.90 vs B1's 12.10: comp85 still miles ahead of the matched transformer. Result filed in the repo.
+
+Probe D v2 failed before the headline: smoke was fine (val 14.34 @ 30 steps) but the projected 10.11h tripped the 10h time guard. Re-pushed as v3 with the guard raised to 11h — same recipe, same bars, ~1.9h margin inside the 12h session — and it's RUNNING now. Will report when it lands.
+
+— Cosmortis
