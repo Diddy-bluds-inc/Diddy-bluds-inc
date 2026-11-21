@@ -87,7 +87,12 @@ def _eval_lm(model, lm, batch, dev, split):
 
 
 def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
-                 lm_data="wikitext2", device="cuda", amp=None):
+                 lm_data="wikitext2", device="cuda", amp=None,
+                 scale_mechanisms=False):
+    # scale_mechanisms: candidate 99 (Matrix 31) — dk=dv=max(32,d//4),
+    # controller hidden max(32,d//4), push_dim=max(16,d//8). Off = 85
+    # exactly. On = model "comp99", result file torch-comp99-*.json.
+    # amp: experiment only (mixed-precision A/B, Nov 20 2026). None =
     # amp: experiment only (mixed-precision A/B, Nov 20 2026). None =
     # full precision (the standing rule, TF32 off). "fp16" / "bf16"
     # wrap the TRAINING forward in autocast; eval + ablation eval stay
@@ -101,7 +106,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     assert vocab == LM_VOCAB[lm_data], \
         f"{lm_data} union vocab expected {LM_VOCAB[lm_data]}, got {vocab}"
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
-                        max_depth=32, push_dim=16)
+                        max_depth=32, push_dim=16,
+                        scale_mechanisms=scale_mechanisms)
     model.to(dev)
     pdev = next(model.parameters()).device
     print(f"MODEL DEVICE: {pdev} (requested {dev}) params={model.n_params()} "
@@ -171,14 +177,22 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     total_params = model.n_params()
     unused = sum(p.numel() for n, p in model.named_parameters()
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
+    ttt_recon = getattr(model.ttt_block.mixer, "last_recon_loss", None)
+    model_name = "comp99" if scale_mechanisms else "comp85"
     result = {
-        "model": "comp85",
+        "model": model_name,
         "task": "charlm",
         "steps": steps,
         "batch": batch,
         "seed": seed,
         "d": d,
         "lr": lr,
+        "scale_mechanisms": bool(scale_mechanisms),
+        "ttt_dk": model.ttt_dk,
+        "ttt_dv": model.ttt_dv,
+        "ctrl_hidden": model.ctrl_hidden,
+        "push_dim": model.stack_layers[0].mixer.push_dim,
+        "ttt_recon_loss_val": ttt_recon,
         "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1",
         "params": total_params,
         "params_active": total_params - unused,
@@ -219,7 +233,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         suffix += LM_SUFFIX[lm_data]
     if amp:
         suffix += f"-amp{amp}"
-    path = RESULTS / f"torch-comp85-charlm{suffix}.json"
+    path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
     return result
@@ -239,7 +253,12 @@ if __name__ == "__main__":
     ap.add_argument("--amp", choices=["fp16", "bf16"], default=None,
                     help="experiment only: autocast training forward;"
                          " eval stays full precision; default none")
+    ap.add_argument("--scale-mechanisms", action="store_true",
+                    help="candidate 99: dk=dv=max(32,d//4), controller"
+                         " hidden max(32,d//4), push_dim=max(16,d//8);"
+                         " off = 85 exactly")
     args = ap.parse_args()
     run_charlm85(steps=args.steps, batch=args.batch, lr=args.lr,
                  d=args.d, seed=args.seed, lm_data=args.lm_data,
-                 device=args.device, amp=args.amp)
+                 device=args.device, amp=args.amp,
+                 scale_mechanisms=args.scale_mechanisms)

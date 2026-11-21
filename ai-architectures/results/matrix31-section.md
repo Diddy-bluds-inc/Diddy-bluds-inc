@@ -1,22 +1,92 @@
-# Matrix 31 — the scale-failure inquest (DESIGNED Nov 21, 2026; B1 + 95 LAUNCHED)
+# Matrix 31 — the scale-failure inquest (DESIGNED Nov 21, 2026; REVISED same day after the phase-20 survey)
 
 > Matrix 30 closed with 94 FAIL (val 3.93) and 97 FAIL (val 3.51) at
-> d=1536 against the 1.810 bar (88's d=192 number). Two things failed
-> together: the stack loses a whole layer at d=1536 (layer0 mean depth
-> 0.0 in both runs, alive at d=128/d=192) and the LM improves with
-> steps far too slowly to reach the small-model bar. This matrix does
-> NOT run more steps of the same thing. It asks three questions, in
-> order: (1) is 3.51 even bad at matched scale; (2) do the exact legs
-> hold at width; (3) is there a genuinely different recall mechanism
-> left unbuilt. Built ONLY from open threads — no 98+ numbers (those
-> belong to the survey researcher in parallel).
+> d=1536 against the 1.810 bar (88's d=192 number). The phase-20
+> survey (`survey/landscape-phase20.md`) read the run's own code and
+> found the sharpest diagnosis: EVERY mechanism-capacity knob in 85
+> is WIDTH-INDEPENDENT — TTT fast weight fixed 32×32, stack
+> controller hidden 32, push_dim=16, max_depth=32, chunk=16, at d=64
+> and d=1536 alike. The scale curve (2.26 @ d=128 → 1.81 @ d=192 →
+> 3.93/3.51 @ d=1536) is a capacity cliff, not undertraining; 97
+> killed the steps-alone story (4× steps bought 0.42 ppl; log-slope
+> needs ~3000× more steps to reach 1.81). Caveat (survey's own): the
+> 1.810 bar is 88's d=192 number and 88 changed size AND steps
+> together, so that leg is confounded; 99's probe uses 88's exact
+> recipe to keep it clean.
+>
+> Candidate numbers 98–102 were written by the survey researcher in
+> the LOCAL list only — checked against the REPO list Nov 21: NO
+> collisions. Claimed here in the researcher's recommended order: 99
+> first, 102 second, 101 third, 100 in parallel on Kaggle with the
+> matched transformer baseline (B1). 98 ranked last (recall half
+> already owned by 65) — later leg, not launched.
 >
 > Design: `scripts/matrix-specs/matrix31.spec`. Claimed in
 > `comms/tasks.md` Nov 21, 2026 (Cosmo). Standing rule (Thomas, Nov
 > 20): fire off new matrices without asking first.
 
+## Candidate 99 — mechanism-width scaling (FIRST — the decisive test)
+**Verdict: BUILD DONE Nov 21 ~11:00 EST — construction-verified, d=128 repro still required before the probe.**
+Scales the mechanisms with the model: dk = dv = max(32, d//4),
+controller hidden max(32, d//4), push_dim = max(16, d//8), chunk 16,
+max_depth 32. At d=192: dk=dv=48, controller 48, push_dim 24. At
+d=1536: dk=dv=384, controller 384, push_dim 192 (fast weight 144×).
+At d=128 the rule gives the 85 values exactly, so the d=128 run is a
+pure build check. Behind a `--scale-mechanisms` flag (flag off = 85
+exactly — verified by reproducing 85's d=128 WT2 val 2.26 BEFORE the
+probe). Bars: d=192 probe val < 1.810 (88's number, 88's exact
+recipe) AND ablation ≥ 2×; d=1536 (only if d=192 passes, 12,000
+steps) val < 3.51 AND layer-0 mean depth > 2.0 AND ablation ≥ 2×
+(full PASS also needs val < 1.810; [1.81, 3.51) with depth > 2.0 =
+WEAKENED PASS). Joint guard at d=128 if either probe passes.
+Result files when they land:
+`results/torch-comp99-charlm-d192-wt2.json`,
+`results/torch-comp99-charlm-d1536-wt2.json`.
+
+## Candidate 102 — hard-token microfitting (SECOND — eval-only, local CPU)
+**Verdict: NOT BUILT YET — builds after the 99 flag is verified.**
+Frozen 85 d=128, rank-4 adapter on the LM head's input projection,
+K=3 SGD steps (lr 0.05) on each chunk's own top-25% hardest tokens,
+then score the chunk. No training, no Kaggle. Bars: K=0 reproduces
+2.264 (within 0.02) AND K=3 hard val < 2.264 by ≥ 0.05 AND
+random-token control flat (±0.02 of K=0) AND adapter norm > 1e-3 AND
+hard beats all-token. K=3 ≈ K=0 = KILLED on its own diagnosis (as 77
+was). Smoke: 50-chunk subsample, K ∈ {0, 3}. Headline: full WT2 val
+eval K=3 hard, then K=0, then K ∈ {1, 5}, then random/all controls —
+local CPU, ~1–1.5 h total. Result files when they land:
+`results/torch-comp102-*.json`.
+
+## Candidate 101 — lattice streams (THIRD — local CPU gate, Kaggle probe if it passes)
+**Verdict: NOT BUILT YET — builds after 102.**
+Persistent per-layer horizontal latent (dim 64, `LatticeStream` per
+block) conditioning the TTT read, the MLP and the stack controller
+(Lattice, Duggal et al. arXiv:2611.21608). Behind a `--lattice` flag
+(flag off = 85 exactly — verified by reproducing 2.26 before the
+gate). Bars: d=128 gate val < 2.264 AND joint guard 59 falsifier
+verbatim AND lattice ablation ≥ 0.05. d=192 probe (only if gate
+passes, Kaggle T4, 88's recipe): val < 1.810 = strong PASS. d=128
+fails = KILLED, no Kaggle probe; ablation < 0.05 = KILLED on its own
+diagnosis (decoration). Smoke: d=128, 200 steps — finite loss, val
+< 90, gate means in (0.05, 0.95), layer-0 push > 0. Headline: d=128
+gate (1500 steps, local CPU, ~30–40 min) + joint guard. Result files
+when they land: `results/torch-comp101-charlm-d128-wt2.json`,
+`results/torch-comp101-joint.json`.
+
+## Candidate 100 — Muon recipe at 99M (Kaggle, parallel with local work)
+**Verdict: NOT BUILT YET — builds after 99's d=1536 probe resolves
+(one T4 kernel at a time).**
+85 UNCHANGED at d=1536 with Muon on matrix params + AdamW elsewhere,
+trunk lr 5.8e-4, mechanism lr 2e-3, batch 128, 12,000 steps, seed 0,
+WT2, Kaggle T4. Bars: val < 3.51 (97) AND ablation ≥ 2× AND final
+train loss < 1.14 (97's). Full PASS needs val < 1.810; [1.81, 3.51)
+with train loss < 1.14 = WEAKENED PASS. Slope diagnostic mandatory
+(val at 3000/6000/12000 vs 94's 3.93 and 97's 3.51). MUST be paired
+with B1 (same recipe, same steps) or its verdict can only say "the
+recipe helped 85". Result file when it lands:
+`results/torch-comp100-charlm-d1536-wt2-muon.json`.
+
 ## B1 — matched ~99M transformer baseline on WT2 (BASELINE leg, not a candidate)
-**Verdict: NOT RUN YET — kernel pushed Nov 21, awaiting completion.**
+**Verdict: NOT RUN YET — kernel pushed Nov 21, QUEUED on Kaggle.**
 Transformer d=1984 = 99,101,953 params (verified by construction),
 100.5% of 85's 98,595,626 at d=1536 — inside the ±1% matched-params
 discipline. 3000 steps, seed 0, AdamW lr 2e-3, WT2, Kaggle T4 TF32
@@ -32,10 +102,11 @@ still wins at matched scale, 96 re-opens. Result file when it lands:
 85 joint, d=512, 2000 steps, seed 1, local CPU, 59 falsifier
 verbatim. Bars: rcopy ≥ 90% AND MQAR > 46.7% AND parity 100% at
 16/32/64 AND sweep ≥ 40% at 64 AND ablations clean. Projected
-~6–7h. Log: `logs/comp85-joint-d512-seed1.log`. If it PASSES, the
-scale failure is LM-recipe only; if it FAILS, the failure has an
-exact-leg component too. Result file when it lands:
-`results/torch-comp85-joint-d512-seed1.json`.
+~6–7h. Log: `logs/comp85-joint-d512-seed1.log`. Headline launches
+after the quick local legs (102, 99 repro, 101 gate) so the box is
+not contended. If it PASSES, the scale failure is LM-recipe only; if
+it FAILS, the failure has an exact-leg component too. Result file
+when it lands: `results/torch-comp85-joint-d512-seed1.json`.
 
 ## Candidate 84 — graph random-walk memory (QUEUED behind 95)
 **Verdict: NOT BUILT YET — builds after 95 finishes (one local
@@ -46,16 +117,22 @@ running): 2-hop MQAR beats the 1-step read baseline on the SAME
 2-hop task by ≥ 5 pts AND single-hop MQAR ≥ 86.5% AND edges
 non-degenerate AND hop-2 visits non-trivial. 2-hop does not beat
 1-step, or single-hop below the bar = KILLED. Seed 1 only if seed 0
-passes. Smoke first (200 steps MQAR + 200 steps 2-hop, seed 0;
-degenerate graph at smoke = fix the build, do not burn the
-headline). See `candidates/84-graph-random-walk-memory.md`. Result
+passes. See `candidates/84-graph-random-walk-memory.md`. Result
 files when they land: `results/torch-grwm-{mqar,mqar2hop}.json`.
+
+## Candidate 98 — origin-anchored fast weight (LATER leg, ranked last)
+**Verdict: NOT BUILT YET.**
+Second TTT fast weight trained only on the first chunk, read at every
+position, so early context keeps fine resolution. Ranked last — the
+recall half is already owned by 65. See
+`candidates/98-origin-anchored-fastweight.md`.
 
 ## Candidate 96 — 85 at d=1536 on WT-103 (still BLOCKED)
 Stays blocked unless B1 re-opens the scale-up (transformer-99M val
-> 3.51). No new candidate numbers are taken in this matrix; any
-retune discussion goes to the parent.
+> 3.51). No new candidate numbers are taken in this matrix beyond
+98–102 (survey researcher's, collision-checked against the repo list
+Nov 21 — no collisions).
 
 ## Matrix 31 status
-B1 kernel pushed, awaiting completion. 95 smoke running on local
-CPU. 84 queued behind 95. 96 BLOCKED.
+B1 kernel QUEUED. 95 smoke running on local CPU. 99 flag building.
+102, 101, 100, 84, 98 queued in that order. 96 BLOCKED.

@@ -985,6 +985,9 @@ class TTTFastWeightLayer(nn.Module):
         self.v_proj = nn.Linear(d, dv, bias=False)
         self.o_proj = nn.Linear(dv, d, bias=False)
         self.log_lr = nn.Parameter(torch.tensor(math.log(0.1)))
+        self.last_recon_loss = None  # eval-time diagnostic (99):
+        # mean over chunks of mean squared reconstruction residual.
+        # Set only when not training (no graph/sync cost in training).
 
     def forward(self, x):
         B, T, _ = x.shape
@@ -995,6 +998,8 @@ class TTTFastWeightLayer(nn.Module):
         W = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
         slow = torch.zeros(B, self.dk, self.dv, device=x.device, dtype=x.dtype)
         outs = []
+        recon = 0.0
+        n_chunks = 0
         for start in range(0, T, self.chunk):
             end = min(start + self.chunk, T)
             kc = k[:, start:end]      # (B, C, dk)
@@ -1005,6 +1010,9 @@ class TTTFastWeightLayer(nn.Module):
             # stays differentiable for outer training and works
             # under no_grad at eval time.
             resid = torch.einsum("bck,bkd->bcd", kc, W) - vc
+            if not self.training:
+                recon = recon + resid.detach().pow(2).mean().item()
+                n_chunks += 1
             grad = (2.0 / (kc.size(1) * self.dv)) * torch.einsum("bck,bcd->bkd", kc, resid)
             W = W - lr * grad
             # consolidate: slow state absorbs the fast weight, then
@@ -1013,6 +1021,8 @@ class TTTFastWeightLayer(nn.Module):
             W = 0.5 * W + 0.5 * slow
             o = torch.einsum("bck,bkd->bcd", qc, W)
             outs.append(o)
+        if not self.training and n_chunks:
+            self.last_recon_loss = recon / n_chunks
         o = torch.cat(outs, dim=1)
         return self.o_proj(o)
 

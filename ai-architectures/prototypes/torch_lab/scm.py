@@ -49,20 +49,23 @@ import torch.nn.functional as F
 
 
 class SCMLayer(nn.Module):
-    def __init__(self, d, max_depth=32, n_counters=2, push_dim=16, tau=1.0):
+    def __init__(self, d, max_depth=32, n_counters=2, push_dim=16, tau=1.0,
+                 ctrl_hidden=32):
         super().__init__()
         self.d = d
         self.max_depth = max_depth
         self.n_counters = n_counters
         self.push_dim = push_dim
+        self.ctrl_hidden = ctrl_hidden
         self.tau = tau
         self.ablate_stack = False
         self.ablate_counters = False
         # Controller: [x_t, top-of-stack, counters] -> action logits
         # (push/pop/noop) + per-counter dc (tanh) + reset gate (sigmoid).
+        # ctrl_hidden is 32 in 85 (candidate 99 scales it with d).
         self.controller = nn.Sequential(
-            nn.Linear(d + push_dim + n_counters, 32), nn.Tanh(),
-            nn.Linear(32, 3 + n_counters * 2))
+            nn.Linear(d + push_dim + n_counters, ctrl_hidden), nn.Tanh(),
+            nn.Linear(ctrl_hidden, 3 + n_counters * 2))
         # Start slightly biased to no-op so the stack does not churn
         # before the controller has learned anything.
         with torch.no_grad():

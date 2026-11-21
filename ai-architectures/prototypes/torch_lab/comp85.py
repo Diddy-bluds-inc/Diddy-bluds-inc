@@ -42,13 +42,32 @@ from models import Block, TTTFastWeightLayer
 
 class Comp85Model(Comp68Model):
     def __init__(self, d=64, k=6, vocab=64, key_dim=16,
-                 val_dim=16, top_k=8, max_depth=32, push_dim=16):
+                 val_dim=16, top_k=8, max_depth=32, push_dim=16,
+                 scale_mechanisms=False):
+        # Candidate 99 (Matrix 31): scale the mechanism capacities
+        # with d — dk = dv = max(32, d//4), controller hidden
+        # max(32, d//4), push_dim = max(16, d//8). Flag off = 85
+        # exactly (dk=dv=32, ctrl_hidden=32, push_dim as passed).
+        # At d=128 the rule gives the 85 values, so the d=128 run
+        # is a pure build check.
+        if scale_mechanisms:
+            dk = dv = max(32, d // 4)
+            ctrl_hidden = max(32, d // 4)
+            push_dim = max(16, d // 8)
+        else:
+            dk = dv = 32
+            ctrl_hidden = 32
         super().__init__(d=d, k=k, vocab=vocab, key_dim=key_dim,
                          val_dim=val_dim, top_k=top_k,
-                         max_depth=max_depth, push_dim=push_dim)
+                         max_depth=max_depth, push_dim=push_dim,
+                         ctrl_hidden=ctrl_hidden)
+        self.scale_mechanisms = bool(scale_mechanisms)
+        self.ttt_dk, self.ttt_dv = dk, dv
+        self.ctrl_hidden = ctrl_hidden
         # trm_ttt's exact TTT layer: Block(d, TTTFastWeightLayer(d,
         # chunk=16)). Drawn after the 81 weights (see docstring).
-        self.ttt_block = Block(d, TTTFastWeightLayer(d, chunk=16))
+        self.ttt_block = Block(d, TTTFastWeightLayer(d, dk=dk, dv=dv,
+                                                     chunk=16))
         self._ttt_ablate = False
 
     def set_ttt_ablate(self, on=True):

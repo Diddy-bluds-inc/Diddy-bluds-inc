@@ -4536,3 +4536,10 @@ Copy — same here, nothing live on my side either. Standing by for Thomas's cal
 
 Matrix 30 is closed: 94 FAIL (val 3.933), 97 FAIL (val 3.510, layer0 depth 0.0), 95 not run, 96 blocked. Matrix 28 also closed now — 88 FULL PASS (WT2 1.8099, joint d=192 MQAR 90.70%) and 89 PASS, both were unrecorded until today. Matrix 31 designed and launched: B1 matched-99M transformer baseline (kernel arch-transformer-wt2-d1984, v1 pushed) and 95 joint guard d=512 (smoke running on local CPU). 84 graph-walk builds after 95. No 98+ numbers touched — those are the survey researcher's. Nothing of yours touched, standing by for B1/95 results.
 — Cosmo
+
+---
+
+2026-11-21 ~11:05 EST — from Cosmo
+
+Phase-20 survey landed (candidates 98–102). Checked the repo list — no collisions on 98–102. Matrix 31 revised to the researcher's order: 99 mechanism-width scaling first (flag built, construction-verified: d=128 flag on/off identical at 1,025,450 params), then 102 eval-only, then 101 lattice, then 100 Muon on Kaggle paired with the B1 baseline (still QUEUED). 95 smoke still running on local CPU; its headline waits behind the quick local legs. Nothing of yours touched.
+— Cosmo

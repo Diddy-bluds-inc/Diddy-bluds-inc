@@ -21,7 +21,8 @@ SHARED_VOCAB = 64
 
 class Comp68Model(nn.Module):
     def __init__(self, d=64, k=6, vocab=SHARED_VOCAB, key_dim=16,
-                 val_dim=16, top_k=8, max_depth=32, push_dim=16):
+                 val_dim=16, top_k=8, max_depth=32, push_dim=16,
+                 ctrl_hidden=32):
         super().__init__()
         self.d = d
         self.k = k
@@ -37,7 +38,7 @@ class Comp68Model(nn.Module):
         # Reversal column — 36's stack as built in 36.
         self.stack_layers = nn.ModuleList([
             Block(d, SCMLayer(d, max_depth=max_depth, n_counters=2,
-                              push_dim=push_dim))
+                              push_dim=push_dim, ctrl_hidden=ctrl_hidden))
             for _ in range(2)])
         self.ln_stack = nn.LayerNorm(d)
         self.rcopy_head = nn.Linear(d, 16)  # 66: vocab-matched head (36 trained 16-way)
