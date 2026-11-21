@@ -9,11 +9,13 @@ Formula (approved Nov 20, 2026):
 
     total_s    = setup_s + smoke_s + headline_s + writeout_s
     headline_s = s_per_step * steps
-    PASS iff total_s <= KAGGLE_CAP_S - MARGIN_S   (43200 - 1800 = 41400)
+    PASS iff total_s <= KAGGLE_CAP_S - MARGIN_S   (43200 - 1200 = 42000)
 
 Kaggle kills any kernel at a 12h hard cap (43200s), and the charlm
 trainer has no checkpoint/resume, so a kill mid-run loses the whole
-run. The 30-min margin is the safety buffer under that cap.
+run. The 20-min margin is the safety buffer under that cap —
+Thomas's call, Nov 20, 2026 (see the note below: a 30-min margin
+cannot hold at 97's measured speed, so 20 min is the operative one).
 
 Measured overheads (97 v1 kernel log, Nov 20, 2026):
   setup_s   ~23s   (kernel start -> smoke header; includes dataset copy)
@@ -30,22 +32,22 @@ version is pushed):
     assert_kernel_time(s_per_step, steps=12000,
                        setup_s=23, smoke_s=r["seconds"])
 
-NOTE — measured conflict, Nov 20, 2026 (do not "fix" by editing the
-numbers): at 97's measured 3.47 s/step, total is 41,831s (11h37m),
-which is 431s OVER the 41,400s limit — the strict 30-min margin
-would have blocked v3, the run Thomas approved with the guard raised
-to 11h40m (42,000s limit, i.e. a 20-min margin). At 3.47 s/step the
-true margin under the 12h cap is only ~23 min, not 30. So the two
-requirements (30-min margin AND "3.47 must pass") cannot both hold:
-3.47 * 12000 = 41,640s of headline alone already leaves only 26 min
-under the cap with zero overhead. If a future run needs 3.47-speed
-12,000 steps to pass, the operative margin is 20 min (margin_s=1200,
-limit 42,000s) — that is exactly the v3 guard Thomas approved.
-See test_kernel_time_guard.py for the numbers on both margins.
+NOTE — measured conflict, resolved Nov 20, 2026 by Thomas (20-min
+margin): at 97's measured 3.47 s/step, total is 41,831s (11h37m),
+which is 431s OVER a 30-min-margin limit of 41,400s — the strict
+30-min margin would have blocked v3, the run Thomas approved with
+the guard raised to 11h40m (42,000s limit, i.e. a 20-min margin).
+At 3.47 s/step the true margin under the 12h cap is only ~23 min,
+not 30. So the two requirements (30-min margin AND "3.47 must pass")
+cannot both hold: 3.47 * 12000 = 41,640s of headline alone already
+leaves only 26 min under the cap with zero overhead. Thomas picked
+20 min, so MARGIN_S = 1200 and the limit is 42,000s — 3.47 passes,
+3.6 still fails. See test_kernel_time_guard.py for the numbers on
+both margins.
 """
 
 KAGGLE_CAP_S = 43200       # 12h — Kaggle kills the kernel, hard stop
-MARGIN_S = 1800            # 30 min safety buffer under the cap
+MARGIN_S = 1200            # 20 min safety buffer under the cap (Thomas, Nov 20, 2026)
 WRITEOUT_S = 60            # allowance for DONE print + teardown
 
 # Overheads measured from 97 v1's kernel log (Nov 20, 2026).

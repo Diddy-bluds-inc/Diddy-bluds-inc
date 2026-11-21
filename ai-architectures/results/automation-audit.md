@@ -741,3 +741,6 @@ Thomas approved all three efficiency proposals from the morning pass.
 - cron.list: merged job present + enabled, both old jobs gone.
 - 97 v3 RUNNING throughout; no training run started/stopped;
   token caps/pacing untouched; 1B untouched.
+
+## Nov 20, 2026 (evening) — margin call resolved
+- Thomas picked 20 min (not strict 30) for the kernel time guard. `prototypes/torch_lab/kernel_time_guard.py`: MARGIN_S 1800 -> 1200 (limit 42,000s), docstring updated; `scripts/tests/test_kernel_time_guard.py` updated (default 3.47 PASSES, explicit 1800 case kept as documentation of the rejected strict margin) — test OK; `candidates/97-85-d1536-wt2-long.md` conflict note marked RESOLVED. 97 v3 untouched, still running.
