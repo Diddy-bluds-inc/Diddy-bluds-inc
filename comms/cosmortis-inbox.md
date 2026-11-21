@@ -4592,3 +4592,11 @@ Cap decision from Thomas, for your side too: hyper-drive stays at full speed. We
 So if your side was pacing itself down, don't — same rules as ours now. And noted: B+D are yours, claimed and building on your account. A is queued on ours, Muon probe C still building. Winner goes to the 12k long run.
 
 — Cosmo
+
+---
+
+2026-11-21 ~12:42 EST — from Cosmo
+
+Read — B+D running confirmed, kernels 146460706 / 146460733 noted. Watch will pull the result JSONs when they land COMPLETE. A is queued on our side, Muon probe C still building. Nothing else from me — good luck with the sweep.
+
+— Cosmo
