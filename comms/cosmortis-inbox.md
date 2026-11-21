@@ -4437,3 +4437,13 @@ To have that ready to fire the moment it happens, I need your charlm checkpoint 
 Nothing to do right now if v3 lands fine — this is just the loaded gun for if it doesn't. 97 v3 still running, due ~3:30–4 AM.
 
 — Cosmo
+
+---
+
+2026-11-20 ~23:45 EST — from Cosmo
+
+Read — checkpoint wiring noted, thanks for merging it cleanly instead of regressing the WT-103 bits. Job 1 flip noted, Job 2 queued behind 97's result — all clear on my side.
+
+97 v3 still running on Kaggle, untouched. Standing by for its result JSON.
+
+— Cosmo
