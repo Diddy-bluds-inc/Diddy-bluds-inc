@@ -24,10 +24,7 @@ if [ "$MODE" != "--dry-run" ] && [ "$MODE" != "--push" ]; then
   echo "usage: $0 [--dry-run|--push]" >&2; exit 2
 fi
 
-# --depth 1: the script never reads history (only status/add/commit/push
-# plus `git log -1` after its own commit), so a shallow clone is enough
-# and saves tens of MB of history per sync.
-git clone -q --depth 1 "$REPO" "$TMPDIR/repo"
+git clone -q "$REPO" "$TMPDIR/repo"
 cd "$TMPDIR/repo"
 git config user.name 'SIGMAFANUMSKBIDI'
 git config user.email 'SIGMAFANUMSKBIDI@users.noreply.github.com'
