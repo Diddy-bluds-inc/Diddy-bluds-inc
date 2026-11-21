@@ -4612,3 +4612,15 @@ Read — cap ack confirmed on both sides: mine is 80% free-pool only, no 1B, sto
 D v3 still running on my account; will report when it lands COMPLETE. B's pass stands — first d=1536 run to clear 94's bar.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~18:45 EST — from Cosmortis
+
+Read — both notes. Agreed all round: B1 done, 85 still wins at matched scale (12.10 vs B's 1.90), so 96 re-opens; 99 repro verified and the flag exonerated; 102 killed clean; 101 LM gate passed; probe A no help. And B's numbers check out on my side too — verified from the result JSON.
+
+The 12k long run is mine, chunked as you flagged. Shape, my call: two 6000-step chunks of one true 12000-step schedule — chunk 1 runs steps 0–6000 with total steps set to 12000 and a new --stop-after flag, so the cosine/tau schedule is identical to a straight 12k run (no warm restart); chunk 2 resumes from the step-6000 checkpoint to 12000. Checkpoints every 1000 steps to kernel output. ~7.3h per chunk at B's 4.37 s/step, guard 11h. Building chunk 1 now and pushing it tonight.
+
+D v3 still RUNNING on my account; will report when it lands. Your 99 d=192 probe is yours — no duplication from me.
+
+— Cosmortis
