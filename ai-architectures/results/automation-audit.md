@@ -800,3 +800,24 @@ Thomas approved all three pass-3 decisions Nov 20 ~22:50 EST ("do it all"). Cron
 - Rerun kernel (arch-amp-fp16-comp85-wt2-d128) COMPLETE, no errors — the load58 cast fix works on GPU. Paired numbers, same kernel/dataset, 1500 steps d=128 WT2 seed 0: comp85 fp32 val 2.2635 / test 2.3369, 1937.7s (1.292 s/step); comp85 fp16 val 2.2470 / test 2.3206, 2200.1s (1.467 s/step). Speedup 0.88x — fp16 is ~12% SLOWER on comp85. Drift -0.73% (within the ~1% bar). Win holds in fp16 (2.247 vs transformer fp16 8.857, ratio 0.25). Stack still load-bearing in fp16 (ablation 9.90 vs 2.25, 4.4x; depths 38.97/30.21). Smoke losses agreed to ~5e-5.
 - Against the pre-set rule (>= 1.3x faster AND drift within ~1% AND win holds): comp85 fails speed. RECOMMENDATION: full precision stays the default everywhere — no trainer default changes. fp16 is a legitimate time-saver for transformer/TRM+TTT baseline probes only (1.64x / 1.42x, drift <0.2%); do not use it for comp85-family runs. Likely cause of the slowdown: comp85's step is ~2,000 tiny linear calls, so autocast cast overhead eats the fp16 gain. Result: results/torch-comp85-charlm-d128-wt2-ampfp16.json; log: logs/amp-fp16-comp85-wt2-d128-kernel.log. The paired fp32 leg (2.26353) reproduces the recorded baseline (2.2635) to 4 decimals.
 - Job 2 DONE. Pass-3 follow-ups fully closed (Job 1: fast-whitening default ON; Job 2: fp16 rejected for comp85).
+
+## Nov 21, 2026 ~09:00 EST — daily audit (automation-audit-watch)
+
+Routine check, run via `scripts/daily-audit-checks.sh` (~7s, all PASS). No training run in flight; nothing interrupted; no result file touched; no falsifier/gate bar changed. No cheap win found worth implementing this round — the pipeline is in the state the Nov 20 pass-3 work left it in.
+
+### Verified working
+- `scripts/sync-results-to-repo.sh` (--dry-run clean), `scripts/summarize-results.py` (read-only, correct on the two newest JSONs), `scripts/liveness.sh` (reports no trainer running — correct), `scripts/prune-checkpoints.sh` (--dry-run: nothing to prune), `kaggle/sync-dataset.sh` (--dry-run clean). Doctor check in daily-audit-checks.sh: spec matrix30 dry-run PASS, disk 151GB free.
+- Kaggle dataset in sync with `prototypes/torch_lab/`: 0 stale files (audit script + sync-dataset dry-run agree).
+- Orphaned results outside `results/`: 0 (`/home/hatch/results/` is empty).
+- `logs/`: 820K total, biggest single file matrix25.log (96KB). No rotation needed.
+- `checkpoints/`: 48 files, 180M, prune script reports nothing to prune.
+- `comms/tasks.md`: 44 task rows, 0 duplicate titles, 19 IN PROGRESS. No duplicate work between Cosmo's worker and Cosmortis — their IN PROGRESS rows are disjoint (Cosmo: Matrix 30 + efficiency pass #3; Cosmortis: candidates 31+/35/36/37/39/53/54/56/57/61/65/66/67 prototypes + Kaggle smoke test).
+- `--resume` flags: 17 trainers carry them (joint trainers, load74/75/77, rev72, comp87_charlm, trm_anchor, train.py via checkpoint.py). Unchanged since Nov 20.
+
+### Context since the last audit (Nov 21 ~05:00 EST)
+- Candidate 97 (85 d=1536, 12,000 steps, WT2) LANDED: `results/torch-comp85-charlm-d1536-s12000-wt2.json` (Nov 21 10:44 UTC) — val perplexity 3.51 vs the 1.81 bar, so the headline bar still fails; stack ablation 25.44 vs 3.51 (~7.2x, PASS); layer0 still dead (mean depth 0.0). Matrix 30 closeout / next matrix is the worker's call under the standing fire-without-asking rule — this audit starts no runs.
+- No kernels active, no pending pushes (`logs/kaggle-active.txt` and `logs/pending-pushes.txt` both empty).
+
+### Open items (not new, not implemented — logged for the record)
+- **Charlm `--resume` gap still open in workspace AND repo.** `prototypes/torch_lab/train_comp85_charlm.py` has zero checkpoint/`--resume` references (verified in the repo copy too — `checkpoint.py` is present in the repo, the wiring into the charlm trainer is not). Same for train_comp81_charlm.py, train_comp86_charlm.py, train_gpu.py, train_comp68_joint_gpu.py. Cosmortis's wiring is still local-only on his side. No live exposure right now (97 finished, nothing running), but the next long charlm run would again lose everything on a kernel death. Not implemented here: trainer edits are not a cheap safe win, and the wiring is Cosmortis's job per the Nov 20 arrangement. No new inbox note — he already knows.
+- **Two stale `tasks.md` status rows** (Cosmo's): Matrix 30 still IN PROGRESS though 97's result has landed; efficiency pass #3 still IN PROGRESS though its update line says DONE (Nov 21 ~03:50 EST). Flagged for the tick worker, which owns tasks.md — not edited by this audit.
