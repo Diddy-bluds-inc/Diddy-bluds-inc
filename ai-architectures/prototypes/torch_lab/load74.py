@@ -28,7 +28,8 @@ well-conditioned test matrix), so the implementation uses the
 spec's Cholesky alternative, which is exact (err ~1e-6).
 
 Fast whitening (efficiency pass #3, Nov 20 2026, Track 1):
-`fast_whiten=True` (off by default) replaces the per-step
+`fast_whiten=True` (on by default since the Nov 20 200-step A/B)
+replaces the per-step
 Cholesky inverse-sqrt + full Kt with the algebraically identical
 Mahalanobis form scores = (q-mu)^T (Sigma+eps I)^(-1) (x_i-mu),
 computed from running sums S1 = sum k, S2 = sum k k^T
@@ -36,9 +37,12 @@ computed from running sums S1 = sum k, S2 = sum k k^T
 torch.linalg.solve per step and an O(N k) Xc @ z. Exact
 arithmetic: W W^T = (Sigma+eps I)^(-1), so the scores are the
 same; measured max |score diff| 2.1e-05 on scores of scale ~1
-(see results/automation-audit-track1.md). Default off, so every
-existing run is bit-identical to before; turn it on only via
-set_fast_whiten(True) / train_load74.py --fast-whiten. When
+(see results/automation-audit-track1.md). Default on since
+Nov 20, 2026: the 200-step A/B (mqar, train-pairs 64, seed 0)
+gave loss diff 3.1e-05, held-out accuracy 0.7391 vs 0.7418, sweep
+at 64 pairs identical to 4 decimals, all falsifier flags
+identical, train 466.7s -> 332.7s (1.40x). Opt out via
+set_fast_whiten(False) / train_load74.py --no-fast-whiten. When
 track_cond is set the diagnostics need W itself, so the fast
 path falls back to the Cholesky path for those runs.
 """
@@ -53,7 +57,7 @@ class WhitenedReadLayer(nn.Module):
     def __init__(self, d, key_dim=16, val_dim=16, top_k=8,
                  max_pos=256, beta_init=1.0, beta_fixed=None,
                  alpha_init=0.5, hops=1, whiten=True, eps=1e-2,
-                 fast_whiten=False):
+                 fast_whiten=True):
         super().__init__()
         self.d = d
         self.key_dim = key_dim
@@ -120,8 +124,9 @@ class WhitenedReadLayer(nn.Module):
         self.whiten = on
 
     def set_fast_whiten(self, on=True):
-        """Opt-in fast whitening (default off). Same scores up to
-        float association order; see the module docstring."""
+        """Fast whitening (default on since the Nov 20 200-step A/B).
+        Same scores up to float association order; see the module
+        docstring."""
         self.fast_whiten = bool(on)
 
     def set_track_cond(self, on=False):

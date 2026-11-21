@@ -29,7 +29,12 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
-            lr=2e-3, chunk=16, lm_data="wikitext2", device="cuda"):
+            lr=2e-3, chunk=16, lm_data="wikitext2", device="cuda", amp=None):
+    # amp: experiment only (mixed-precision A/B, Nov 20 2026). None =
+    # full precision (the standing rule, TF32 off). "fp16" / "bf16"
+    # wrap the TRAINING forward in autocast; eval stays full precision
+    # so perplexity numbers stay comparable. Default is None; no
+    # trainer default changes. GradScaler only for fp16 on CUDA.
     torch.manual_seed(seed)
     dev = torch.device(device)
     steps = steps or DEFAULT_STEPS[task]
@@ -48,6 +53,13 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=steps, eta_min=lr * 0.1)
+    amp_dtype = {"fp16": torch.float16, "bf16": torch.bfloat16}.get(amp)
+    scaler = None
+    if amp == "fp16" and dev.type == "cuda":
+        scaler = torch.amp.GradScaler("cuda", enabled=True)
+    if amp is not None:
+        print(f"AMP: {amp} (scaler={'on' if scaler is not None else 'off'};"
+              f" eval stays full precision)", flush=True)
     t0 = time.time()
     losses = []
     for step in range(steps):
@@ -61,12 +73,24 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
             assert x.device.type == dev.type and (dev.index is None
                                                   or x.device.index == dev.index), \
                 "batch not on device — CPU fallback, abort"
-        logits = model(x)
-        loss = masked_ce(logits, y, mask)
+        if amp_dtype is not None:
+            with torch.autocast(device_type=dev.type, dtype=amp_dtype):
+                logits = model(x)
+                loss = masked_ce(logits, y, mask)
+        else:
+            logits = model(x)
+            loss = masked_ce(logits, y, mask)
         opt.zero_grad()
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        opt.step()
+        if scaler is not None:
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            scaler.step(opt)
+            scaler.update()
+        else:
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
         sched.step()
         losses.append(loss.item())
         if step % 250 == 0:
@@ -108,6 +132,7 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
         "cuda_available": torch.cuda.is_available(),
         "tf32_matmul": torch.backends.cuda.matmul.allow_tf32,
         "tf32_cudnn": torch.backends.cudnn.allow_tf32,
+        "amp": amp or "none",
         "torch_version": torch.__version__,
     }
     if task == "charlm":
@@ -131,6 +156,8 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
         suffix += f"-seed{seed}"
     if task == "charlm" and lm_data in LM_SUFFIX:
         suffix += LM_SUFFIX[lm_data]
+    if amp:
+        suffix += f"-amp{amp}"
     path = RESULTS / f"torch-{model_name}-{task}{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -149,7 +176,10 @@ if __name__ == "__main__":
     ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"],
                     default="wikitext2")
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--amp", choices=["fp16", "bf16"], default=None,
+                    help="experiment only: autocast training forward;"
+                         " eval stays full precision; default none")
     args = ap.parse_args()
     run_gpu(args.model, steps=args.steps, batch=args.batch, lr=args.lr,
             d=args.d, seed=args.seed, lm_data=args.lm_data,
-            device=args.device)
+            device=args.device, amp=args.amp)
