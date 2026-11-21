@@ -71,13 +71,13 @@ def masked_acc(logits, y, mask):
 
 
 def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16, eval_r=None,
-        ponder_tau=0.0, lm_data="tiny", resume=False, ckpt_interval=500):
+        ponder_tau=0.0, lm_data="tiny", resume=False, ckpt_interval=1000):
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
     lm = _make_lm(task, lm_data)
     vocab = lm.vocab if lm else VOCAB[task]
     model = build_model(model_name, vocab, d=d, chunk=chunk)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
     # Checkpoint/resume (checkpoint.py contract): resume from the
     # latest {prefix}-step*.pt if one exists, else start fresh. The
@@ -151,7 +151,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
                 m.r_eval = eval_r
     accs, eval_losses = [], []
     ponder_pre, ponder_post, halt1 = [], [], []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(10):
             if lm:
                 x, y, mask = lm.batch(batch, seed=90000 + i, split="val")
@@ -178,7 +178,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
     # the valid numbers (same 10 fresh batches, seeds 90000+i).
     test_losses, test_accs = [], []
     if lm is not None and lm_data in ("wikitext2", "wikitext103") and lm.test is not None:
-        with torch.no_grad():
+        with torch.inference_mode():
             for i in range(10):
                 x, y, mask = lm.batch(batch, seed=90000 + i, split="test")
                 logits = model(x)
@@ -194,7 +194,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             for m in act_layers:
                 m.fixed_r = 3
             abl_accs = []
-            with torch.no_grad():
+            with torch.inference_mode():
                 for i in range(10):
                     x, y, mask = get_batch(task, batch, seed=90000 + i)
                     logits = model(x)
@@ -207,7 +207,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
     # accuracy does not drop, temporal order is not doing the work.
     if task == "multihop":
         shuf_accs = []
-        with torch.no_grad():
+        with torch.inference_mode():
             for i in range(10):
                 x, y, mask = get_batch(task, batch, seed=90000 + i, shuffle=True)
                 logits = model(x)
@@ -253,7 +253,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             result["test_accuracy"] = float(sum(test_accs) / len(test_accs))
     if model_name == "skip_lm":
         # re-run one batch to read the skip rate
-        with torch.no_grad():
+        with torch.inference_mode():
             x, _, _ = lm.batch(8, seed=1) if lm else get_batch(task, 8, seed=1)
             model(x)
         layer = model.layers[1]
@@ -337,7 +337,7 @@ if __name__ == "__main__":
     ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"], default="tiny")
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=500)
+    ap.add_argument("--ckpt-interval", type=int, default=1000)
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
     if args.all:
