@@ -126,7 +126,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
                          alpha_init=alpha_init, refine=refine, pool=pool)
     model.to(DEV)
     layers = load64_layers(model)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
     t0 = time.time()
     losses = []
