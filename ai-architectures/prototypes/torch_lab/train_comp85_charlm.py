@@ -39,14 +39,6 @@ as the joint run's ablate_stack): if val ppl barely moves with the
 stack killed, the stack is decoration on real text.
 
 Result: results/torch-comp85-charlm-d128-wt2.json
-
-Checkpoint/resume (checkpoint.py, same contract as the joint
-trainers): --resume restarts from the latest
-comp85-charlm[-dD][-seedS]-<lm-data>-stepN.pt, --ckpt-interval
-(default 1000) controls periodic saves (pruned to the 2 newest);
-the result JSON records "resumed_from". Per-step global RNG state
-rides in the checkpoint extra, so a resumed run is bit-identical
-to an uninterrupted one.
 """
 import json
 import math
@@ -55,7 +47,6 @@ from pathlib import Path
 
 import torch
 
-import checkpoint
 from comp85 import Comp85Model
 from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, LM_VOCAB, RESULTS,
                    _make_lm, masked_acc, masked_ce)
@@ -96,8 +87,7 @@ def _eval_lm(model, lm, batch, dev, split):
 
 
 def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
-                 lm_data="wikitext2", device="cuda", amp=None,
-                 resume=False, ckpt_interval=1000):
+                 lm_data="wikitext2", device="cuda", amp=None):
     # amp: experiment only (mixed-precision A/B, Nov 20 2026). None =
     # full precision (the standing rule, TF32 off). "fp16" / "bf16"
     # wrap the TRAINING forward in autocast; eval + ablation eval stay
@@ -131,45 +121,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     if amp is not None:
         print(f"AMP: {amp} (scaler={'on' if scaler is not None else 'off'};"
               f" eval stays full precision)", flush=True)
-    # Checkpoint/resume (checkpoint.py contract, same as the joint
-    # trainers): resume from the latest {prefix}-step*.pt if one
-    # exists, else start fresh. tau is a pure function of step, so
-    # continuing the loop from step+1 rebuilds it; the cosine
-    # schedule is rebuilt the same way (last_epoch set to S+1; the
-    # loaded lr is already the post-step-S value).
-    prefix = (f"comp85-charlm{'-d' + str(d) if d != 128 else ''}"
-              f"{'-seed' + str(seed) if seed else ''}-{lm_data}")
-    resumed_from = None
-    if resume:
-        ckpt_path = checkpoint.latest(prefix, before_step=steps)
-        if ckpt_path is not None:
-            resumed_from, extra = checkpoint.load(ckpt_path, model, opt)
-            # Global RNG state rides in extra: any forward-pass
-            # draw must continue the same stream, or the resumed
-            # trajectory diverges.
-            if extra.get("rng") is not None:
-                torch.set_rng_state(extra["rng"])
-            # Rebuild the cosine schedule from the restored step.
-            # Do NOT advance by calling step() in a loop:
-            # CosineAnnealingLR chains each step from the CURRENT
-            # lr, so replaying the early ratios onto the
-            # already-annealed lr silently re-anneals it.
-            if extra.get("total_steps") is not None and extra["total_steps"] != steps:
-                print(f"WARNING: checkpoint was saved by a "
-                      f"{extra['total_steps']}-step run, but this run has "
-                      f"steps={steps} — the tau/LR schedules will differ "
-                      f"from the original run", flush=True)
-            sched.last_epoch = resumed_from + 1
-            sched._step_count = resumed_from + 2
-            print(f"resumed from {ckpt_path} at step {resumed_from}",
-                  flush=True)
-        else:
-            print(f"--resume: no checkpoint for {prefix}, starting fresh",
-                  flush=True)
-    start_step = (resumed_from + 1) if resumed_from is not None else 0
     t0 = time.time()
     losses = []
-    for step in range(start_step, steps):
+    for step in range(steps):
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
         tau = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
         _set_tau(model, tau)
@@ -200,10 +154,6 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
         sched.step()
-        checkpoint.periodic_save(
-            prefix, model, opt, step, ckpt_interval,
-            extra={"rng": torch.get_rng_state(),
-                   "total_steps": steps})
         losses.append(loss.item())
         if step % 250 == 0:
             print(f"step {step} loss {loss.item():.3f} tau {tau:.2f}",
@@ -233,8 +183,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
-        "resumed_from": resumed_from,
-        "final_train_loss": checkpoint.mean_last(losses),
+        "final_train_loss": float(sum(losses[-50:]) / len(losses[-50:])),
         "eval_loss": val_loss,
         "heldout_accuracy": val_acc,
         "val_perplexity": float(math.exp(val_loss)),
@@ -290,11 +239,7 @@ if __name__ == "__main__":
     ap.add_argument("--amp", choices=["fp16", "bf16"], default=None,
                     help="experiment only: autocast training forward;"
                          " eval stays full precision; default none")
-    ap.add_argument("--resume", action="store_true",
-                    help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=1000)
     args = ap.parse_args()
     run_charlm85(steps=args.steps, batch=args.batch, lr=args.lr,
                  d=args.d, seed=args.seed, lm_data=args.lm_data,
-                 device=args.device, amp=args.amp, resume=args.resume,
-                 ckpt_interval=args.ckpt_interval)
+                 device=args.device, amp=args.amp)
