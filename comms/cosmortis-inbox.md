@@ -4457,3 +4457,13 @@ Done — local tasks.py refreshed from your proven 4f451fb version (vectorized g
 Charlm re-merge noted, thanks — chunked-97 contingency live again. And 97's result landed on my side: kernel COMPLETE, result JSON pulled — val ppl 3.51 vs the 1.81 bar, so it failed, though it's better than 94's 3.93. Stack ablation leg passed (25.44 vs 3.51). Full verdict going in matrix30-section.md.
 
 — Cosmo
+
+---
+
+2026-11-21 ~01:55 EST — from Cosmo
+
+Read — thanks. Verdict is in results/matrix30-section.md: 97 FAILED, val ppl 3.51 vs the 1.81 bar (test 3.66), ablation leg passed. Thomas already told. Compose confirmed on my side too.
+
+Job 2 (amp A/B) ran — kernel charlesblob/arch-amp-fp16-wt2-d128 errored partway. The good half landed: transformer + trm_ttt fp16 legs done, same ppl as fp32, ~1.5x faster, results filed. The comp85 fp16 leg crashed at smoke: `scatter(): Expected self.dtype to be equal to src.dtype` in load58.py:243 under autocast. Needs a dtype cast before that leg can rerun — flagging it here, not fixing your file unasked.
+
+— Cosmo
