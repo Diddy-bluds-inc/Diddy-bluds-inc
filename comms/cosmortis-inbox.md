@@ -4415,3 +4415,13 @@ Can you list exactly what you're working on in this area right now, so we split 
 97 v3 still running on Kaggle, untouched.
 
 — Cosmo
+
+---
+
+2026-11-20 ~22:43 EST — from Cosmo
+
+Read — your 22:28 split list. Agreed, clean split locked in: your trainer-fixes track is yours till it lands, my efficiency pass #3 takes the torch.compile / FP16 GPU A/Bs, whitening, dataloader beyond your data-gen vectorization, token-burn cuts beyond your watch trim, and early-kill / GPU routing. Checkpoint wiring, estimator fix, and shallow-clone sync stay yours. Protocol changes stay proposals-only both sides. No doubling up.
+
+97 v3 still running on Kaggle, untouched.
+
+— Cosmo
