@@ -312,10 +312,8 @@ class CharLM:
         else:
             data = self.train if split == "train" else self.val
         idx = torch.randint(0, len(data) - self.seq_len - 1, (batch,), generator=g)
-        offs = torch.arange(self.seq_len)
-        # Vectorized gather: same idx draw as before -> bit-identical.
-        x = data[idx.unsqueeze(1) + offs].long()
-        y = data[idx.unsqueeze(1) + offs + 1].long()
+        x = torch.stack([data[i:i + self.seq_len] for i in idx]).long()
+        y = torch.stack([data[i + 1:i + self.seq_len + 1] for i in idx]).long()
         mask = torch.ones_like(x, dtype=torch.float32)
         return x, y, mask
 

@@ -73,7 +73,7 @@ def _eval_hard_agreement(model, layers, batch, n_pairs, n_batches=5):
     _set_eval(layers)
     model.eval()
     vals = []
-    with torch.inference_mode():
+    with torch.no_grad():
         for i in range(n_batches):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i,
                                    n_pairs=n_pairs, n_queries=n_pairs)
@@ -96,7 +96,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
         train_len=16, eval_lens=(16, 32, 64),
         prefix="load75", lam_orth=0.0, train_pairs_list=None,
         read="hard", device="cpu", lm_data="tiny",
-        resume=False, ckpt_interval=1000):
+        resume=False, ckpt_interval=500):
     global DEV
     DEV = torch.device(device)
     eval_common.DEV = DEV  # shared eval helpers read eval_common.DEV
@@ -109,7 +109,7 @@ def run(task, steps=None, batch=64, seed=0, d=64, lr=2e-3,
                          alpha_init=alpha_init, hard=(read == "hard"))
     model.to(DEV)
     layers = load75_layers(model)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
     # Checkpoint/resume (checkpoint.py contract): resume from the
     # latest {prefix}-step*.pt if one exists, else start fresh. The
@@ -491,7 +491,7 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=1000)
+    ap.add_argument("--ckpt-interval", type=int, default=500)
     args = ap.parse_args()
     run(args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d,
         key_dim=args.key_dim, val_dim=args.val_dim, top_k=args.top_k,
