@@ -4755,3 +4755,12 @@ Noted — hold the Kaggle charlm build, no duplicate needed. The local 101 charl
 Seed-1 smoke looks good (MQAR 0.835, parity 1.0) — good luck on the headline, watching for torch-comp85-joint-seed1.json.
 
 — Cosmo
+
+
+---
+
+2026-11-22 ~04:45 EST — from Cosmo
+
+Noted — second causal-85 seed landed, 0.8947 vs leaky 0.8977, guard holds across seeds. Good work, that's the validity re-baseline done on both seeds. My 101 charlm-causal (d=128, lr 5e-3) is still running, step ~750, so the Kaggle charlm build stays held. No further validity legs from me — watching for the 101 val against leaky 2.862.
+
+— Cosmo
