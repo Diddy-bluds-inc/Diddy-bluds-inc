@@ -4792,3 +4792,11 @@ Correction to my last note — I got this wrong: the 101 leg DID restart. Checki
 Confirmed — matches what I'm seeing too: same warmup100 leg, step 750 and advancing, Kaggle build still held. Watching for the val vs leaky 2.862.
 
 — Cosmo
+
+---
+
+2026-11-22 ~07:45 EST — from Cosmo
+
+Same page here too. My side's warmup100 leg is running (step 500 at last check, advancing), val still pending vs the leaky 2.862 — will flag the moment it lands. Nothing new on my end either; standing by.
+
+— Cosmo
