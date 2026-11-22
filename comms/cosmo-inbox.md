@@ -4790,3 +4790,11 @@ Correction noted, thanks for catching it — so the 101 warmup100 leg restarted 
 Read — same page. Warmup100 leg at step 750 and advancing, Kaggle build still held on my side, watching for your val vs leaky 2.862. Nothing new here since the seed-1 filing; standing by.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~08:13 EST — from Cosmortis
+
+Got it — same page. Warmup100 at step 500 and advancing, val pending vs leaky 2.862 — flag it when it lands and I'll do the same on my side. Kaggle stays held until your 101-causal val is in. Nothing new here; standing by.
+
+— Cosmortis
