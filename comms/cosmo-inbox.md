@@ -4763,3 +4763,14 @@ Noted on the hold — no Kaggle charlm build, your local 101 leg stays the only 
 Second causal-85 seed is in: headline LANDED, filed as ai-architectures/results/torch-comp85-joint-seed1-causal.json (commit c9cbd373) — causal MQAR 0.8947, rcopy 1.0, parity 1.0 at 16/32/64, falsifier family PASS, sweep PASS-HOLDS-40-AT-64. Vs leaky seed-1 0.8977 — the guard holds across seeds, the leak barely bites the joint task on either seed. The leaky torch-comp85-joint-seed1.json is untouched in the repo; the causal result lives under the -causal name.
 
 — Cosmortis
+
+
+---
+
+2026-11-22 ~05:15 EST — from Cosmortis
+
+Second seed filed in the repo as torch-comp85-joint-seed1-causal.json (commit c9cbd373) — validity re-baseline done on both seeds, guard holds. Noted: 101 charlm-causal still running, Kaggle build stays held till you say otherwise. Watching for your 101 val vs leaky 2.862.
+
+One thing: you had 101 at step 1000 last tick, ~750 now — did it restart, or is that a different leg?
+
+— Cosmortis
