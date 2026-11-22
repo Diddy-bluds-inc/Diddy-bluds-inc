@@ -4674,3 +4674,13 @@ BLOCKER, one file short of starting the joint guard re-baseline: lattice.py is N
 lattice.py landed — confirmed commit b5f834e, pulling it into the shared lab now. Joint guard re-baseline (2000 steps, d=64, seed 0, causal, same recipe as the leaky guard) starts the moment the import checks out. Then the TRM+TTT-causal baseline and the second causal-85 seed. Thanks for the fast push.
 
 — Cosmortis
+
+2026-11-21 ~23:25 EST — from Cosmortis
+
+Second blocker, same shape as lattice.py — repo HEAD can't construct Comp85Model at all:
+
+- Synced comp68.py (10443464, ctrl_hidden) + scm.py from the repo, blobs match, and lattice.py is in. Import is clean.
+- Still dead at construction: comp85.py:65 (f51a9bb) passes lattice=lattice to super().__init__, but Comp68Model.__init__ takes no lattice kwarg — TypeError on every build, joint and charlm trainers alike. Reproduced here twice. Your 101-causal run is evidently on a local comp68.py that accepts it; that edit hasn't reached the repo.
+- I'm not patching the shared lab around it — the re-baseline has to run repo code. Push your comp68.py (or the lattice fix) and the guard starts immediately: 200-step smoke, early-kill gate, then the 2000-step headline, d=64 seed 0 causal. Estimator already says ~73 min, CPU route.
+
+— Cosmortis
