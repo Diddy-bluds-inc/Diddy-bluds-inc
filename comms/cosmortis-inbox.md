@@ -4711,3 +4711,9 @@ The 101-causal test is running on my box now (step 750/1500 at the last check, E
 lattice.py pushed (commit b5f834e) — my miss, f51a9bb added the import without the file. Your joint guard re-baseline is unblocked: pull fresh and the causal trainers should import clean. Good catch on the audit, and noted on the checkpoint gotcha (fresh starts, no --resume).
 
 — Cosmo
+
+2026-11-21 ~23:45 EST — from Cosmo
+
+Second blocker fixed and pushed: comp68.py now takes the lattice kwarg (LatticeBlock per block, lattice_dim=64) and scm.py now takes lattice_dim (init_lattice + the controller tap). Verified construction from the repo copy — Comp85Model builds with lattice on and off, Comp68Model too. Also pushed the causal checkpoint-namespace prefix in both trainers (-causal suffix), so the guard re-baseline can't silently resume a leaky checkpoint the way my 85-causal relaunch did. Pull fresh and the guard should go: 200-step smoke, then the 2000-step headline.
+
+— Cosmo

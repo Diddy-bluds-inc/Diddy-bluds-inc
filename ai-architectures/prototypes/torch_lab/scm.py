@@ -50,7 +50,7 @@ import torch.nn.functional as F
 
 class SCMLayer(nn.Module):
     def __init__(self, d, max_depth=32, n_counters=2, push_dim=16, tau=1.0,
-                 ctrl_hidden=32):
+                 ctrl_hidden=32, lattice_dim=0):
         super().__init__()
         self.d = d
         self.max_depth = max_depth
@@ -66,6 +66,14 @@ class SCMLayer(nn.Module):
         self.controller = nn.Sequential(
             nn.Linear(d + push_dim + n_counters, ctrl_hidden), nn.Tanh(),
             nn.Linear(ctrl_hidden, 3 + n_counters * 2))
+        # Candidate 101 (Matrix 31): lattice conditions the
+        # controller — controller_lat(z_t) added to the first
+        # controller layer's output, pre-Tanh, exactly equivalent
+        # to concatenating z to the controller input. Drawn by
+        # init_lattice(), AFTER all base construction, so the base
+        # weights at the same seed are unchanged. lattice_dim=0
+        # builds no extra params.
+        self.lattice_dim = lattice_dim
         # Start slightly biased to no-op so the stack does not churn
         # before the controller has learned anything.
         with torch.no_grad():
@@ -108,6 +116,16 @@ class SCMLayer(nn.Module):
         self.last_ctrl_logits = None
         self.last_tf_rate = 0.0
 
+    def init_lattice(self):
+        """Draw the lattice tap projection (candidate 101)."""
+        # bias=False: the tap must be pure conditioning — with a
+        # bias, zeroing the lattice at eval would still add a
+        # constant to the controller, so the lattice-zero ablation
+        # would not reproduce the flag-off model.
+        if self.lattice_dim and not hasattr(self, "controller_lat"):
+            self.controller_lat = nn.Linear(self.lattice_dim,
+                                            self.ctrl_hidden, bias=False)
+
     def set_tau(self, tau):
         self.tau = tau
 
@@ -115,7 +133,7 @@ class SCMLayer(nn.Module):
         self.ablate_stack = stack
         self.ablate_counters = counters
 
-    def forward(self, x):
+    def forward(self, x, lattice_z=None):
         B, T, _ = x.shape
         device, dtype = x.device, x.dtype
         self.last_top_read_traj = []
@@ -138,7 +156,14 @@ class SCMLayer(nn.Module):
             top = S[:, 0]
             ctrl_in = torch.cat([xt, top, counters], dim=-1)
             self.last_ctrl_inputs.append(ctrl_in.detach().clone())
-            ctrl = self.controller(ctrl_in)
+            if lattice_z is not None and hasattr(self, "controller_lat"):
+                # Candidate 101 tap: lattice conditions the
+                # controller (pre-Tanh, concat-equivalent).
+                h1 = torch.tanh(self.controller[0](ctrl_in)
+                                + self.controller_lat(lattice_z[:, t]))
+                ctrl = self.controller[2](h1)
+            else:
+                ctrl = self.controller(ctrl_in)
             logits_steps.append(ctrl[:, :3])
             acts = F.softmax(ctrl[:, :3] / self.tau, dim=-1)
             # Candidate 68: with probability teacher_p this position's

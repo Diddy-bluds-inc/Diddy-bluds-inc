@@ -273,6 +273,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
               else f"comp85-charlm-d{d}")
     if seed:
         prefix += f"-seed{seed}"
+    # Causal runs use their own checkpoint namespace (Nov 21 2026 —
+    # the 85-causal relaunch once resumed the leaky control run's
+    # step-1000 weights because both shared this prefix). Without
+    # the suffix, latest() can silently mix leaky and causal weights.
+    if causal_ttt:
+        prefix += "-causal"
     resumed_from = None
     if resume:
         assert optim == "adamw", \

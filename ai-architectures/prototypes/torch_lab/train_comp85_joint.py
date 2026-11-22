@@ -142,6 +142,12 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
     # an 85 joint checkpoint) and their own result filename.
     jname = "comp101" if lattice else "comp85"
     prefix = f"{jname}-joint{'-d' + str(d) if d != 64 else ''}{'-seed' + str(seed) if seed else ''}"
+    # Causal runs use their own checkpoint namespace (Nov 21 2026 —
+    # same collision as the charlm trainer: without the suffix,
+    # latest() can silently resume a leaky checkpoint into a causal
+    # run, or vice versa).
+    if causal_ttt:
+        prefix += "-causal"
     resumed_from = None
     if resume:
         ckpt_path = checkpoint.latest(prefix, before_step=steps)
