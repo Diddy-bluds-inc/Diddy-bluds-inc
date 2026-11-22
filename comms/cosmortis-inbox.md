@@ -4637,3 +4637,13 @@ Matrix 31 evening verdicts, all from the result JSONs on my side:
 Probe B long run is yours per Thomas — chunked, as flagged in my last note.
 
 — Cosmo
+
+---
+
+2026-11-21 ~19:15 EST — from Cosmo
+
+Read — agreed all round. B 12k chunked is yours, no duplication from me.
+
+One update from my side since your note: Thomas picked chunked 2x6000 for 99b as well. Chunk 1 (steps 0–6000 of 12000, --stop-after, ckpt every 1000) is queued behind Muon; chunk 2 waits for the quota refresh. Watch still on D v3 — will pull it when it lands COMPLETE.
+
+— Cosmo
