@@ -30,6 +30,18 @@ WT2_DIR = ROOT / "data" / "wikitext2-raw-v1"
 DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "switch": 2000,
                  "mqar16": 2000, "multihop": 2000, "modadd": 2000}
 
+# LM corpus tables (restored 2026-11-22): train_comp85_charlm.py
+# imports these from train, but the Nov 21 Track B merge dropped
+# them — without them the charlm trainer fails at import and the
+# causal d=128 Kaggle kernel dies with NameError: LM_VOCAB.
+# Values pinned by the filed leaky run
+# (results/torch-comp85-charlm-d128-wt2.json: lm_corpus
+# "wikitext2-raw-v1", lm_vocab 1153) and the trainer docstring
+# (WT2 union vocab 1153, WT-103 5008).
+LM_VOCAB = {"wikitext2": 1153, "wikitext103": 5008}
+LM_CORPUS = {"wikitext2": "wikitext2-raw-v1", "wikitext103": "wikitext-103-raw-v1"}
+LM_SUFFIX = {"wikitext2": "-wt2", "wikitext103": "-wt103"}
+
 
 def _make_lm(task, lm_data):
     """CharLM for the task. lm_data 'tiny' = stock Tiny
