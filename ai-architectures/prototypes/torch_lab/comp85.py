@@ -37,13 +37,18 @@ charlm result JSONs' "params" fields).
 import torch.nn as nn
 
 from comp68 import Comp68Model
+from lattice import LatticeBlock
 from models import Block, TTTFastWeightLayer
 
 
 class Comp85Model(Comp68Model):
     def __init__(self, d=64, k=6, vocab=64, key_dim=16,
                  val_dim=16, top_k=8, max_depth=32, push_dim=16,
-                 scale_mechanisms=False):
+                 scale_mechanisms=False, lattice=False,
+                 causal_ttt=False):
+        # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix):
+        # TTT reads the fast weight before the within-chunk update.
+        # Default False = the old (leaky) behavior exactly.
         # Candidate 99 (Matrix 31): scale the mechanism capacities
         # with d — dk = dv = max(32, d//4), controller hidden
         # max(32, d//4), push_dim = max(16, d//8). Flag off = 85
@@ -60,15 +65,45 @@ class Comp85Model(Comp68Model):
         super().__init__(d=d, k=k, vocab=vocab, key_dim=key_dim,
                          val_dim=val_dim, top_k=top_k,
                          max_depth=max_depth, push_dim=push_dim,
-                         ctrl_hidden=ctrl_hidden)
+                         ctrl_hidden=ctrl_hidden, lattice=lattice)
         self.scale_mechanisms = bool(scale_mechanisms)
         self.ttt_dk, self.ttt_dv = dk, dv
         self.ctrl_hidden = ctrl_hidden
         # trm_ttt's exact TTT layer: Block(d, TTTFastWeightLayer(d,
         # chunk=16)). Drawn after the 81 weights (see docstring).
-        self.ttt_block = Block(d, TTTFastWeightLayer(d, dk=dk, dv=dv,
-                                                     chunk=16))
+        # Candidate 101: lattice=True builds it as a LatticeBlock
+        # (its own lattice conditions the TTT query + the block
+        # MLP); the TTT layer gets lattice_dim=64 so the query tap
+        # exists. Flag off = the plain Block, 85 exactly.
+        ttt = TTTFastWeightLayer(d, dk=dk, dv=dv, chunk=16,
+                                 lattice_dim=64 if lattice else 0,
+                                 causal_ttt=causal_ttt)
+        self.ttt_block = LatticeBlock(d, ttt) if lattice else Block(d, ttt)
         self._ttt_ablate = False
+        if lattice:
+            # Two-phase construction: all base params are drawn by
+            # now (same order as 85), so initialising the lattices
+            # last leaves the base weights identical to 85's at
+            # the same seed — the lattice is the only difference.
+            for b in self.lattice_blocks():
+                b.init_lattice()
+
+    def lattice_blocks(self):
+        """All LatticeBlocks in the model, construction order."""
+        blocks = (list(self.recall_layers) + [self.ttt_block]
+                  + list(self.stack_layers))
+        return [b for b in blocks if isinstance(b, LatticeBlock)]
+
+    def lattice_gate_means(self):
+        """Mean lattice gate per block (last forward pass)."""
+        return [float(b.lattice.last_gate_mean) if b.lattice is not None
+                else 0.0 for b in self.lattice_blocks()]
+
+    def set_lattice_ablate(self, mode=None):
+        """Eval-time lattice ablation: None (off), "all", or one
+        tap ("ttt"/"mlp"/"ctrl"). Same weights, lattice zeroed."""
+        for b in self.lattice_blocks():
+            b.set_lattice_ablate(mode)
 
     def set_ttt_ablate(self, on=True):
         """Bypass the TTT block (recall column == 81's verbatim)."""

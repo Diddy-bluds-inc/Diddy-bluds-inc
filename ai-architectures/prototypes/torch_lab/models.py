@@ -975,23 +975,52 @@ class TTTFastWeightLayer(nn.Module):
     inner-loop learning rate). Every chunk, the fast weight is also
     blended into a slow delta-rule state (consolidation), then reset
     toward the slow state. Output is read from the fast weight.
+
+    causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): the
+    default read happens AFTER the chunk's update, so a query at
+    position t reads a weight trained on tokens t+1..t+15 of the
+    same chunk — a non-causal leak. With causal_ttt=True the read
+    happens BEFORE the update: queries see the weight as of the
+    previous chunk only. Same chunk=16 dynamics otherwise (same
+    resid/grad/update/consolidation). Default False = the old
+    behavior exactly, so existing comparisons are preserved until
+    a run opts in.
     """
 
-    def __init__(self, d, dk=32, dv=32, chunk=16):
+    def __init__(self, d, dk=32, dv=32, chunk=16, lattice_dim=0,
+                 causal_ttt=False):
         super().__init__()
         self.dk, self.dv, self.chunk = dk, dv, chunk
+        self.causal_ttt = bool(causal_ttt)
         self.q_proj = nn.Linear(d, dk, bias=False)
         self.k_proj = nn.Linear(d, dk, bias=False)
         self.v_proj = nn.Linear(d, dv, bias=False)
         self.o_proj = nn.Linear(dv, d, bias=False)
         self.log_lr = nn.Parameter(torch.tensor(math.log(0.1)))
+        # Candidate 101 (Matrix 31): lattice conditions the query
+        # read — q_proj_lat(z) added to q_proj(x), exactly
+        # equivalent to concatenating [x; z] and projecting. The
+        # projection is drawn by init_lattice(), AFTER all base
+        # construction, so the base weights at the same seed are
+        # unchanged. lattice_dim=0 builds no extra params and
+        # forward() is untouched.
+        self.lattice_dim = lattice_dim
         self.last_recon_loss = None  # eval-time diagnostic (99):
         # mean over chunks of mean squared reconstruction residual.
         # Set only when not training (no graph/sync cost in training).
 
-    def forward(self, x):
+    def init_lattice(self):
+        """Draw the lattice tap projection (candidate 101)."""
+        if self.lattice_dim and not hasattr(self, "q_proj_lat"):
+            self.q_proj_lat = nn.Linear(self.lattice_dim, self.dk,
+                                        bias=False)
+
+    def forward(self, x, lattice_z=None):
         B, T, _ = x.shape
         q = self.q_proj(x) / math.sqrt(self.dk)
+        if lattice_z is not None and hasattr(self, "q_proj_lat"):
+            # Candidate 101 tap: the lattice conditions the read.
+            q = q + self.q_proj_lat(lattice_z) / math.sqrt(self.dk)
         k = self.k_proj(x)
         v = self.v_proj(x)
         lr = torch.exp(self.log_lr)
@@ -1005,6 +1034,13 @@ class TTTFastWeightLayer(nn.Module):
             kc = k[:, start:end]      # (B, C, dk)
             vc = v[:, start:end]      # (B, C, dv)
             qc = q[:, start:end]
+            if self.causal_ttt:
+                # Causal read (101 leak fix): queries see the fast
+                # weight as of the previous chunk — nothing in this
+                # chunk has been written yet, so no query can read
+                # a key/value from a later position in the chunk.
+                o = torch.einsum("bck,bkd->bcd", qc, W)
+                outs.append(o)
             # inner step on reconstruction loss over this chunk.
             # Analytic gradient of mean((K W - V)^2) wrt W, so this
             # stays differentiable for outer training and works
@@ -1019,8 +1055,9 @@ class TTTFastWeightLayer(nn.Module):
             # fast weight is re-anchored halfway to the slow state
             slow = 0.9 * slow + 0.1 * W
             W = 0.5 * W + 0.5 * slow
-            o = torch.einsum("bck,bkd->bcd", qc, W)
-            outs.append(o)
+            if not self.causal_ttt:
+                o = torch.einsum("bck,bkd->bcd", qc, W)
+                outs.append(o)
         if not self.training and n_chunks:
             self.last_recon_loss = recon / n_chunks
         o = torch.cat(outs, dim=1)
@@ -1434,7 +1471,7 @@ class SequenceModel(nn.Module):
         return sum(p.numel() for p in self.parameters())
 
 
-def build_model(name, vocab, d=64, chunk=16):
+def build_model(name, vocab, d=64, chunk=16, causal_ttt=False):
     def attn():
         return Block(d, CausalAttention(d))
 
@@ -1445,7 +1482,8 @@ def build_model(name, vocab, d=64, chunk=16):
         return Block(d, SurpriseDeltaLayer(d))
 
     def ttt():
-        return Block(d, TTTFastWeightLayer(d, chunk=chunk))
+        return Block(d, TTTFastWeightLayer(d, chunk=chunk,
+                                           causal_ttt=causal_ttt))
 
     def bounded():
         return Block(d, BoundedSurpriseDeltaLayer(d))

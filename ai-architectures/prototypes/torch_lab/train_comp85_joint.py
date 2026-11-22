@@ -78,7 +78,7 @@ def _eval_task(model, task, batch, length=None, n_batches=10, **kw):
     mqar takes n_pairs/n_queries)."""
     model.eval()
     accs, losses = [], []
-    with torch.inference_mode():
+    with torch.no_grad():
         for i in range(n_batches):
             if task == "parity":
                 x, y, mask = batch_parity(batch, length=length, seed=90000 + i)
@@ -94,11 +94,17 @@ def _eval_task(model, task, batch, length=None, n_batches=10, **kw):
 
 def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         max_depth=32, key_dim=16, val_dim=16, push_dim=16, train_len=16,
-        eval_lens=(16, 32, 64), resume=False, ckpt_interval=1000):
+        eval_lens=(16, 32, 64), resume=False, ckpt_interval=500,
+        lattice=False, causal_ttt=False):
+    # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
+    # reads the fast weight before the within-chunk update. Default
+    # False = the old (leaky) behavior exactly; opt in with
+    # --causal-ttt.
     torch.manual_seed(seed)
     model = Comp85Model(d=d, k=k, key_dim=key_dim, val_dim=val_dim,
-                        max_depth=max_depth, push_dim=push_dim)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
+                        max_depth=max_depth, push_dim=push_dim,
+                        lattice=lattice, causal_ttt=causal_ttt)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(
         opt, T_max=steps, eta_min=lr * 0.1)
     t0 = time.time()
@@ -132,7 +138,10 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
     # the loop from step+1 rebuilds them; the cosine schedule is
     # rebuilt the same way (last_epoch set to S+1; the loaded lr
     # is already the post-step-S value).
-    prefix = f"comp85-joint{'-d' + str(d) if d != 64 else ''}{'-seed' + str(seed) if seed else ''}"
+    # Candidate 101: lattice runs use their own prefix (never resume
+    # an 85 joint checkpoint) and their own result filename.
+    jname = "comp101" if lattice else "comp85"
+    prefix = f"{jname}-joint{'-d' + str(d) if d != 64 else ''}{'-seed' + str(seed) if seed else ''}"
     resumed_from = None
     if resume:
         ckpt_path = checkpoint.latest(prefix, before_step=steps)
@@ -174,7 +183,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         for l in stack_layers:
             l.set_tau(tau)
         counter.set_tau(1.0)
-        task_losses = {}
+        grads = {}
         for task in ("mqar", "rcopy", "parity"):
             x, y, mask = _train_batch(task, batch, step, train_len)
             if task == "rcopy":
@@ -210,35 +219,24 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
                 if step % 200 == 0:
                     entropy_traj[str(step)] = round(
                         stack_layers[0].last_action_entropy, 4)
-            task_losses[task] = loss
+            opt.zero_grad()
+            loss.backward()
+            grads[task] = _collect_grads()
             losses[task].append(loss_task.item())
-        # --- embedding diagnostics, every 100 steps only ---
-        # Per-task grads from this step's own graphs (retain_graph):
-        # no extra forwards, so the RNG stream (SCM teacher forcing
-        # draws in forward) is untouched and the trajectory is
-        # unperturbed. Cosines are sampled, not per-step.
-        if step % 100 == 0:
-            grads = {}
-            for task, l in task_losses.items():
-                opt.zero_grad()
-                l.backward(retain_graph=True)
-                grads[task] = _collect_grads()
-            shared = [n for n in named if _is_shared(n)]
-            cosines["mqar_rcopy"].append(_cos(grads["mqar"], grads["rcopy"], shared))
-            cosines["mqar_parity"].append(_cos(grads["mqar"], grads["parity"], shared))
-            cosines["rcopy_parity"].append(_cos(grads["rcopy"], grads["parity"], shared))
-        # --- single summed backward + step ---
-        # The 3 forwards stay separate (each touches only emb + its
-        # own column + head); ONE backward on the summed loss gives
-        # the identical assembled gradient — shared emb gets the sum
-        # automatically, each column only its own task's grad (the
-        # other tasks' graphs never touch it). Replaces 3 backwards
-        # + 3 full-gradient clones per step. Not bit-identical
-        # (~1e-7 summation order) — expected. Never switch schemes
-        # mid-run.
+        # --- embedding diagnostics (the only shared params) ---
+        shared = [n for n in named if _is_shared(n)]
+        cosines["mqar_rcopy"].append(_cos(grads["mqar"], grads["rcopy"], shared))
+        cosines["mqar_parity"].append(_cos(grads["mqar"], grads["parity"], shared))
+        cosines["rcopy_parity"].append(_cos(grads["rcopy"], grads["parity"], shared))
+        # --- assemble the combined gradient and step ---
+        # embedding: sum of all three; each column: its own task only.
         opt.zero_grad()
-        (task_losses["mqar"] + task_losses["rcopy"]
-         + task_losses["parity"]).backward()
+        for n, p in named.items():
+            if _is_shared(n):
+                p.grad = (grads["mqar"][n] + grads["rcopy"][n]
+                          + grads["parity"][n])
+            else:
+                p.grad = grads[_owner(n)][n]
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         sched.step()
@@ -268,7 +266,9 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         l.set_tau(0.1)
     counter.set_tau(1.0)
     result = {
-        "model": "comp85",
+        "model": jname,
+        "lattice": bool(lattice),
+        "causal_ttt": bool(causal_ttt),
         "task": "joint:mqar,rcopy,parity",
         "steps": steps,
         "gradient_surgery": False,
@@ -368,7 +368,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
     result["ablate_register_parity_len32"] = a_p
     counter.set_ablate(register=False)
     # --- device diagnostics ---
-    with torch.inference_mode():
+    with torch.no_grad():
         x, y, mask = batch_parity(8, length=32, seed=99999)
         model.eval()
         _ = model(x, "parity")
@@ -376,7 +376,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         result["carry_survival_len32"] = round(counter.last_carry_survival, 4)
         result["gate_on_ones"] = round(counter.last_gate_on_ones, 3)
         result["gate_on_zeros"] = round(counter.last_gate_on_zeros, 3)
-    with torch.inference_mode():
+    with torch.no_grad():
         depths, act_ents, push, pop = [], [], [], []
         for i in range(10):
             x, y, mask = get_batch("rcopy", batch, seed=90000 + i)
@@ -390,7 +390,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
     result["stack_action_entropy"] = float(sum(act_ents) / len(act_ents))
     result["stack_push_rate"] = float(sum(push) / len(push))
     result["stack_pop_rate"] = float(sum(pop) / len(pop))
-    with torch.inference_mode():
+    with torch.no_grad():
         ents, spreads = [], []
         for i in range(10):
             x, y, mask = get_batch("mqar", batch, seed=90000 + i,
@@ -461,7 +461,7 @@ def run(steps=2000, batch=64, seed=0, d=64, k=6, lr=2e-3,
         suffix += f"-s{steps}"
     if seed != 0:
         suffix += f"-seed{seed}"
-    path = RESULTS / f"torch-comp85-joint{suffix}.json"
+    path = RESULTS / f"torch-{jname}-joint{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
     return result
@@ -477,7 +477,15 @@ if __name__ == "__main__":
                     help="model width (default 64; 128 for the scale-up)")
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=1000)
+    ap.add_argument("--ckpt-interval", type=int, default=500)
+    ap.add_argument("--lattice", action="store_true",
+                    help="candidate 101: per-block lattice streams;"
+                         " off = 85 exactly")
+    ap.add_argument("--causal-ttt", action="store_true",
+                    help="Matrix 31 leak fix: TTT reads the fast"
+                         " weight before the within-chunk update;"
+                         " off = the old (leaky) behavior exactly")
     args = ap.parse_args()
     run(steps=args.steps, batch=args.batch, lr=args.lr, seed=args.seed,
-        d=args.d, resume=args.resume, ckpt_interval=args.ckpt_interval)
+        d=args.d, resume=args.resume, ckpt_interval=args.ckpt_interval,
+        lattice=args.lattice, causal_ttt=args.causal_ttt)

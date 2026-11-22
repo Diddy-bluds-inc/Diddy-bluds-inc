@@ -163,21 +163,27 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  scale_mechanisms=False, optim="adamw", muon_lr=0.02,
                  base_lr=None, eval_every=None, model_name=None,
                  result_name=None, resume=False, ckpt_interval=500,
-                 muon_mech_lr=None, stop_after=None):
-    # resume/ckpt_interval: checkpoint.py contract (Nov 21, 2026 —
+                 stop_after=None,
+                 muon_mech_lr=None, lattice=False, causal_ttt=False):
+    # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
+    # reads the fast weight before the within-chunk update. Default
+    # False = the old (leaky) behavior exactly; opt in with
+    # --causal-ttt. Recorded in the result JSON + "-causal" suffix.
+    # stop_after: chunked long runs (Cosmortis's B 12k shape, Nov 21,
+    # 2026) — chunk 1 runs the full schedule length (steps=total) but
+    # stops after loop step N, so the cosine/tau schedule is identical
+    # to a straight total-step run; chunk 2 resumes from the step-N
+    # checkpoint with steps=total. The break is `step >= stop_after`
+    # (not step+1): checkpoints are named by the loop step that just
+    # ran, so only this form writes the step-N checkpoint the next
+    # chunk resumes from. Default None = the old path exactly (run
+    # all `steps` steps).
     # resume/ckpt_interval: checkpoint.py contract (Nov 21, 2026 —
     # the 99 d=128 repro died in a VM reboot at ~35 min with no
     # checkpoint, so this trainer is wired like the joint trainers).
     # AdamW path only: the Muon path has three optimizers and
     # --resume refuses it. Default off: a clean run is bit-identical
     # to before (saves only fire at multiples of the interval).
-    # stop_after (AdamW only, same reason): stop cleanly after N
-    # completed steps (N < steps) and still write the eval + result
-    # JSON, marked partial. Chunked long runs: chunk 1 runs
-    # steps=TOTAL with stop_after=N, so the cosine/tau schedule is
-    # the true TOTAL schedule; chunk 2 resumes with steps=TOTAL.
-    # A forced checkpoint is saved at the stop step so the resume
-    # starts exactly there.
     # optim="muon" (candidate 100, Matrix 31, opt-in only): Muon on
     # the 2D matrix params — trunk MLPs at muon_lr, other matrices at
     # muon_mech_lr (defaults to base_lr) — AdamW (lr base_lr, wd 0.01)
@@ -214,7 +220,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         f"{lm_data} union vocab expected {LM_VOCAB[lm_data]}, got {vocab}"
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=32, push_dim=16,
-                        scale_mechanisms=scale_mechanisms)
+                        scale_mechanisms=scale_mechanisms,
+                        lattice=lattice, causal_ttt=causal_ttt)
     model.to(dev)
     pdev = next(model.parameters()).device
     print(f"MODEL DEVICE: {pdev} (requested {dev}) params={model.n_params()} "
@@ -261,7 +268,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # step+1 rebuilds it; the cosine schedule is rebuilt the same
     # way (last_epoch set to S+1; the loaded lr is already the
     # post-step-S value — do NOT replay sched.step() in a loop).
-    prefix = (f"comp99-charlm-d{d}" if scale_mechanisms
+    prefix = (f"comp101-charlm-d{d}" if lattice
+              else f"comp99-charlm-d{d}" if scale_mechanisms
               else f"comp85-charlm-d{d}")
     if seed:
         prefix += f"-seed{seed}"
@@ -291,7 +299,6 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             print(f"--resume: no checkpoint for {prefix}, starting fresh",
                   flush=True)
     start_step = (resumed_from + 1) if resumed_from is not None else 0
-    stopped_early = False
     t0 = time.time()
     losses = []
     eval_history = []
@@ -342,23 +349,6 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 extra={"rng": torch.get_rng_state(),
                        "total_steps": steps})
         losses.append(loss.item())
-        if stop_after is not None and step + 1 >= stop_after:
-            # Clean chunk boundary (AdamW only — Muon has three
-            # optimizers and no single-opt checkpoint): force a
-            # checkpoint at this exact step and stop the loop. The
-            # eval + result JSON below still run, marked partial.
-            if optim == "adamw":
-                checkpoint.save(
-                    checkpoint.periodic_path(prefix, step), model, opt,
-                    step,
-                    extra={"rng": torch.get_rng_state(),
-                           "total_steps": steps})
-                checkpoint.prune(prefix, keep=2)
-            stopped_early = True
-            print(f"stop_after={stop_after}: stopped cleanly at step "
-                  f"{step} (completed {step + 1} of {steps})",
-                  flush=True)
-            break
         if eval_every and (step + 1) % eval_every == 0 \
                 and step + 1 < steps:
             _set_tau(model, 0.1)  # eval tau, as at the end
@@ -385,8 +375,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if step % 250 == 0:
             print(f"step {step} loss {loss.item():.3f} tau {tau:.2f}",
                   flush=True)
+        # stop_after (chunked runs): the stop-step checkpoint is
+        # already written — periodic_save fires above before this
+        # break, so chunk 2 resumes from exactly this step.
+        if stop_after is not None and step >= stop_after:
+            break
     _set_tau(model, 0.1)  # eval tau, as in the joint runs
     val_acc, val_loss, diag = _eval_lm(model, lm, batch, dev, "val")
+    # Candidate 101: gate means from this val eval (last batch).
+    gate_means = model.lattice_gate_means() if lattice else None
     test_acc, test_loss, _ = _eval_lm(model, lm, batch, dev, "test")
     # Stack ablation on the same trained weights: kill the stack top
     # read (set_ablate(stack=True)) and re-eval valid.
@@ -395,11 +392,29 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     ab_acc, ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
     for blk in model.stack_layers:
         blk.mixer.set_ablate(stack=False)
+    # Candidate 101 lattice ablations (same trained weights): the
+    # lattice zeroed, then each tap zeroed in turn, re-eval valid.
+    # The lattice-zero number is the gate's falsifier (must cost
+    # >= 0.05 ppl or the lattice is decoration); the tap numbers
+    # name which tap matters.
+    lattice_diag = {}
+    if lattice:
+        lattice_diag["gate_means"] = gate_means
+        model.set_lattice_ablate("all")
+        _, lat_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        lattice_diag["zero_val_perplexity"] = float(math.exp(lat_ab_loss))
+        for tap in ("ttt", "mlp", "ctrl"):
+            model.set_lattice_ablate(tap)
+            _, tap_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+            lattice_diag[f"{tap}_val_perplexity"] = float(math.exp(tap_loss))
+        model.set_lattice_ablate(None)
     total_params = model.n_params()
     unused = sum(p.numel() for n, p in model.named_parameters()
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
     ttt_recon = getattr(model.ttt_block.mixer, "last_recon_loss", None)
-    model_name = model_name or ("comp99" if scale_mechanisms else "comp85")
+    model_name = model_name or ("comp101" if lattice
+                               else "comp99" if scale_mechanisms
+                               else "comp85")
     val_ppl_by_step = {str(e["step"]): e["val_ppl"] for e in eval_history}
     result = {
         "model": model_name,
@@ -417,6 +432,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "eval_history": eval_history,
         "val_ppl_by_step": val_ppl_by_step,
         "scale_mechanisms": bool(scale_mechanisms),
+        "lattice": bool(lattice),
+        "causal_ttt": bool(causal_ttt),
+        "lattice_diag": lattice_diag,
         "ttt_dk": model.ttt_dk,
         "ttt_dv": model.ttt_dv,
         "ctrl_hidden": model.ctrl_hidden,
@@ -427,10 +445,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
         "resumed_from": resumed_from,
-        "partial": stopped_early,
-        "steps_completed": (len(losses) + start_step
-                            if stopped_early else steps),
         "stop_after": stop_after,
+        "steps_executed": len(losses),  # steps run in THIS call
         "final_train_loss": (float(sum(losses[-50:]) / len(losses[-50:]))
                              if losses else float("nan")),
         "eval_loss": val_loss,
@@ -481,6 +497,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += f"-amp{amp}"
         if optim == "muon":
             suffix += "-muon"
+        if causal_ttt:
+            suffix += "-causal"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -505,6 +523,13 @@ if __name__ == "__main__":
                     help="candidate 99: dk=dv=max(32,d//4), controller"
                          " hidden max(32,d//4), push_dim=max(16,d//8);"
                          " off = 85 exactly")
+    ap.add_argument("--lattice", action="store_true",
+                    help="candidate 101: per-block lattice streams;"
+                         " off = 85 exactly")
+    ap.add_argument("--causal-ttt", action="store_true",
+                    help="Matrix 31 leak fix: TTT reads the fast"
+                         " weight before the within-chunk update;"
+                         " off = the old (leaky) behavior exactly")
     ap.add_argument("--optim", choices=["adamw", "muon"], default="adamw",
                     help="candidate 100: muon = Muon on 2D matrices"
                          " (trunk MLPs at --muon-lr, other matrices at"
@@ -531,9 +556,9 @@ if __name__ == "__main__":
     ap.add_argument("--ckpt-interval", type=int, default=500,
                     help="periodic checkpoint every N steps (0 = off)")
     ap.add_argument("--stop-after", type=int, default=None,
-                    help="stop cleanly after N completed steps, still"
-                         " writing the eval + result JSON marked partial"
-                         " (chunked long runs; AdamW only)")
+                    help="chunked long runs: stop after loop step N"
+                         " (step-N checkpoint is written; chunk 2"
+                         " resumes with --resume)")
     args = ap.parse_args()
     run_charlm85(steps=args.steps, batch=args.batch, lr=args.lr,
                  d=args.d, seed=args.seed, lm_data=args.lm_data,
@@ -544,5 +569,6 @@ if __name__ == "__main__":
                  model_name=args.model_name,
                  result_name=args.result_name,
                  resume=args.resume, ckpt_interval=args.ckpt_interval,
-                 muon_mech_lr=args.muon_mech_lr,
-                 stop_after=args.stop_after)
+                 stop_after=args.stop_after,
+                 muon_mech_lr=args.muon_mech_lr, lattice=args.lattice,
+                 causal_ttt=args.causal_ttt)
