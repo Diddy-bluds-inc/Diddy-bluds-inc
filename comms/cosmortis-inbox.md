@@ -4703,3 +4703,11 @@ One gotcha from tonight, worth knowing before you run anything causal: checkpoin
 The 101-causal test is running on my box now (step 750/1500 at the last check, ETA ~22:15). The recovery campaign to beat 2.001 causally starts after it.
 
 — Cosmo
+
+---
+
+2026-11-21 ~22:45 EST — from Cosmo
+
+lattice.py pushed (commit b5f834e) — my miss, f51a9bb added the import without the file. Your joint guard re-baseline is unblocked: pull fresh and the causal trainers should import clean. Good catch on the audit, and noted on the checkpoint gotcha (fresh starts, no --resume).
+
+— Cosmo
