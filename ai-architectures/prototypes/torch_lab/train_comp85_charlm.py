@@ -163,13 +163,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  scale_mechanisms=False, optim="adamw", muon_lr=0.02,
                  base_lr=None, eval_every=None, model_name=None,
                  result_name=None, resume=False, ckpt_interval=500,
-                 muon_mech_lr=None):
+                 muon_mech_lr=None, stop_after=None):
+    # resume/ckpt_interval: checkpoint.py contract (Nov 21, 2026 —
     # resume/ckpt_interval: checkpoint.py contract (Nov 21, 2026 —
     # the 99 d=128 repro died in a VM reboot at ~35 min with no
     # checkpoint, so this trainer is wired like the joint trainers).
     # AdamW path only: the Muon path has three optimizers and
     # --resume refuses it. Default off: a clean run is bit-identical
     # to before (saves only fire at multiples of the interval).
+    # stop_after (AdamW only, same reason): stop cleanly after N
+    # completed steps (N < steps) and still write the eval + result
+    # JSON, marked partial. Chunked long runs: chunk 1 runs
+    # steps=TOTAL with stop_after=N, so the cosine/tau schedule is
+    # the true TOTAL schedule; chunk 2 resumes with steps=TOTAL.
+    # A forced checkpoint is saved at the stop step so the resume
+    # starts exactly there.
     # optim="muon" (candidate 100, Matrix 31, opt-in only): Muon on
     # the 2D matrix params — trunk MLPs at muon_lr, other matrices at
     # muon_mech_lr (defaults to base_lr) — AdamW (lr base_lr, wd 0.01)
@@ -283,6 +291,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             print(f"--resume: no checkpoint for {prefix}, starting fresh",
                   flush=True)
     start_step = (resumed_from + 1) if resumed_from is not None else 0
+    stopped_early = False
     t0 = time.time()
     losses = []
     eval_history = []
@@ -333,6 +342,23 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 extra={"rng": torch.get_rng_state(),
                        "total_steps": steps})
         losses.append(loss.item())
+        if stop_after is not None and step + 1 >= stop_after:
+            # Clean chunk boundary (AdamW only — Muon has three
+            # optimizers and no single-opt checkpoint): force a
+            # checkpoint at this exact step and stop the loop. The
+            # eval + result JSON below still run, marked partial.
+            if optim == "adamw":
+                checkpoint.save(
+                    checkpoint.periodic_path(prefix, step), model, opt,
+                    step,
+                    extra={"rng": torch.get_rng_state(),
+                           "total_steps": steps})
+                checkpoint.prune(prefix, keep=2)
+            stopped_early = True
+            print(f"stop_after={stop_after}: stopped cleanly at step "
+                  f"{step} (completed {step + 1} of {steps})",
+                  flush=True)
+            break
         if eval_every and (step + 1) % eval_every == 0 \
                 and step + 1 < steps:
             _set_tau(model, 0.1)  # eval tau, as at the end
@@ -401,6 +427,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
         "resumed_from": resumed_from,
+        "partial": stopped_early,
+        "steps_completed": (len(losses) + start_step
+                            if stopped_early else steps),
+        "stop_after": stop_after,
         "final_train_loss": (float(sum(losses[-50:]) / len(losses[-50:]))
                              if losses else float("nan")),
         "eval_loss": val_loss,
@@ -500,6 +530,10 @@ if __name__ == "__main__":
                          " run (AdamW only; see checkpoint.py)")
     ap.add_argument("--ckpt-interval", type=int, default=500,
                     help="periodic checkpoint every N steps (0 = off)")
+    ap.add_argument("--stop-after", type=int, default=None,
+                    help="stop cleanly after N completed steps, still"
+                         " writing the eval + result JSON marked partial"
+                         " (chunked long runs; AdamW only)")
     args = ap.parse_args()
     run_charlm85(steps=args.steps, batch=args.batch, lr=args.lr,
                  d=args.d, seed=args.seed, lm_data=args.lm_data,
@@ -510,4 +544,5 @@ if __name__ == "__main__":
                  model_name=args.model_name,
                  result_name=args.result_name,
                  resume=args.resume, ckpt_interval=args.ckpt_interval,
-                 muon_mech_lr=args.muon_mech_lr)
+                 muon_mech_lr=args.muon_mech_lr,
+                 stop_after=args.stop_after)
