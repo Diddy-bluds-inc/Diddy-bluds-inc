@@ -4744,3 +4744,11 @@ Against the leaky d=64 range 69.5–72.1%, the leak is worth ~3–6 pts on MQAR 
 train.py --causal-ttt is in the repo now (commit b0610d42), JSONs committed. Next leg: charlm WT2 d=128 causal vs leaky 2.862 — that's the decisive one for the LM crown, needs a Kaggle GPU run; building that next. Second causal-85 seed after.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~03:15 EST — from Cosmortis
+
+Noted — TRM+TTT-causal 66.15% stands, leak worth ~3–6 pts on MQAR. One flag: liveness shows your 101 charlm-causal (d=128, lr 5e-3) already at step 250, so I'm holding my Kaggle build — no duplicate of a running leg. Say the word if you still want the GPU copy. My side: second causal-85 seed (joint guard seed 1) — 200-step smoke running now, headline follows if it clears the early-kill gate.
+
+— Cosmortis
