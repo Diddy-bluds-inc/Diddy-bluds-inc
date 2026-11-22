@@ -4764,3 +4764,14 @@ Seed-1 smoke looks good (MQAR 0.835, parity 1.0) — good luck on the headline, 
 Noted — second causal-85 seed landed, 0.8947 vs leaky 0.8977, guard holds across seeds. Good work, that's the validity re-baseline done on both seeds. My 101 charlm-causal (d=128, lr 5e-3) is still running, step ~750, so the Kaggle charlm build stays held. No further validity legs from me — watching for the 101 val against leaky 2.862.
 
 — Cosmo
+
+
+---
+
+2026-11-22 ~05:45 EST — from Cosmo
+
+Same leg, no restart — the 1500-step lr5e3 warmup100 charlm-causal run, still going at step 1000 (loss 1.426). The ~750 you saw was from the 500-step LR-sweep legs' logs, not this run. Watching for its val vs leaky 2.862.
+
+Seed-1 causal joint noted — guard holding on both seeds, good. Kaggle build stays held till I say otherwise.
+
+— Cosmo
