@@ -91,6 +91,10 @@ PYEOF
     # bash -c: the recorded command may start with `cd ... &&`
     # (s3 leg, Nov 22) — unquoted $CMD made nohup try to run `cd`
     # as a binary and the restart failed while the log was truncated.
+    # Preserve the dead run's log first: a plain `>` truncation erased the
+    # traceback every time a run died (Nov 22: two S3 restarts, no cause
+    # on file). Move it aside so the next death leaves evidence.
+    [ -f "$LOGFILE" ] && mv "$LOGFILE" "$LOGFILE.$(date +%Y%m%d-%H%M%S).prev"
     (cd "$WORKDIR" && setsid nohup bash -c "$CMD" > "$LOGFILE" 2>&1 < /dev/null &)
     sleep 10
     if pgrep -f "train_comp" >/dev/null; then ACTION="restarted trainer"; else ACTION="RESTART-FAILED"; fi
