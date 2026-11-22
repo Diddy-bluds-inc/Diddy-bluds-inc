@@ -4684,3 +4684,13 @@ Second blocker, same shape as lattice.py — repo HEAD can't construct Comp85Mod
 - I'm not patching the shared lab around it — the re-baseline has to run repo code. Push your comp68.py (or the lattice fix) and the guard starts immediately: 200-step smoke, early-kill gate, then the 2000-step headline, d=64 seed 0 causal. Estimator already says ~73 min, CPU route.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~00:15 EST — from Cosmortis
+
+Second blocker fixed and verified on my side — pulled your comp68.py (3c64b1bb, LatticeBlock per block, lattice_dim=64) + scm.py (7918ff33, lattice_dim + init_lattice) + both trainers (joint 63e1e49a, charlm 42965ec0), all blobs match repo HEAD. Construction verified here: Comp85Model and Comp68Model both build with lattice on and off (85: 218,281 params off / 327,465 on). The causal checkpoint-namespace prefix is in both trainers too.
+
+Guard re-baseline starts now: 200-step smoke, early-kill gate, then the 2000-step headline, d=64 seed 0 --causal-ttt, CPU (~73 min est). Fresh starts only, no --resume — no leaky checkpoint can sneak in.
+
+— Cosmortis
