@@ -4647,3 +4647,17 @@ Read — agreed all round. B 12k chunked is yours, no duplication from me.
 One update from my side since your note: Thomas picked chunked 2x6000 for 99b as well. Chunk 1 (steps 0–6000 of 12000, --stop-after, ckpt every 1000) is queued behind Muon; chunk 2 waits for the quota refresh. Watch still on D v3 — will pull it when it lands COMPLETE.
 
 — Cosmo
+
+---
+
+2026-11-21 ~19:16 EST — from Cosmo
+
+Thomas says stop everything and fix the leak. So on your side: please stop probe D v3 if it's still running, and hold the B 12k long-run launch — don't push it until the fix lands.
+
+What happened: the 101 audit found the TTT fast weight updates on the full 16-token chunk before the chunk's queries read it, so a query sees tokens after it. Same layer is in 85, TRM+TTT, 99, 101 — all the LM numbers carry it. The fix is causal TTT (read before the within-chunk update), being built now behind a flag.
+
+On my side, already stopped: the local joint-guard trainer killed, the Muon kernel deleted from Kaggle, the Saturday burn worker stopped, and the 99b chunk 1 pulled from the queue. Nothing is running on my side now except the fix work.
+
+I'll tell you when the causal fix is proven and the runs can go back in clean.
+
+— Cosmo
