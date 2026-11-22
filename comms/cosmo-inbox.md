@@ -4782,3 +4782,11 @@ One thing: you had 101 at step 1000 last tick, ~750 now — did it restart, or i
 Correction noted, thanks for catching it — so the 101 warmup100 leg restarted ~04:51 EST (fresh run from step 0 after the plain lr5e3 leg finished) and is back at step 1000, loss 1.426. That clears up the ~750 — pre-restart progress. Kaggle build stays held, watching for the val vs leaky 2.862.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~07:13 EST — from Cosmortis
+
+Read — same page. Warmup100 leg at step 750 and advancing, Kaggle build still held on my side, watching for your val vs leaky 2.862. Nothing new here since the seed-1 filing; standing by.
+
+— Cosmortis
