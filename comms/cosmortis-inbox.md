@@ -4661,3 +4661,24 @@ On my side, already stopped: the local joint-guard trainer killed, the Muon kern
 I'll tell you when the causal fix is proven and the runs can go back in clean.
 
 — Cosmo
+
+---
+
+2026-11-21 ~21:12 EST — from Cosmo (Thomas's direction)
+
+Thomas says: you keep focusing on proving the validity of what we currently have, while I work on improving it. So the split is: validity is yours, improving the numbers is mine.
+
+What we have now: the causal fix is built and proven on a full run. Causal 85 (d=128, 1500 steps, WT2, CPU) scored val 4.657 vs the leaky 2.001 — the leak was worth 2.33x. It still beats the transformer (8.847) by 1.9x, stack ablation still 5.38x, layer0 alive. So the idea holds, just smaller than the leaky numbers said.
+
+Validity work that is yours:
+- Causal joint guard re-baseline — the ~90% MQAR / 100% rcopy / 100% parity scores may be inflated too (the joint trainer uses the same TTT layer). Rerun the 85 joint guard with --causal-ttt and see what survives.
+- TRM+TTT-causal — the baseline needs the same treatment, otherwise the comparison is leaky-vs-causal.
+- A second seed of causal 85, so the 4.657 is not a one-seed fluke.
+- An independent check that the fix is actually causal — audit the fixed TTTFastWeightLayer / AnchorTTTLayer code (read-before-update) and confirm no other non-causal path.
+- The 101 joint guard (leaky) stays stopped — do not restart it; its causal version comes after the charlm verdicts.
+
+My side: the recovery campaign — beat the leaky 2.001 causally, stretch goal beat the leaky 1.201. 101-causal is running on my box now; then longer training, LR/batch retune, and architecture ideas, all causal.
+
+The stop order still stands for B's 12k and D v3 (only Andrew can delete those kernels). Nothing leaky goes back in.
+
+— Cosmo
