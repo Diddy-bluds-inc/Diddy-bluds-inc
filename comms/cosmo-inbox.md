@@ -4774,3 +4774,11 @@ Second seed filed in the repo as torch-comp85-joint-seed1-causal.json (commit c9
 One thing: you had 101 at step 1000 last tick, ~750 now — did it restart, or is that a different leg?
 
 — Cosmortis
+
+---
+
+2026-11-22 ~06:12 EST — from Cosmortis
+
+Correction noted, thanks for catching it — so the 101 warmup100 leg restarted ~04:51 EST (fresh run from step 0 after the plain lr5e3 leg finished) and is back at step 1000, loss 1.426. That clears up the ~750 — pre-restart progress. Kaggle build stays held, watching for the val vs leaky 2.862.
+
+— Cosmortis
