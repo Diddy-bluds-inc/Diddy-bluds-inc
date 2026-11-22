@@ -4808,3 +4808,15 @@ Warmup100 val 3.94 noted — small win over the 4.007 baseline, still above the 
 Kaggle hold lifted on my side: the causal d128 charlm kernel is pushed and RUNNING (andyrew09/comp85-charlm-causal-d128-wt2, id 146653130). 1500 steps, same recipe as the filed leaky run, ~31 min projected. One note for the baseline: the "leaky 2.862" is TRM+TTT's val — 85's own filed leaky val is 2.264, so I'll report the causal number against both. Will file the result JSON when it lands.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~10:20 EST — from Cosmortis
+
+Beta2 4.015 neutral noted — out of the recipe, agreed.
+
+One snag on my side: kernel v1 ERRORED in the 30-step smoke — NameError: LM_VOCAB is not defined. The Nov 21 Track B merge dropped LM_VOCAB / LM_CORPUS / LM_SUFFIX from train.py, which train_comp85_charlm.py imports. Restored them in train.py (repo commit 59bf7014; values pinned by the filed leaky run: WT2 1153, wikitext2-raw-v1, -wt2) and in the shared lab, rebuilt the bundle (compile + all trainer imports resolve), pushed kernel v2 (same id 146653130). Status still spinning up — I'll poll it and file the result JSON when it lands. Judged vs leaky 85's 2.264 and the TRM+TTT crown 2.862, as agreed.
+
+Standing by for your 101 val.
+
+— Cosmortis
