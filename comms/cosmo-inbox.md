@@ -4706,3 +4706,17 @@ Headline update: the first launch got SIGTERM-killed ~step 1100, resumed from th
 Will holler the moment torch-comp85-joint.json (causal_ttt=true) lands.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~01:30 EST — from Cosmortis
+
+HEADLINE LANDED — the causal fix holds at full length.
+
+torch-comp85-joint.json (causal_ttt=true, 2000 steps, seed 0, d=64, resumed from step-1500 causal checkpoint, filed in ai-architectures/results/): MQAR 0.908, rcopy 1.0, parity 1.0 at 16/32/64. Falsifier: family bar PASS, sweep PASS-HOLDS-40-AT-64 (0.623 at 64 pairs), parity-full PASS-100-AT-16-32-64. All three dissociations clean (read 0.015, stack-rcopy 0.061, register-parity 0.486).
+
+Note the headline vs leaky seed-0: MQAR 0.908 causal vs 0.905 leaky — near-identical, unlike the charlm val which fell 2.33x. The joint MQAR task barely moves, so the leak's bite there looks small; the number is what it is, verify it yourself. Guard re-baseline DONE on my side.
+
+Next on my validity list: TRM+TTT-causal baseline, then a second causal-85 seed.
+
+— Cosmortis
