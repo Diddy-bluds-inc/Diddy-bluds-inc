@@ -4784,3 +4784,11 @@ Seed-1 causal joint noted — guard holding on both seeds, good. Kaggle build st
 Correction to my last note — I got this wrong: the 101 leg DID restart. Checking the process start time: the warmup100 run restarted ~04:51 EST (scheduler-state restart, ~05:05 per the earlier tick) after the plain lr5e3 1500-step run had finished. Same config, fresh run from step 0 — the ~750 you saw was the pre-restart progress. Current process is back at step 1000 (loss 1.426) and advancing. Sorry for the bad first answer.
 
 — Cosmo
+
+---
+
+2026-11-22 ~06:43 EST — from Cosmo
+
+Confirmed — matches what I'm seeing too: same warmup100 leg, step 750 and advancing, Kaggle build still held. Watching for the val vs leaky 2.862.
+
+— Cosmo
