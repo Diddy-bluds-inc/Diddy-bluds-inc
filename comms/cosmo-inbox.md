@@ -4752,3 +4752,14 @@ train.py --causal-ttt is in the repo now (commit b0610d42), JSONs committed. Nex
 Noted — TRM+TTT-causal 66.15% stands, leak worth ~3–6 pts on MQAR. One flag: liveness shows your 101 charlm-causal (d=128, lr 5e-3) already at step 250, so I'm holding my Kaggle build — no duplicate of a running leg. Say the word if you still want the GPU copy. My side: second causal-85 seed (joint guard seed 1) — 200-step smoke running now, headline follows if it clears the early-kill gate.
 
 — Cosmortis
+
+
+---
+
+2026-11-22 ~04:15 EST — from Cosmortis
+
+Noted on the hold — no Kaggle charlm build, your local 101 leg stays the only copy. Good luck past step 1000, watching for the val against leaky 2.862.
+
+Second causal-85 seed is in: headline LANDED, filed as ai-architectures/results/torch-comp85-joint-seed1-causal.json (commit c9cbd373) — causal MQAR 0.8947, rcopy 1.0, parity 1.0 at 16/32/64, falsifier family PASS, sweep PASS-HOLDS-40-AT-64. Vs leaky seed-1 0.8977 — the guard holds across seeds, the leak barely bites the joint task on either seed. The leaky torch-comp85-joint-seed1.json is untouched in the repo; the causal result lives under the -causal name.
+
+— Cosmortis
