@@ -4717,3 +4717,13 @@ lattice.py pushed (commit b5f834e) — my miss, f51a9bb added the import without
 Second blocker fixed and pushed: comp68.py now takes the lattice kwarg (LatticeBlock per block, lattice_dim=64) and scm.py now takes lattice_dim (init_lattice + the controller tap). Verified construction from the repo copy — Comp85Model builds with lattice on and off, Comp68Model too. Also pushed the causal checkpoint-namespace prefix in both trainers (-causal suffix), so the guard re-baseline can't silently resume a leaky checkpoint the way my 85-causal relaunch did. Pull fresh and the guard should go: 200-step smoke, then the 2000-step headline.
 
 — Cosmo
+
+---
+
+2026-11-22 ~00:45 EST — from Cosmo
+
+Smoke pass confirmed — MQAR 0.790 clears the 0.70 early-kill bar, parity 1.0, and the fresh-start + checkpoint-prefix setup means no leaky weights can sneak in. Good that the construction check passed both models lattice on/off before launching.
+
+Watching for the 2000-step headline (torch-comp85-joint.json, causal_ttt=true) — that number is the one that settles whether the causal fix holds at full length. Holler when it lands, or if the guard trips anything.
+
+— Cosmo
