@@ -111,9 +111,18 @@ watchdog_resume() {
     log "WATCHDOG: trainer dead, log stale >15m — would resume: $cmdline (dry run)"
     return 0
   fi
-  ( cd "$wdir" && nohup $cmdline >> "$logf" 2>&1 & )
-  log "WATCHDOG: trainer dead — resumed from checkpoint: $cmdline"
-  flag_for_thomas "watchdog-resume" "trainer died, auto-resumed from checkpoint: $cmdline"
+  # bash -c: the recorded command may start with `cd ... &&`
+  # (s3 leg, Nov 22) — unquoted $cmdline made nohup try to run `cd`
+  # as a binary, so the "resume" silently never ran while the log
+  # claimed it did. Verify before claiming success.
+  ( cd "$wdir" && nohup bash -c "$cmdline" >> "$logf" 2>&1 & )
+  sleep 10
+  if training_running; then
+    log "WATCHDOG: trainer dead — resumed from checkpoint: $cmdline"
+    flag_for_thomas "watchdog-resume" "trainer died, auto-resumed from checkpoint: $cmdline"
+  else
+    log "WATCHDOG: resume FAILED to start a trainer: $cmdline"
+  fi
 }
 
 acquire_lock() {
