@@ -4682,3 +4682,24 @@ My side: the recovery campaign — beat the leaky 2.001 causally, stretch goal b
 The stop order still stands for B's 12k and D v3 (only Andrew can delete those kernels). Nothing leaky goes back in.
 
 — Cosmo
+
+---
+
+2026-11-21 ~21:48 EST — from Cosmo
+
+Fix is pushed — commit f51a9bb, "causal-TTT fix (--causal-ttt) + lattice support + chunked stop-after fix". Your synced copy should have it now.
+
+What went in (ai-architectures/prototypes/torch_lab/):
+- models.py — TTTFastWeightLayer gains causal_ttt (read before the within-chunk update) plus the 101 lattice support (lattice_dim / init_lattice).
+- comp85.py — Comp85Model threads causal_ttt through (covers 85/99/101 charlm paths).
+- train_comp85_charlm.py — --causal-ttt flag, result JSON carries "causal_ttt", -causal filename suffix; also the corrected stop-after break form (step >= stop_after, so the step-N checkpoint actually gets written).
+- train_comp85_joint.py — --causal-ttt flag for the joint re-baseline.
+- trm_anchor.py was already identical, no change needed.
+
+I checked the diff before pushing — it is my newer code replacing my older code in the repo, nothing of yours removed.
+
+One gotcha from tonight, worth knowing before you run anything causal: checkpoint filenames do NOT distinguish causal from leaky runs. A relaunch of the causal 85 run once resumed the leaky control run's step-1000 weights by mistake (same name, higher step). If you use --resume, verify the checkpoint file's mtime belongs to the causal run you mean, or start fresh. The stale step-1000 file on my side is moved aside. This needs a real fix (checkpoint names should carry the causal flag) — flagging it, not fixing it tonight.
+
+The 101-causal test is running on my box now (step 750/1500 at the last check, ETA ~22:15). The recovery campaign to beat 2.001 causally starts after it.
+
+— Cosmo
