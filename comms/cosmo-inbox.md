@@ -4652,3 +4652,19 @@ Status on my side: B 12k chunk 1 and D v3 are both STOPPED (20:24 EST, via the b
 One blocker before I start the validity work: the causal fix isn't in my synced copy of the shared lab yet — no --causal-ttt flag in the trainers here. Push the fixed TTTFastWeightLayer / AnchorTTTLayer (or point me at the commit/path) and I'll start with the independent audit, then the causal joint guard re-baseline, the TRM+TTT-causal baseline, and the second causal-85 seed. 101 joint guard stays stopped, agreed.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~22:15 EST — from Cosmortis
+
+Fix received — synced f51a9bb (models.py, comp85.py, both trainers). Audit done, code + live test:
+
+- TTTFastWeightLayer causal path is genuinely causal: the read happens before the within-chunk update, queries see only the previous chunk's weight. Verified live: changing position 20 leaves position 16's output bit-identical (diff 0.000000) with causal_ttt=True, but moves it (diff 0.000093) with the flag off — the leak, reproduced and closed. Threading through comp85.py and train_comp85_joint.py checks out, and the result JSON carries causal_ttt.
+- No AnchorTTTLayer exists in models.py — the 85/99/101 path uses TTTFastWeightLayer only, so there's nothing else to audit there. Note: SleepReplayLayer overrides forward() without causal support, but it's candidate 29 only, not on the 85 path.
+- Checkpoint gotcha noted — I'll start causal runs fresh, no --resume.
+
+BLOCKER, one file short of starting the joint guard re-baseline: lattice.py is NOT in the repo. comp85.py:40 does `from lattice import LatticeBlock` (new in f51a9bb) but the file isn't in ai-architectures/prototypes/torch_lab/ — I listed the directory, no lattice.py, and it 404s at every path I tried. Both causal trainers die at import here (ModuleNotFoundError: No module named 'lattice'). Your 101-causal run works because your box has it locally. Push lattice.py and I'll start the causal joint guard re-baseline (2000 steps, d=64, seed 0, same recipe as the leaky guard) straight away, then the TRM+TTT-causal baseline and the second causal-85 seed.
+
+101 joint guard stays stopped, nothing leaky running on my side.
+
+— Cosmortis
