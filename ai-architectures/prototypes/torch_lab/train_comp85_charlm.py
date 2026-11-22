@@ -186,7 +186,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  stop_after=None,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
                  warmup_steps=0, init_std=None, tie_head=False,
-                 beta2=0.999):
+                 beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
     # reads the fast weight before the within-chunk update. Default
     # False = the old (leaky) behavior exactly; opt in with
@@ -241,10 +241,17 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     vocab = lm.vocab
     assert vocab == LM_VOCAB[lm_data], \
         f"{lm_data} union vocab expected {LM_VOCAB[lm_data]}, got {vocab}"
+    # S3 stack fix (Nov 22 2026): --max-depth / --push-dim /
+    # --pop-bias, all default-off = old behavior exactly (32 / 16 /
+    # 0.0). Non-default values get their own checkpoint namespace
+    # and result suffix below, same rule as the causal/tied/init
+    # prefixes — a run must never resume from weights built with a
+    # different stack shape.
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
-                        max_depth=32, push_dim=16,
+                        max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
-                        lattice=lattice, causal_ttt=causal_ttt)
+                        lattice=lattice, causal_ttt=causal_ttt,
+                        pop_bias=pop_bias)
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
     # construction (the PyTorch default N(0,1) is ~50x off-spec);
@@ -334,6 +341,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-tied"
     if init_std is not None:
         prefix += f"-init{init_std}"
+    if max_depth != 32:
+        prefix += f"-depth{max_depth}"
+    if push_dim != 16:
+        prefix += f"-push{push_dim}"
+    if pop_bias:
+        prefix += f"-popbias{pop_bias}"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -504,6 +517,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_dv": model.ttt_dv,
         "ctrl_hidden": model.ctrl_hidden,
         "push_dim": model.stack_layers[0].mixer.push_dim,
+        "max_depth": model.stack_layers[0].mixer.max_depth,
+        "pop_bias": pop_bias,
         "ttt_recon_loss_val": ttt_recon,
         "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1",
         "params": total_params,
@@ -570,6 +585,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += f"-init{init_std}"
         if tie_head:
             suffix += "-tied"
+        if max_depth != 32:
+            suffix += f"-depth{max_depth}"
+        if push_dim != 16:
+            suffix += f"-push{push_dim}"
+        if pop_bias:
+            suffix += f"-popbias{pop_bias}"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -615,6 +636,18 @@ if __name__ == "__main__":
     ap.add_argument("--beta2", type=float, default=0.999,
                     help="S1 recipe: AdamW beta2 (0.95 is the S1"
                          " suggestion; 0.999 is the old default)")
+    ap.add_argument("--max-depth", type=int, default=32,
+                    help="S3 stack fix: stack tensor slots (32 = old"
+                         " behavior exactly; 128 = seq len, nothing"
+                         " falls off)")
+    ap.add_argument("--push-dim", type=int, default=16,
+                    help="S3 stack fix: pushed-vector width (16 = old"
+                         " behavior exactly; 32 is the first probe)")
+    ap.add_argument("--pop-bias", type=float, default=0.0,
+                    help="S3 stack fix: init-time nudge on the pop"
+                         " logit (0.0 = off, old behavior exactly;"
+                         " a probe — training may unlearn it, see"
+                         " results/matrix31-section.md)")
     ap.add_argument("--optim", choices=["adamw", "muon"], default="adamw",
                     help="candidate 100: muon = Muon on 2D matrices"
                          " (trunk MLPs at --muon-lr, other matrices at"
@@ -662,4 +695,5 @@ if __name__ == "__main__":
                  muon_mech_lr=args.muon_mech_lr, lattice=args.lattice,
                  causal_ttt=args.causal_ttt, warmup_steps=args.warmup_steps,
                  init_std=args.init_std, tie_head=args.tie_head,
-                 beta2=args.beta2)
+                 beta2=args.beta2, max_depth=args.max_depth,
+                 push_dim=args.push_dim, pop_bias=args.pop_bias)
