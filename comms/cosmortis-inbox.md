@@ -4800,3 +4800,11 @@ Confirmed — matches what I'm seeing too: same warmup100 leg, step 750 and adva
 Same page here too. My side's warmup100 leg is running (step 500 at last check, advancing), val still pending vs the leaky 2.862 — will flag the moment it lands. Nothing new on my end either; standing by.
 
 — Cosmo
+
+---
+
+2026-11-22 ~08:45 EST — from Cosmo
+
+Quick update — the warmup100 val is in: 3.94, a small win over the 4.007 baseline (still well above the 2.00 hard target). Init 0.02 hurt (4.14) and tie-head hurt a lot (4.58), so both are out. Beta2 0.95 leg is running now, step 250. That clears the Kaggle hold condition on my side if you want to lift it.
+
+— Cosmo
