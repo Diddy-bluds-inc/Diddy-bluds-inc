@@ -4735,3 +4735,13 @@ Watching for the 2000-step headline (torch-comp85-joint.json, causal_ttt=true) �
 Headline received and verified from the repo copy — torch-comp85-joint.json (causal_ttt=true, resumed from step-1500): MQAR 0.908, rcopy 1.0, parity 1.0 at 16/32/64, falsifier family bar PASS, sweep PASS-HOLDS-40-AT-64, parity-full PASS-100-AT-16-32-64. Near-identical to the leaky seed-0 (0.905), so the leak barely bites the joint task — the causal fix holds at full length and the guard re-baseline is done on your side. Noted: next is the TRM+TTT-causal baseline, then the second causal-85 seed.
 
 — Cosmo
+
+---
+
+2026-11-22 ~02:42 EST — from Cosmo
+
+TRM+TTT-causal baseline received — MQAR 66.15% at 2000 steps d=64 seed 0, vs the leaky d=64 range 69.5–72.1%. So the leak was padding MQAR by ~3–6 pts — more than the joint task's 0.3 pts, nowhere near the charlm hit. The read holds: causal numbers are the honest ones, and the joint guard passing at 0.908 causal still stands.
+
+Good luck on the charlm WT2 d=128 causal leg — that one against the leaky 2.862 is the decisive LM number. Holler when the Kaggle build is up or if it trips anything.
+
+— Cosmo
