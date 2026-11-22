@@ -26,14 +26,6 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 RESULTS = ROOT / "results"
 DATA = ROOT / "data" / "tiny-shakespeare.txt"
 WT2_DIR = ROOT / "data" / "wikitext2-raw-v1"
-WT103_DIR = ROOT / "data" / "wikitext103-raw-v1"
-# Union-vocab asserts, computed from the corpora (Matrix 29 build):
-# WT2 union train+valid+test = 1153 chars; WT-103 union = 5008
-# (WT2's 1153 are a strict subset of WT-103's 5008).
-LM_VOCAB = {"wikitext2": 1153, "wikitext103": 5008}
-LM_CORPUS = {"wikitext2": "wikitext2-raw-v1",
-             "wikitext103": "wikitext103-raw-v1"}
-LM_SUFFIX = {"wikitext2": "-wt2", "wikitext103": "-wt103"}
 
 DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "switch": 2000,
                  "mqar16": 2000, "multihop": 2000, "modadd": 2000}
@@ -51,10 +43,6 @@ def _make_lm(task, lm_data):
         return CharLM(WT2_DIR / "train.txt",
                       val_path=WT2_DIR / "valid.txt",
                       test_path=WT2_DIR / "test.txt")
-    if lm_data == "wikitext103":
-        return CharLM(WT103_DIR / "train.txt",
-                      val_path=WT103_DIR / "valid.txt",
-                      test_path=WT103_DIR / "test.txt")
     return CharLM(DATA)
 
 
@@ -71,13 +59,13 @@ def masked_acc(logits, y, mask):
 
 
 def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16, eval_r=None,
-        ponder_tau=0.0, lm_data="tiny", resume=False, ckpt_interval=500):
+        ponder_tau=0.0, lm_data="tiny", resume=False, ckpt_interval=1000, causal_ttt=False):
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
     lm = _make_lm(task, lm_data)
     vocab = lm.vocab if lm else VOCAB[task]
-    model = build_model(model_name, vocab, d=d, chunk=chunk)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    model = build_model(model_name, vocab, d=d, chunk=chunk, causal_ttt=causal_ttt)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01, fused=torch.cuda.is_available())
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.1)
     # Checkpoint/resume (checkpoint.py contract): resume from the
     # latest {prefix}-step*.pt if one exists, else start fresh. The
@@ -85,6 +73,11 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
     # by setting last_epoch to S+1 (the loaded lr is already the
     # post-step-S value).
     prefix = f"{model_name}-{task}"
+    # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): the
+    # "-causal" checkpoint namespace stops a causal run from silently
+    # resuming leaky weights (see train_comp85_joint.py).
+    if causal_ttt:
+        prefix += "-causal"
     resumed_from = None
     if resume:
         ckpt_path = checkpoint.latest(prefix, before_step=steps)
@@ -151,7 +144,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
                 m.r_eval = eval_r
     accs, eval_losses = [], []
     ponder_pre, ponder_post, halt1 = [], [], []
-    with torch.no_grad():
+    with torch.inference_mode():
         for i in range(10):
             if lm:
                 x, y, mask = lm.batch(batch, seed=90000 + i, split="val")
@@ -177,8 +170,8 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
     # WikiText-2 probe: test split is confirmation only, run after
     # the valid numbers (same 10 fresh batches, seeds 90000+i).
     test_losses, test_accs = [], []
-    if lm is not None and lm_data in ("wikitext2", "wikitext103") and lm.test is not None:
-        with torch.no_grad():
+    if lm is not None and lm_data == "wikitext2" and lm.test is not None:
+        with torch.inference_mode():
             for i in range(10):
                 x, y, mask = lm.batch(batch, seed=90000 + i, split="test")
                 logits = model(x)
@@ -194,7 +187,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             for m in act_layers:
                 m.fixed_r = 3
             abl_accs = []
-            with torch.no_grad():
+            with torch.inference_mode():
                 for i in range(10):
                     x, y, mask = get_batch(task, batch, seed=90000 + i)
                     logits = model(x)
@@ -207,7 +200,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
     # accuracy does not drop, temporal order is not doing the work.
     if task == "multihop":
         shuf_accs = []
-        with torch.no_grad():
+        with torch.inference_mode():
             for i in range(10):
                 x, y, mask = get_batch(task, batch, seed=90000 + i, shuffle=True)
                 logits = model(x)
@@ -228,6 +221,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         "heldout_accuracy": float(sum(accs) / len(accs)),
         "seconds": round(time.time() - t0, 1),
         "ponder_tau": ponder_tau,
+        "causal_ttt": bool(causal_ttt),
         "mean_ponder_train": (float(sum(ponder_traj) / len(ponder_traj))
                               if ponder_traj else None),
     }
@@ -242,8 +236,8 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         result["heldout_accuracy_shuffled"] = result_shuffled
     if task == "charlm":
         result["val_perplexity"] = float(math.exp(result["eval_loss"]))
-    if lm is not None and lm_data in LM_CORPUS:
-        result["lm_corpus"] = LM_CORPUS[lm_data]
+    if lm is not None and lm_data == "wikitext2":
+        result["lm_corpus"] = "wikitext2-raw-v1"
         result["lm_vocab"] = lm.vocab
         result["lm_train_chars"] = lm.train_chars
         result["lm_val_chars"] = lm.val_chars
@@ -253,7 +247,7 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
             result["test_accuracy"] = float(sum(test_accs) / len(test_accs))
     if model_name == "skip_lm":
         # re-run one batch to read the skip rate
-        with torch.no_grad():
+        with torch.inference_mode():
             x, _, _ = lm.batch(8, seed=1) if lm else get_batch(task, 8, seed=1)
             model(x)
         layer = model.layers[1]
@@ -310,12 +304,14 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
         suffix += f"-s{steps}"
     if eval_r is not None:
         suffix += f"-er{eval_r}"
+    if causal_ttt:
+        suffix += "-causal"
     if seed != 0:
         suffix += f"-seed{seed}"
     if ponder_tau != 0.0:
         suffix += f"-tau{ponder_tau}"
-    if task == "charlm" and lm_data in LM_SUFFIX:
-        suffix += LM_SUFFIX[lm_data]
+    if task == "charlm" and lm_data == "wikitext2":
+        suffix += "-wt2"
     path = RESULTS / f"torch-{model_name}-{task}{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -334,10 +330,12 @@ if __name__ == "__main__":
     ap.add_argument("--eval_r", type=int, default=None)
     ap.add_argument("--ponder-tau", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"], default="tiny")
+    ap.add_argument("--lm-data", choices=["tiny", "wikitext2"], default="tiny")
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
-    ap.add_argument("--ckpt-interval", type=int, default=500)
+    ap.add_argument("--causal-ttt", action="store_true",
+                    help="causal TTT: read before within-chunk fast-weight update (101 leak fix)")
+    ap.add_argument("--ckpt-interval", type=int, default=1000)
     ap.add_argument("--all", action="store_true")
     args = ap.parse_args()
     if args.all:
@@ -351,5 +349,5 @@ if __name__ == "__main__":
             run(m, "charlm", steps=args.steps, batch=args.batch, lr=args.lr,
                 resume=args.resume, ckpt_interval=args.ckpt_interval)
     else:
-        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed, ponder_tau=args.ponder_tau, lm_data=args.lm_data, resume=args.resume, ckpt_interval=args.ckpt_interval)
+        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed, ponder_tau=args.ponder_tau, lm_data=args.lm_data, resume=args.resume, ckpt_interval=args.ckpt_interval, causal_ttt=args.causal_ttt)
 
