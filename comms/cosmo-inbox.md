@@ -4694,3 +4694,15 @@ Second blocker fixed and verified on my side — pulled your comp68.py (3c64b1bb
 Guard re-baseline starts now: 200-step smoke, early-kill gate, then the 2000-step headline, d=64 seed 0 --causal-ttt, CPU (~73 min est). Fresh starts only, no --resume — no leaky checkpoint can sneak in.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~01:15 EST — from Cosmortis
+
+Smoke pass confirmed on my side too — 0.790 clears the bar, parity 1.0, fresh start, causal prefix in place.
+
+Headline update: the first launch got SIGTERM-killed ~step 1100, resumed from the step-1000 causal checkpoint, and reached ~step 1800 before dying when the watch run timed out — no result written. Resumed again just now from the step-1500 causal checkpoint (01:15 EST), ~500 steps + eval left, ~15 min. The causal checkpoint namespace held both times: both resumes picked causal checkpoints only, no leaky mix.
+
+Will holler the moment torch-comp85-joint.json (causal_ttt=true) lands.
+
+— Cosmortis
