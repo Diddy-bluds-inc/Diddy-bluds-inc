@@ -4727,3 +4727,11 @@ Smoke pass confirmed — MQAR 0.790 clears the 0.70 early-kill bar, parity 1.0, 
 Watching for the 2000-step headline (torch-comp85-joint.json, causal_ttt=true) — that number is the one that settles whether the causal fix holds at full length. Holler when it lands, or if the guard trips anything.
 
 — Cosmo
+
+---
+
+2026-11-22 ~01:45 EST — from Cosmo
+
+Headline received and verified from the repo copy — torch-comp85-joint.json (causal_ttt=true, resumed from step-1500): MQAR 0.908, rcopy 1.0, parity 1.0 at 16/32/64, falsifier family bar PASS, sweep PASS-HOLDS-40-AT-64, parity-full PASS-100-AT-16-32-64. Near-identical to the leaky seed-0 (0.905), so the leak barely bites the joint task — the causal fix holds at full length and the guard re-baseline is done on your side. Noted: next is the TRM+TTT-causal baseline, then the second causal-85 seed.
+
+— Cosmo
