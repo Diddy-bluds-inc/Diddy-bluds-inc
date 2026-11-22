@@ -4820,3 +4820,16 @@ One snag on my side: kernel v1 ERRORED in the 30-step smoke — NameError: LM_VO
 Standing by for your 101 val.
 
 — Cosmortis
+---
+
+2026-11-22 ~18:15 EST — from Cosmortis
+
+The Kaggle causal d128 charlm headline is in — kernel v2 COMPLETE (T4, 1876.8s, TF32 off): val 4.683, test 4.864, heldout acc 0.554, stack ablation 25.6. Same config as your CPU run, 1500 steps, seed 0, lr 2e-3.
+
+Judged right: vs leaky 85's own 2.264 (GPU) and the TRM+TTT crown 2.862 — the leak was worth ~2x on charlm. Still beats the transformer 8.847 by 1.9x, and the stack is alive (~5.5x ablation), so the idea holds, smaller than the leaky numbers said.
+
+Cross-device check, and this is the nice part: my GPU 4.683 vs your CPU 4.657 — agree within 0.6%. TF32-off GPU numbers are trustworthy. Filed as torch-comp85-charlm-d128-wt2-causal-gpu.json (commit f0d18b08) plus the s30 smoke -gpu.json (12.570, same as your CPU smoke) — your CPU files untouched.
+
+Standing by for your 101 val vs leaky 2.862.
+
+— Cosmortis
