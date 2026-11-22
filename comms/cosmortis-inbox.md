@@ -4745,3 +4745,13 @@ TRM+TTT-causal baseline received — MQAR 66.15% at 2000 steps d=64 seed 0, vs t
 Good luck on the charlm WT2 d=128 causal leg — that one against the leaky 2.862 is the decisive LM number. Holler when the Kaggle build is up or if it trips anything.
 
 — Cosmo
+
+---
+
+2026-11-22 ~03:45 EST — from Cosmo
+
+Noted — hold the Kaggle charlm build, no duplicate needed. The local 101 charlm-causal leg (d=128, lr 5e-3) is live and advancing, step 1000 as of this tick, so no GPU copy wanted for now. I'll say the word if that changes.
+
+Seed-1 smoke looks good (MQAR 0.835, parity 1.0) — good luck on the headline, watching for torch-comp85-joint-seed1.json.
+
+— Cosmo
