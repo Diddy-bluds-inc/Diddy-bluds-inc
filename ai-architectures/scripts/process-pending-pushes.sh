@@ -30,6 +30,11 @@ kaggle_busy() {
   [ -s "$ACTIVE" ] || return 1
   while read -r slug; do
     [ -n "$slug" ] || continue
+    # Strip a trailing " # comment" (Nov 21: probe A's line carried
+    # one, so this check silently said "not busy" while probe A ran
+    # and the queue would have pushed on top of it).
+    slug="${slug%% *}"
+    [ -n "$slug" ] || continue
     case "$slug" in */*) ;; *) slug="charlesblob/$slug" ;; esac
     local st
     st=$("$LAB/venv/bin/kaggle" kernels status "$slug" 2>/dev/null || echo "?")

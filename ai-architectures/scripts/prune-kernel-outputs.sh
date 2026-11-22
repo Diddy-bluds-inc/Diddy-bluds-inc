@@ -37,9 +37,12 @@ slug_active() {
   local dir="$1"
   [ -s "$ACTIVE" ] || return 1
   local base="${dir##*/kernel-}"
-  # Anchor at end-of-line: "comp85-wt2-d1536" must not match the active
-  # slug "arch-comp85-wt2-d1536-long" (94's output is prunable while 97 runs).
-  grep -q "arch-${base}$" "$ACTIVE" 2>/dev/null
+  # Anchor at end-of-line or whitespace: "comp85-wt2-d1536" must not
+  # match the active slug "arch-comp85-wt2-d1536-long" (94's output is
+  # prunable while 97 runs) — but a trailing " # comment" on the
+  # active line (Nov 21: probe A) must still match, or a live
+  # kernel's output looks prunable.
+  grep -qE "arch-${base}([[:space:]]|$)" "$ACTIVE" 2>/dev/null
 }
 
 verify_copy() {

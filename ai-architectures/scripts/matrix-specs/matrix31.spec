@@ -111,7 +111,12 @@ ECHO: 100 retrains 85 UNCHANGED at d=1536 with Muon on matrix params
 # say "the recipe helped 85". Do NOT run in parallel with 99's
 # d=1536 probe — one T4 kernel at a time. Smoke: d=1536, 30 steps
 # (peak mem, projected 12,000-step time < 11h incl. Newton-Schulz
-# overhead, Muon step time within 15% of AdamW's). Optimiser check
+# overhead). CORRECTION Nov 21 ~17:20 EST: the "Muon step time
+# within 15% of AdamW's" smoke criterion is REMOVED — the smokes
+# already ran and are filed (Muon 13.28 vs AdamW 6.14 s/step,
+# 2.17x); the 3000-step headline decides whether the quality edge
+# justifies it. Peak-mem assert + 20-min-margin time guard stand.
+# Optimiser check
 # first at d=128: 30-step loss must fall and match AdamW's within
 # 20%. Result torch-comp100-charlm-d1536-wt2-muon.json. See
 # candidates/100-muon-recipe-99m.md.

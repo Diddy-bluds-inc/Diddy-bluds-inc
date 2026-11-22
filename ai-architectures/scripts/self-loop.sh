@@ -104,6 +104,12 @@ KERNEL="none"
 if [ -f "$LAB/logs/kaggle-active.txt" ]; then
   while read -r SLUG; do
     [ -n "${SLUG:-}" ] || continue
+    # Slugs are bare, one per line — but a hand-written trailing
+    # " # comment" broke every status lookup (Nov 21: probe A's line
+    # carried one, so the tick reported it "unknown" forever and the
+    # queue thought no kernel was running). Strip at the first space.
+    SLUG="${SLUG%% *}"
+    [ -n "${SLUG:-}" ] || continue
     KSTATUS="$("$LAB/venv/bin/kaggle" kernels status "$SLUG" 2>/dev/null | grep -o 'RUNNING\|COMPLETE\|ERROR' | head -1)"
     KERNEL="$SLUG ${KSTATUS:-unknown}"
     if [ "$KSTATUS" = "COMPLETE" ]; then

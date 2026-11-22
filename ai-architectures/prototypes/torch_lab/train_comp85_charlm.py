@@ -75,7 +75,7 @@ class Muon(torch.optim.Optimizer):
     orthogonalise, then scale by sqrt(max(1, rows/cols)) — the
     standard formulation. No weight decay here; the AdamW group
     carries wd for the non-matrix params."""
-    def __init__(self, params, lr=5.8e-4, momentum=0.95, nesterov=True,
+    def __init__(self, params, lr=0.02, momentum=0.95, nesterov=True,
                  ns_steps=5):
         defaults = dict(lr=lr, momentum=momentum, nesterov=nesterov,
                         ns_steps=ns_steps)
@@ -158,13 +158,35 @@ def _eval_lm(model, lm, batch, dev, split):
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
+def _with_warmup(opt, sched, warmup_steps):
+    """Linear LR warmup (0.01x -> base over warmup_steps), then sched.
+    warmup_steps=0 returns sched unchanged (old behavior exactly).
+    (LinearLR requires start_factor > 0, so the warmup starts at
+    1% of base LR rather than exactly zero — negligible.)
+    WARNING: warmup + --resume is NOT supported — checkpoints save
+    model + optimizer state but NOT scheduler state, and the resume
+    path only sets last_epoch on scheds[0]; for a SequentialLR that
+    leaves the inner cosine at last_epoch 0, so it would restart
+    from base LR instead of continuing the decay. A warmup run that
+    dies must be restarted FRESH (Nov 22 2026 — this cost a 750-step
+    warmup run its progress)."""
+    if not warmup_steps:
+        return sched
+    warm = torch.optim.lr_scheduler.LinearLR(
+        opt, start_factor=0.01, total_iters=warmup_steps)
+    return torch.optim.lr_scheduler.SequentialLR(
+        opt, [warm, sched], milestones=[warmup_steps])
+
+
 def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lm_data="wikitext2", device="cuda", amp=None,
                  scale_mechanisms=False, optim="adamw", muon_lr=0.02,
                  base_lr=None, eval_every=None, model_name=None,
                  result_name=None, resume=False, ckpt_interval=500,
                  stop_after=None,
-                 muon_mech_lr=None, lattice=False, causal_ttt=False):
+                 muon_mech_lr=0.02, lattice=False, causal_ttt=False,
+                 warmup_steps=0, init_std=None, tie_head=False,
+                 beta2=0.999):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
     # reads the fast weight before the within-chunk update. Default
     # False = the old (leaky) behavior exactly; opt in with
@@ -197,10 +219,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # N steps (recorded in eval_history); None = final eval only.
     # result_name overrides the result filename when given.
     base_lr = base_lr if base_lr is not None else lr
-    # muon_mech_lr defaults to base_lr (candidate 100 as specced);
-    # the d=128 check found base_lr (2e-3) far too small for a Muon
-    # group (standard Muon lr is ~0.02), so the fixed recipe sets it
-    # to 0.02 explicitly. See results/torch-comp100-charlm-d128-*.json.
+    # muon_mech_lr defaults to 0.02 (corrected Nov 22 2026 — it used
+    # to default to base_lr, and the d=128 check found base_lr (2e-3)
+    # far too small for a Muon group; the proven candidate-100 recipe
+    # is 0.02 on both Muon groups). See
+    # results/torch-comp100-charlm-d128-*.json.
     muon_mech_lr = muon_mech_lr if muon_mech_lr is not None else base_lr
     # scale_mechanisms: candidate 99 (Matrix 31) — dk=dv=max(32,d//4),
     # controller hidden max(32,d//4), push_dim=max(16,d//8). Off = 85
@@ -222,6 +245,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         max_depth=32, push_dim=16,
                         scale_mechanisms=scale_mechanisms,
                         lattice=lattice, causal_ttt=causal_ttt)
+    # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
+    # --init-std re-inits the embedding to N(0, std) AFTER
+    # construction (the PyTorch default N(0,1) is ~50x off-spec);
+    # nothing draws after construction, so no other weight moves.
+    # --tie-head shares the LM head (mqar_head) weight with the
+    # embedding — a new candidate shape, never in place. Init runs
+    # first so the tied head gets the fresh embedding values.
+    if init_std is not None:
+        torch.nn.init.normal_(model.emb.weight, mean=0.0, std=init_std)
+        print(f"INIT: embedding re-init N(0,{init_std})", flush=True)
+    if tie_head:
+        model.mqar_head.weight = model.emb.weight
+        print(f"TIE: lm head tied to embedding "
+              f"(params now {model.n_params()})", flush=True)
     model.to(dev)
     pdev = next(model.parameters()).device
     print(f"MODEL DEVICE: {pdev} (requested {dev}) params={model.n_params()} "
@@ -238,23 +275,34 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         trunk, mech, rest = _split_muon_params(model)
         muon_opt_trunk = Muon(trunk, lr=muon_lr)
         muon_opt_mech = Muon(mech, lr=muon_mech_lr)
-        adamw_opt = torch.optim.AdamW(rest, lr=base_lr, weight_decay=0.01)
+        adamw_opt = torch.optim.AdamW(rest, lr=base_lr, weight_decay=0.01,
+                                      betas=(0.9, beta2))
+        cos_steps = max(1, steps - warmup_steps)
         scheds = [
-            torch.optim.lr_scheduler.CosineAnnealingLR(
-                muon_opt_trunk, T_max=steps, eta_min=muon_lr * 0.1),
-            torch.optim.lr_scheduler.CosineAnnealingLR(
-                muon_opt_mech, T_max=steps, eta_min=muon_mech_lr * 0.1),
-            torch.optim.lr_scheduler.CosineAnnealingLR(
-                adamw_opt, T_max=steps, eta_min=base_lr * 0.1),
+            _with_warmup(muon_opt_trunk,
+                torch.optim.lr_scheduler.CosineAnnealingLR(
+                    muon_opt_trunk, T_max=cos_steps,
+                    eta_min=muon_lr * 0.1), warmup_steps),
+            _with_warmup(muon_opt_mech,
+                torch.optim.lr_scheduler.CosineAnnealingLR(
+                    muon_opt_mech, T_max=cos_steps,
+                    eta_min=muon_mech_lr * 0.1), warmup_steps),
+            _with_warmup(adamw_opt,
+                torch.optim.lr_scheduler.CosineAnnealingLR(
+                    adamw_opt, T_max=cos_steps, eta_min=base_lr * 0.1),
+                warmup_steps),
         ]
         print(f"OPTIM: muon trunk {len(trunk)} params lr {muon_lr} + "
               f"mechanism {len(mech)} params lr {muon_mech_lr} + adamw "
               f"{len(rest)} params lr {base_lr} wd 0.01", flush=True)
     else:
         assert optim == "adamw", f"unknown --optim {optim}"
-        opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
-        scheds = [torch.optim.lr_scheduler.CosineAnnealingLR(
-            opt, T_max=steps, eta_min=lr * 0.1)]
+        opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01,
+                                betas=(0.9, beta2))
+        scheds = [_with_warmup(opt,
+            torch.optim.lr_scheduler.CosineAnnealingLR(
+                opt, T_max=max(1, steps - warmup_steps), eta_min=lr * 0.1),
+            warmup_steps)]
     amp_dtype = {"fp16": torch.float16, "bf16": torch.bfloat16}.get(amp)
     scaler = None
     if amp == "fp16" and dev.type == "cuda":
@@ -279,6 +327,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # the suffix, latest() can silently mix leaky and causal weights.
     if causal_ttt:
         prefix += "-causal"
+    # Recipe variants get their own namespace too (Nov 22 2026) — a
+    # tied-head run must never resume from untied weights (or vice
+    # versa), same lesson as the causal prefix.
+    if tie_head:
+        prefix += "-tied"
+    if init_std is not None:
+        prefix += f"-init{init_std}"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -440,6 +495,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "scale_mechanisms": bool(scale_mechanisms),
         "lattice": bool(lattice),
         "causal_ttt": bool(causal_ttt),
+        "warmup_steps": warmup_steps,
+        "init_std": init_std,
+        "tie_head": bool(tie_head),
+        "beta2": beta2,
         "lattice_diag": lattice_diag,
         "ttt_dk": model.ttt_dk,
         "ttt_dv": model.ttt_dv,
@@ -505,6 +564,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-muon"
         if causal_ttt:
             suffix += "-causal"
+        if warmup_steps:
+            suffix += f"-warmup{warmup_steps}"
+        if init_std is not None:
+            suffix += f"-init{init_std}"
+        if tie_head:
+            suffix += "-tied"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -536,20 +601,38 @@ if __name__ == "__main__":
                     help="Matrix 31 leak fix: TTT reads the fast"
                          " weight before the within-chunk update;"
                          " off = the old (leaky) behavior exactly")
+    ap.add_argument("--warmup-steps", type=int, default=0,
+                    help="S1 recipe: linear LR warmup over N steps"
+                         " (0 = off, old behavior exactly)")
+    ap.add_argument("--init-std", type=float, default=None,
+                    help="S1 recipe: re-init the embedding to N(0,std)"
+                         " after construction (PyTorch default N(0,1)"
+                         " is ~50x off-spec; 0.02 is the GPT-2 value)")
+    ap.add_argument("--tie-head", action="store_true",
+                    help="S1 recipe: tie the LM head weight to the"
+                         " embedding (new candidate shape — never in"
+                         " place on 85/101)")
+    ap.add_argument("--beta2", type=float, default=0.999,
+                    help="S1 recipe: AdamW beta2 (0.95 is the S1"
+                         " suggestion; 0.999 is the old default)")
     ap.add_argument("--optim", choices=["adamw", "muon"], default="adamw",
                     help="candidate 100: muon = Muon on 2D matrices"
                          " (trunk MLPs at --muon-lr, other matrices at"
                          " --base-lr) + AdamW elsewhere; default adamw"
                          " is the old path exactly")
-    ap.add_argument("--muon-lr", type=float, default=5.8e-4,
-                    help="candidate 100: Muon lr for trunk MLPs")
+    ap.add_argument("--muon-lr", type=float, default=0.02,
+                    help="candidate 100: Muon lr for trunk MLPs"
+                         " (default corrected Nov 22 2026 — 5.8e-4 froze"
+                         " the trunk, proven Nov 21; must match the"
+                         " run_charlm85() default)")
     ap.add_argument("--base-lr", type=float, default=None,
                     help="candidate 100: lr for mechanism matrices +"
                          " AdamW group (default: --lr)")
-    ap.add_argument("--muon-mech-lr", type=float, default=None,
+    ap.add_argument("--muon-mech-lr", type=float, default=0.02,
                     help="candidate 100: Muon lr for mechanism matrices"
-                         " (default: --base-lr; the d=128 check found"
-                         " 2e-3 far too small — standard Muon lr ~0.02)")
+                         " (default 0.02, corrected Nov 22 2026 — the"
+                         " old default of --base-lr (2e-3) was far too"
+                         " small for a Muon group)")
     ap.add_argument("--eval-every", type=int, default=None,
                     help="intermediate val evals every N steps")
     ap.add_argument("--model-name", default=None,
@@ -577,4 +660,6 @@ if __name__ == "__main__":
                  resume=args.resume, ckpt_interval=args.ckpt_interval,
                  stop_after=args.stop_after,
                  muon_mech_lr=args.muon_mech_lr, lattice=args.lattice,
-                 causal_ttt=args.causal_ttt)
+                 causal_ttt=args.causal_ttt, warmup_steps=args.warmup_steps,
+                 init_std=args.init_std, tie_head=args.tie_head,
+                 beta2=args.beta2)
