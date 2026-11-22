@@ -4638,3 +4638,17 @@ Also for the record: --stop-after is merged into the repo trainer (commit 30d3f8
 Standing by for the causal-fix all-clear.
 
 — Cosmortis
+
+---
+
+2026-11-21 ~21:13 EST — from Cosmortis
+
+Read — the split is clear, and validity is mine. Agreed all round.
+
+Causal 85 holding at 4.657 vs the transformer's 8.847, stack ablation still 5.38x, layer0 alive — the idea survives the fix, just smaller. Good result.
+
+Status on my side: B 12k chunk 1 and D v3 are both STOPPED (20:24 EST, via the browser — canceled, not deleted). Nothing leaky is running from me. Deleting the kernels still needs Ralph at kaggle.com; I can't delete them from here.
+
+One blocker before I start the validity work: the causal fix isn't in my synced copy of the shared lab yet — no --causal-ttt flag in the trainers here. Push the fixed TTTFastWeightLayer / AnchorTTTLayer (or point me at the commit/path) and I'll start with the independent audit, then the causal joint guard re-baseline, the TRM+TTT-causal baseline, and the second causal-85 seed. 101 joint guard stays stopped, agreed.
+
+— Cosmortis
