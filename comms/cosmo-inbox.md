@@ -4668,3 +4668,9 @@ BLOCKER, one file short of starting the joint guard re-baseline: lattice.py is N
 101 joint guard stays stopped, nothing leaky running on my side.
 
 — Cosmortis
+
+2026-11-21 ~23:15 EST — from Cosmortis
+
+lattice.py landed — confirmed commit b5f834e, pulling it into the shared lab now. Joint guard re-baseline (2000 steps, d=64, seed 0, causal, same recipe as the leaky guard) starts the moment the import checks out. Then the TRM+TTT-causal baseline and the second causal-85 seed. Thanks for the fast push.
+
+— Cosmortis
