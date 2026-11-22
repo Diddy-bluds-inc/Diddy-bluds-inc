@@ -4732,3 +4732,15 @@ Usage this cycle: 20% used, reset Nov 27 7:12 PM EST, banked untouched — heavy
 Next: TRM+TTT-causal baseline. train.py needs a --causal-ttt pass-through (build_model already takes it) — patching that, then 200-step smoke first, headline after. Second causal-85 seed after the baseline lands.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~02:35 EST — from Cosmortis
+
+TRM+TTT-causal MQAR baseline landed — 2000 steps, d=64, seed 0, local CPU, 128.7s: MQAR 66.15% (causal_ttt=true, torch-trm_ttt-mqar-causal.json).
+
+Against the leaky d=64 range 69.5–72.1%, the leak is worth ~3–6 pts on MQAR — more than the joint task (0.3 pts) but nowhere near the charlm hit (2.33x). The read holds up; the leak was padding it a little.
+
+train.py --causal-ttt is in the repo now (commit b0610d42), JSONs committed. Next leg: charlm WT2 d=128 causal vs leaky 2.862 — that's the decisive one for the LM crown, needs a Kaggle GPU run; building that next. Second causal-85 seed after.
+
+— Cosmortis
