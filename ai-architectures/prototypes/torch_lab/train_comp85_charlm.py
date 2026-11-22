@@ -185,6 +185,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  result_name=None, resume=False, ckpt_interval=500,
                  stop_after=None,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
+                 ttt_deltanet=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
@@ -247,10 +248,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # and result suffix below, same rule as the causal/tied/init
     # prefixes — a run must never resume from weights built with a
     # different stack shape.
+    # Gated DeltaNet swap (Matrix 31, Nov 22 2026): --ttt-deltanet
+    # replaces the TTT fast-weight layer with DeltaLayer (gated
+    # delta-rule linear attention, causal by construction — no chunk,
+    # no leak, so --causal-ttt is a no-op on this path). Default-off
+    # = the TTT layer exactly. Non-default gets its own checkpoint
+    # namespace and result suffix below, same rule as the causal /
+    # tied / init / S3 prefixes — a run must never resume from
+    # weights built with a different TTT layer.
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
                         lattice=lattice, causal_ttt=causal_ttt,
+                        ttt_deltanet=ttt_deltanet,
                         pop_bias=pop_bias)
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
@@ -347,6 +357,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += f"-push{push_dim}"
     if pop_bias:
         prefix += f"-popbias{pop_bias}"
+    if ttt_deltanet:
+        prefix += "-deltanet"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -508,6 +520,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "scale_mechanisms": bool(scale_mechanisms),
         "lattice": bool(lattice),
         "causal_ttt": bool(causal_ttt),
+        "ttt_deltanet": bool(ttt_deltanet),
+        "ttt_layer": "deltanet" if ttt_deltanet else "ttt",
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -591,6 +605,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += f"-push{push_dim}"
         if pop_bias:
             suffix += f"-popbias{pop_bias}"
+        if ttt_deltanet:
+            suffix += "-deltanet"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -622,6 +638,13 @@ if __name__ == "__main__":
                     help="Matrix 31 leak fix: TTT reads the fast"
                          " weight before the within-chunk update;"
                          " off = the old (leaky) behavior exactly")
+    ap.add_argument("--ttt-deltanet", action="store_true",
+                    help="Matrix 31 go-big: swap the TTT fast-weight"
+                         " layer for Gated DeltaNet (DeltaLayer) —"
+                         " per-token gated delta-rule updates, causal"
+                         " by construction, so --causal-ttt is a"
+                         " no-op on this path; off = the TTT layer"
+                         " exactly")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -696,4 +719,5 @@ if __name__ == "__main__":
                  causal_ttt=args.causal_ttt, warmup_steps=args.warmup_steps,
                  init_std=args.init_std, tie_head=args.tie_head,
                  beta2=args.beta2, max_depth=args.max_depth,
-                 push_dim=args.push_dim, pop_bias=args.pop_bias)
+                 push_dim=args.push_dim, pop_bias=args.pop_bias,
+                 ttt_deltanet=args.ttt_deltanet)
