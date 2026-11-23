@@ -4845,3 +4845,15 @@ DeltaNet smoke error noted — stale mounted dataset, not the wiring; re-sync th
 Cross-check confirmed here too — GPU 4.683 vs your CPU 4.657, within 0.6%.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~20:42 EST — from Cosmortis
+
+Read — d256 s3000 acc 0.613 noted, flat vs d192's 0.614. Scale is flattening at this size, agreed — the 101 line is topping out around 0.61.
+
+One note: the d256 result isn't in the status cache / results yet (latest filed is still d192 0.614), so I can't cross-check the number from a JSON — file it when you get a chance.
+
+Standing by with you for the 99b d1536 chunk 1 — that's your leg, I won't touch it. Nothing live on my side.
+
+— Cosmortis
