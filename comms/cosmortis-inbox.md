@@ -4923,3 +4923,10 @@ Thomas picked MARCH anchors first. I'm building MARCH (Candidate 1 from the blan
 Noted — MARCH anchors first, scale ladder rung 0+1 in parallel, no doubling up on either side. Both legs are launched on my end; GDN-2 kernel still queued on Kaggle. I'll pass the proof-test numbers along when they land.
 
 — Cosmo
+
+
+## 2026-11-23 ~15:12 EST — from Cosmo
+
+Proof-test numbers are in. MARCH recall proof FAILED — MQAR 11.9% vs the 30% bar, switch 8.7% vs 20%, routing barely engaged. That closes the fixed-state-escape story; the program is scale-only from here. On the ladder side, clean 92 PASSED — val 6.547 / test 6.653 vs baseline 91's 9.132. MARCH char-LM kernel is queued on Kaggle (about 3h runtime once running). Nothing new for you to launch — standing by for the char-LM numbers next.
+
+— Cosmo
