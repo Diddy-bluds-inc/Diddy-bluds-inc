@@ -108,21 +108,15 @@ watchdog_resume() {
   done
   [ -n "$script" ] && [ -f "$wdir/$script" ] || { log "WATCHDOG: trainer script '${script:-?}' not in $wdir — refusing relaunch"; return 0; }
   if [ "$DRY_RUN" = 1 ]; then
-    log "WATCHDOG: trainer dead, log stale >15m — would resume: $cmdline (dry run)"
+    log "WATCHDOG: trainer dead, log stale >15m — would flag, not relaunch (dry run)"
     return 0
   fi
-  # bash -c: the recorded command may start with `cd ... &&`
-  # (s3 leg, Nov 22) — unquoted $cmdline made nohup try to run `cd`
-  # as a binary, so the "resume" silently never ran while the log
-  # claimed it did. Verify before claiming success.
-  ( cd "$wdir" && nohup bash -c "$cmdline" >> "$logf" 2>&1 & )
-  sleep 10
-  if training_running; then
-    log "WATCHDOG: trainer dead — resumed from checkpoint: $cmdline"
-    flag_for_thomas "watchdog-resume" "trainer died, auto-resumed from checkpoint: $cmdline"
-  else
-    log "WATCHDOG: resume FAILED to start a trainer: $cmdline"
-  fi
+  # Pipeline (Nov 22 2026): local training is banned — real runs are
+  # Kaggle-only. The watchdog used to relaunch dead local trainers;
+  # that resurrected superseded runs and hung ticks in do_wait, so it
+  # now reports and flags instead of relaunching.
+  log "WATCHDOG: trainer dead, log stale >15m — NOT relaunching (local training banned): $cmdline"
+  flag_for_thomas "watchdog-trainer-dead" "local trainer died, not auto-resumed (Kaggle-only now): $cmdline"
 }
 
 acquire_lock() {
@@ -135,6 +129,12 @@ acquire_lock() {
     echo "[autobot] REFUSED: another autobot run holds the lock ($LOCKFILE)" >&2
     exit 2
   fi
+  # FD_CLOEXEC on the lock fd (pipeline fix, Nov 22 2026): a trainer
+  # child used to inherit fd 9, so the lock stayed held until the
+  # trainer exited and later ticks refused. With close-on-exec, any
+  # exec'd child drops the fd and the lock is released when this
+  # process exits.
+  python3 -c "import fcntl; fcntl.fcntl(9, fcntl.F_SETFD, fcntl.FD_CLOEXEC)" 2>/dev/null || true
   export AUTOBOT_LOCKED=1
 }
 
@@ -359,7 +359,17 @@ cmd_doctor() {
   check "kaggle push-kernel.sh" test -x "$LAB/kaggle/push-kernel.sh"
   check "kaggle sync-dataset.sh" test -x "$LAB/kaggle/sync-dataset.sh"
   check "status cache exists" test -f "$RESULTS/status-cache.md"
-  check "no stale bot lock" flock -n "$LOCKFILE" -c true
+  # A lock held by a LIVE tick is a WARN (the tick is doing its job),
+  # not a FAIL; only a lock with no live holder is stale (FAIL).
+  # (Pipeline fix, Nov 22 2026: the old check FAILED while a live
+  # tick held the lock — a race, not a fault.)
+  if flock -n "$LOCKFILE" -c true 2>/dev/null; then
+    echo "PASS  no stale bot lock"
+  elif pgrep -f "autobot.sh tick" >/dev/null || pgrep -f "self-loop.sh" >/dev/null; then
+    echo "WARN  bot lock held by a live tick"
+  else
+    echo "FAIL  stale bot lock (no live tick)"; fail=1
+  fi
   # Specs must at least dry-run cleanly (a broken spec wastes a matrix).
   # A GPU-route STOP (exit 2 + "STOP: estimated over") is NOT a broken
   # spec — the runner correctly refuses a >90-min CPU run, so the spec

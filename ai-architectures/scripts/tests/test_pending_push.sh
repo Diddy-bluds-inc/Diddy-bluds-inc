@@ -21,10 +21,25 @@ cat > "$FIX/kaggle/kernel-test-foo/kernel-metadata.json" <<'EOF'
 {"id": "charlesblob/arch-test-foo", "title": "arch-test-foo"}
 EOF
 echo "gate" > "$FIX/results/gate.json"
-# Stub kaggle: status comes from $STUB_STATUS (RUNNING or COMPLETE).
+# Stub kaggle: kernels status from $STUB_STATUS; datasets status from
+# $STUB_DATASET_STATUS (default ready); quota with remaining hours from
+# $STUB_QUOTA_REMAINING_H (default 28h). The processor's dataset-READY
+# wait + quota guard (pipeline, Nov 22 2026) talk to these, so the stub
+# must answer them — the old catch-all stub made every pushable entry
+# burn the 5-minute dataset wait and then refuse on unreadable quota.
+# NOTE: match on $1 alone — "$1 $2" leaves a trailing space when $2
+# is empty ("quota " never matches the "quota" pattern), which made
+# the quota stub silently unreachable.
 cat > "$FIX/venv/bin/kaggle" <<'EOF'
 #!/bin/bash
-echo "KernelWorkerStatus.${STUB_STATUS:-COMPLETE}"
+case "$1" in
+  datasets) echo "${STUB_DATASET_STATUS:-ready}" ;;
+  quota)
+    echo "resource  used    remaining  total   refreshAt"
+    echo "GPU       1.00h   ${STUB_QUOTA_REMAINING_H:-28.00h}  30.00h  2026-11-28T00:00:00+00:00"
+    ;;
+  *) echo "KernelWorkerStatus.${STUB_STATUS:-COMPLETE}" ;;
+esac
 EOF
 chmod +x "$FIX/venv/bin/kaggle"
 # Stub push-kernel: record the call, succeed.
@@ -91,6 +106,27 @@ printf 'kaggle/kernel-test-foo\tresults/gate.json\t%s\n' "$old" > "$FIX/logs/pen
 [ -f "$FIX/push-calls.log" ] && [ ! -s "$FIX/logs/pending-pushes.txt" ] \
   && ok "stale entry past timeout -> pushes anyway" \
   || bad "stale entry past timeout -> pushes anyway"
+
+# 7. Gates met but quota too low (1h left, 2h reserve) -> WAIT, no push.
+"$Q" kaggle/kernel-test-foo results/gate.json --eta-seconds 3600 >/dev/null 2>&1
+echo "gate" > "$FIX/results/gate.json"
+: > "$FIX/logs/kaggle-active.txt"
+export STUB_QUOTA_REMAINING_H="1.00h"
+rm -f "$FIX/push-calls.log"
+out="$("$P" 2>&1)"
+echo "$out" | grep -q "QUOTA" && [ ! -f "$FIX/push-calls.log" ] \
+  && grep -q "kernel-test-foo" "$FIX/logs/pending-pushes.txt" \
+  && ok "quota too low -> WAIT, no push" || bad "quota too low -> WAIT, no push"
+unset STUB_QUOTA_REMAINING_H
+
+# 8. Gates met but dataset version errored -> WAIT, no push.
+export STUB_DATASET_STATUS="error"
+rm -f "$FIX/push-calls.log"
+out="$("$P" 2>&1)"
+echo "$out" | grep -q "dataset not ready" && [ ! -f "$FIX/push-calls.log" ] \
+  && grep -q "kernel-test-foo" "$FIX/logs/pending-pushes.txt" \
+  && ok "dataset error -> WAIT, no push" || bad "dataset error -> WAIT, no push"
+unset STUB_DATASET_STATUS
 
 echo "== test_pending_push: $PASS passed, $FAIL failed =="
 [ "$FAIL" = 0 ]

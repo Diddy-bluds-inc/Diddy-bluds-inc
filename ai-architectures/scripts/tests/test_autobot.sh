@@ -112,17 +112,19 @@ out="$("$BOT" doctor 2>&1)"; rc=$?
 [ $rc = 0 ] && echo "$out" | grep -q "zz-gpu-track.spec dry-run (GPU-track" && ok "doctor accepts GPU-track spec" \
   || bad "doctor accepts GPU-track spec"
 
-# 13. watchdog: a dead recorded trainer with a venv-python command must be
-#     offered a resume on tick --dry-run (not refused as "python not in
-#     workdir" — the pre-fix bug). Fixture log is stale, last line is not a
+# 13. watchdog: a dead recorded trainer with a venv-python command must
+#     be FLAGGED, not resumed, on tick --dry-run (pipeline, Nov 22
+#     2026: local training is banned — the watchdog used to relaunch
+#     dead trainers and resurrected superseded runs, so it now reports
+#     and flags instead). Fixture log is stale, last line is not a
 #     result JSON, no trainer runs. Dry-run only: nothing is relaunched.
 #     SKIP (not fail) when a real trainer is live: watchdog_resume
-#     correctly refuses while ANY trainer runs, so the "would resume"
+#     correctly refuses while ANY trainer runs, so the "would flag"
 #     line can't appear then — e.g. while Track 1 runs a probe in
 #     parallel (track2, Nov 20). Never touch the live trainer to make
 #     this test pass.
 if pgrep -f "train_.*\.py" >/dev/null 2>&1; then
-  echo "SKIP  watchdog offers resume — a live trainer is running, watchdog correctly stands down"
+  echo "SKIP  watchdog flags dead trainer — a live trainer is running, watchdog correctly stands down"
 else
 printf 'step 100 loss_mqar 0.500\n' > "$FIX/logs/fake-trainer.log"
 touch -d "30 minutes ago" "$FIX/logs/fake-trainer.log"
@@ -130,9 +132,9 @@ printf '%s\t%s\t%s\n' "$FIX/prototypes/torch_lab" "$FIX/logs/fake-trainer.log" \
   "$FIX/venv/bin/python train_comp85_joint.py --d 64 --steps 2000 --seed 2 --resume --ckpt-interval 500" \
   > "$FIX/logs/last-trainer.cmd"
 out="$("$BOT" tick --dry-run 2>&1)"; rc=$?
-echo "$out" | grep -q "WATCHDOG: trainer dead, log stale >15m — would resume" \
-  && ok "watchdog offers resume for venv-python command (dry run)" \
-  || { bad "watchdog offers resume for venv-python command (dry run)"; echo "$out" | grep -i watchdog || true; }
+echo "$out" | grep -q "WATCHDOG: trainer dead, log stale >15m — would flag, not relaunch" \
+  && ok "watchdog flags dead trainer, does not offer resume (dry run)" \
+  || { bad "watchdog flags dead trainer, does not offer resume (dry run)"; echo "$out" | grep -i watchdog || true; }
 fi
 
 echo

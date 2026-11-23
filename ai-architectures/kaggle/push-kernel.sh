@@ -33,6 +33,27 @@ if [ "$MODE" != "--dry-run" ] && [ "$MODE" != "--push" ]; then
 fi
 KERNEL_DIR="$(cd "$KERNEL_DIR" && pwd)"
 TITLE="$(python3 -c "import json;print(json.load(open('$KERNEL_DIR/kernel-metadata.json'))['title'])" 2>/dev/null || echo "$KERNEL_DIR")"
+DATASET_SLUG="$(python3 -c "import json;print(json.load(open('$LAB/kaggle/dataset/dataset-metadata.json'))['id'])" 2>/dev/null || echo "charlesblob/arch-lab")"
+
+# Wait until the dataset's latest version reports ready. The CLI's
+# `datasets version` returns after upload, but the server still has
+# to extract the zips — a kernel pushed now mounts the OLD version
+# and crashes on a missing flag (DeltaNet, Nov 22 2026). Returns 0
+# when ready, 1 on error state or timeout.
+wait_dataset_ready() {
+  local timeout_s="${1:-600}"
+  local deadline=$(( $(date +%s) + timeout_s ))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    local st
+    st="$("$KAGGLE" datasets status "$DATASET_SLUG" 2>/dev/null | tr -d '[:space:]' || echo "?")"
+    case "$st" in
+      ready) return 0 ;;
+      error*|failed*) echo "dataset status: $st" >&2; return 1 ;;
+    esac
+    sleep 15
+  done
+  return 1
+}
 
 # 1. Dataset re-sync first — always, even on --dry-run (dry-run shows diff).
 echo "== 1. dataset re-sync =="
@@ -53,6 +74,16 @@ if [ "$NO_DATASET" = 0 ]; then
     echo "[dry-run] $KAGGLE datasets version -p $LAB/kaggle/dataset -m \"sync before $TITLE push\" -r zip"
   else
     "$KAGGLE" datasets version -p "$LAB/kaggle/dataset" -m "sync before $TITLE push" -r zip
+    # The version is created async: the CLI returns after upload, but
+    # the server still has to extract the zips. A kernel pushed now
+    # mounts the OLD version and crashes on a missing flag (DeltaNet,
+    # Nov 22). Poll until the dataset reports ready before any push.
+    echo "== 2b. wait for dataset version ready =="
+    if ! wait_dataset_ready 600; then
+      echo "ERROR: dataset $DATASET_SLUG not ready after 10 min — refusing to push a kernel onto a stale dataset" >&2
+      exit 1
+    fi
+    echo "dataset ready"
   fi
 else
   echo "== 2. dataset version skipped (--no-dataset) =="

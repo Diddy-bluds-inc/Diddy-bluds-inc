@@ -26,6 +26,47 @@ mkdir -p "$LAB/logs"
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*" | tee -a "$PUSH_LOG"; }
 
+DATASET_SLUG="$(python3 -c "import json;print(json.load(open('$LAB/kaggle/dataset/dataset-metadata.json'))['id'])" 2>/dev/null || echo "charlesblob/arch-lab")"
+
+# Wait until the dataset's latest version reports ready (a version
+# created just before queueing can still be processing — a kernel
+# pushed now mounts the OLD version and crashes on a missing flag,
+# DeltaNet, Nov 22 2026). Returns 0 when ready, 1 on error/timeout.
+wait_dataset_ready() {
+  local timeout_s="${1:-300}"
+  local deadline=$(( $(date +%s) + timeout_s ))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    local st
+    st="$("$LAB/venv/bin/kaggle" datasets status "$DATASET_SLUG" 2>/dev/null | tr -d '[:space:]' || echo "?")"
+    case "$st" in
+      ready) return 0 ;;
+      error*|failed*) log "dataset status: $st"; return 1 ;;
+    esac
+    sleep 15
+  done
+  return 1
+}
+
+# Quota guard (pipeline, Nov 22 2026): refuse a push the remaining
+# GPU quota cannot afford, keeping a 2-hour reserve. Reads the live
+# `kaggle quota` (authoritative — no local ledger to drift). On a
+# failed quota read, refuse rather than push blind. Returns 0 when
+# the push fits, 1 when it must wait.
+quota_ok() {
+  local need_s="${1:-42000}"
+  local remaining_h
+  remaining_h="$("$LAB/venv/bin/kaggle" quota 2>/dev/null | awk '$1 == "GPU" {gsub(/h/, "", $3); print $3}')"
+  if [ -z "$remaining_h" ]; then
+    log "QUOTA: could not read live quota — refusing to push blind"
+    return 1
+  fi
+  if python3 -c "import sys; sys.exit(0 if float('$remaining_h') * 3600 - 7200 >= $need_s else 1)" 2>/dev/null; then
+    return 0
+  fi
+  log "QUOTA: needs ${need_s}s, only ${remaining_h}h left (2h reserve) — holding"
+  return 1
+}
+
 kaggle_busy() {
   [ -s "$ACTIVE" ] || return 1
   while read -r slug; do
@@ -48,8 +89,12 @@ kaggle_busy() {
 NOW=$(date +%s)
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
-while IFS="$(printf '\t')" read -r kdir gates queued || [ -n "$kdir" ]; do
+while IFS="$(printf '\t')" read -r kdir gates queued eta || [ -n "$kdir" ]; do
   [ -n "${kdir:-}" ] || continue
+  # eta = projected Kaggle seconds for this kernel (4th field, from
+  # queue-push.sh --eta-seconds). Absent = 42000, the 12h cap —
+  # conservative, and it forces leg agents to supply a real estimate.
+  eta="${eta:-42000}"
   # Gate check: all listed files exist (or no gates).
   gate_ok=1
   if [ "$gates" != "-" ]; then
@@ -62,18 +107,27 @@ while IFS="$(printf '\t')" read -r kdir gates queued || [ -n "$kdir" ]; do
   age=$((NOW - ${queued:-$NOW}))
   if [ "$gate_ok" = 0 ] && [ "$age" -lt "$TIMEOUT_S" ]; then
     log "WAIT: $kdir gates not met (age ${age}s)"
-    printf '%s\t%s\t%s\n' "$kdir" "$gates" "$queued" >> "$TMP"
+    printf '%s\t%s\t%s\t%s\n' "$kdir" "$gates" "$queued" "$eta" >> "$TMP"
     continue
   fi
   [ "$gate_ok" = 1 ] || log "TIMEOUT (${TIMEOUT_S}s): $kdir gates unmet — pushing anyway"
   if kaggle_busy; then
     log "WAIT: $kdir — a kernel is still RUNNING"
-    printf '%s\t%s\t%s\n' "$kdir" "$gates" "$queued" >> "$TMP"
+    printf '%s\t%s\t%s\t%s\n' "$kdir" "$gates" "$queued" "$eta" >> "$TMP"
+    continue
+  fi
+  if ! wait_dataset_ready 300; then
+    log "WAIT: $kdir — dataset not ready yet, keeping entry"
+    printf '%s\t%s\t%s\t%s\n' "$kdir" "$gates" "$queued" "$eta" >> "$TMP"
+    continue
+  fi
+  if ! quota_ok "$eta"; then
+    printf '%s\t%s\t%s\t%s\n' "$kdir" "$gates" "$queued" "$eta" >> "$TMP"
     continue
   fi
   if [ "$DRY_RUN" = 1 ]; then
     log "DRY-RUN: would push $kdir"
-    printf '%s\t%s\t%s\n' "$kdir" "$gates" "$queued" >> "$TMP"
+    printf '%s\t%s\t%s\t%s\n' "$kdir" "$gates" "$queued" "$eta" >> "$TMP"
     continue
   fi
   log "pushing $kdir"
@@ -84,7 +138,7 @@ while IFS="$(printf '\t')" read -r kdir gates queued || [ -n "$kdir" ]; do
     log "PUSHED $kdir as $slug"
   else
     log "PUSH FAILED: $kdir — keeping entry, next tick retries"
-    printf '%s\t%s\t%s\n' "$kdir" "$gates" "$queued" >> "$TMP"
+    printf '%s\t%s\t%s\t%s\n' "$kdir" "$gates" "$queued" "$eta" >> "$TMP"
   fi
 done < "$QUEUE"
 mv "$TMP" "$QUEUE"

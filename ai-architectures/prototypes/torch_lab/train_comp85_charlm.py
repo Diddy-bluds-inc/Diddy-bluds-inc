@@ -163,13 +163,13 @@ def _with_warmup(opt, sched, warmup_steps):
     warmup_steps=0 returns sched unchanged (old behavior exactly).
     (LinearLR requires start_factor > 0, so the warmup starts at
     1% of base LR rather than exactly zero — negligible.)
-    WARNING: warmup + --resume is NOT supported — checkpoints save
-    model + optimizer state but NOT scheduler state, and the resume
-    path only sets last_epoch on scheds[0]; for a SequentialLR that
-    leaves the inner cosine at last_epoch 0, so it would restart
-    from base LR instead of continuing the decay. A warmup run that
-    dies must be restarted FRESH (Nov 22 2026 — this cost a 750-step
-    warmup run its progress)."""
+    Scheduler state is saved in the checkpoint extra (pipeline fix,
+    Nov 22 2026) and restored on --resume, so warmup + resume IS
+    supported for checkpoints written after the fix. Checkpoints
+    from before the fix have no sched state and fall back to the
+    last_epoch path — correct for plain cosine, wrong for warmup
+    (the inner cosine restarts); a warmup run resuming from an old
+    checkpoint should restart fresh."""
     if not warmup_steps:
         return sched
     warm = torch.optim.lr_scheduler.LinearLR(
@@ -377,8 +377,26 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                       f"{extra['total_steps']}-step run, but this run has "
                       f"steps={steps} — the tau/LR schedules will differ "
                       f"from the original run", flush=True)
-            scheds[0].last_epoch = resumed_from + 1
-            scheds[0]._step_count = resumed_from + 2
+            if extra.get("sched") is not None:
+                # Scheduler state rides in extra (pipeline fix, Nov 22
+                # 2026): restores warmup + cosine position exactly, so
+                # a resumed warmup run continues its schedule instead
+                # of restarting from base LR.
+                try:
+                    for s, st in zip(scheds, extra["sched"]):
+                        s.load_state_dict(st)
+                except Exception as e:
+                    print(f"WARNING: scheduler restore failed ({e}) — "
+                          f"falling back to last_epoch", flush=True)
+                    scheds[0].last_epoch = resumed_from + 1
+                    scheds[0]._step_count = resumed_from + 2
+            else:
+                # Old checkpoint (no sched state): the pre-fix
+                # fallback. Correct for plain cosine; wrong for
+                # warmup (the inner cosine restarts) — a warmup run
+                # resuming from an old checkpoint should restart fresh.
+                scheds[0].last_epoch = resumed_from + 1
+                scheds[0]._step_count = resumed_from + 2
             print(f"resumed from {ckpt_path} at step {resumed_from}",
                   flush=True)
         else:
@@ -433,7 +451,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             checkpoint.periodic_save(
                 prefix, model, opt, step, ckpt_interval,
                 extra={"rng": torch.get_rng_state(),
-                       "total_steps": steps})
+                       "total_steps": steps,
+                       # Scheduler state rides in extra (pipeline
+                       # fix, Nov 22 2026): restored on --resume so
+                       # a warmup run continues its schedule instead
+                       # of restarting from base LR.
+                       "sched": [s.state_dict() for s in scheds]})
         losses.append(loss.item())
         if eval_every and (step + 1) % eval_every == 0 \
                 and step + 1 < steps:

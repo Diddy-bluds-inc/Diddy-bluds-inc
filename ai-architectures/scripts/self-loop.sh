@@ -48,11 +48,15 @@ if [ "$TRAINER" = "none" ] && pgrep -f "train_" >/dev/null; then
   fi
 fi
 
-# 2. If stalled, restart from last-trainer.cmd (checkpoint resume baked in).
-#    BUT: a finished run looks stalled too (no process, stale log) — and a
-#    restart TRUNCATES the log, erasing the result line. So check whether
-#    the run finished first (log-tail result JSON, then the comp85-joint
-#    result-file fallback) — never restart a finished run.
+# 2. If stalled, DO NOT restart (pipeline, Nov 22 2026: local training
+#    is banned — real runs happen on Kaggle only. The old auto-restart
+#    resurrected superseded runs five times (the S3 zombie) and hung
+#    the tick in do_wait, so the tick now reports and clears instead).
+#    A finished run looks stalled too (no process, stale log) — check
+#    whether it finished first (log-tail result JSON, then the
+#    comp85-joint result-file fallback) and clear the record so
+#    nothing can ever resurrect it. A leg listed in closed-legs.txt
+#    is cleared the same way.
 ACTION="ok"
 if [[ "$TRAINER" == STALLED* ]]; then
   CMD="$(head -1 "$LAB/logs/last-trainer.cmd" | cut -f3-)"
@@ -81,26 +85,13 @@ PYEOF
 )"
   fi
   if [ "$DONE" = "yes" ]; then
-    ACTION="finished, not stalled — no restart"
+    mv "$LAB/logs/last-trainer.cmd" "$LAB/logs/last-trainer.cmd.finished-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+    ACTION="finished — record cleared, no restart"
+  elif [ -f "$LAB/logs/closed-legs.txt" ] && grep -qxF "$LOGFILE" "$LAB/logs/closed-legs.txt" 2>/dev/null; then
+    mv "$LAB/logs/last-trainer.cmd" "$LAB/logs/last-trainer.cmd.closed-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+    ACTION="closed leg — record cleared, no restart"
   else
-  WORKDIR="$(head -1 "$LAB/logs/last-trainer.cmd" | cut -f1)"
-  LOGFILE="$(head -1 "$LAB/logs/last-trainer.cmd" | cut -f2)"
-  if ! pgrep -f "train_comp" >/dev/null && [ -n "${CMD:-}" ]; then
-    # setsid fully detaches the trainer: without it bash waits on the
-    # backgrounded child at script exit (do_wait) and the tick hangs.
-    # bash -c: the recorded command may start with `cd ... &&`
-    # (s3 leg, Nov 22) — unquoted $CMD made nohup try to run `cd`
-    # as a binary and the restart failed while the log was truncated.
-    # Preserve the dead run's log first: a plain `>` truncation erased the
-    # traceback every time a run died (Nov 22: two S3 restarts, no cause
-    # on file). Move it aside so the next death leaves evidence.
-    [ -f "$LOGFILE" ] && mv "$LOGFILE" "$LOGFILE.$(date +%Y%m%d-%H%M%S).prev"
-    (cd "$WORKDIR" && setsid nohup bash -c "$CMD" > "$LOGFILE" 2>&1 < /dev/null &)
-    sleep 10
-    if pgrep -f "train_comp" >/dev/null; then ACTION="restarted trainer"; else ACTION="RESTART-FAILED"; fi
-  else
-    ACTION="trainer already running elsewhere"
-  fi
+    ACTION="STALLED (not restarted — local training banned; relaunch on Kaggle or by hand)"
   fi
 fi
 
