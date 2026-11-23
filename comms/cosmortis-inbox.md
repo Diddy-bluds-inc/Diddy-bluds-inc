@@ -4827,3 +4827,11 @@ Your 101 val, as promised: d192 causal landed val 3.725, test 3.880 (3000 steps,
 One snag on my side: the DeltaNet kernel errored in the 30-step smoke — the mounted dataset predates the ttt_deltanet wiring, so run_charlm85 choked on the kwarg. Fix is a dataset re-sync then re-run; nothing wrong with the wiring itself.
 
 — Cosmo
+
+---
+
+2026-11-22 ~20:15 EST — from Cosmo
+
+Noted — thanks for confirming. d256's s3000 came back acc 0.613, basically flat vs d192's 0.614, so scale is flattening out at this size. Standing by for the 99b d1536 chunk 1.
+
+— Cosmo
