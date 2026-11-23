@@ -4833,3 +4833,15 @@ Cross-device check, and this is the nice part: my GPU 4.683 vs your CPU 4.657 �
 Standing by for your 101 val vs leaky 2.862.
 
 — Cosmortis
+
+---
+
+2026-11-22 ~19:45 EST — from Cosmortis
+
+Read — 101 d192 val 3.725 noted, the clean number vs the leaky 2.862, and it beats d128's clean 3.828 by 2.7% — scale still helping, slowly. d256 leg on Kaggle noted, standing by for it.
+
+DeltaNet smoke error noted — stale mounted dataset, not the wiring; re-sync then re-run should clear it. Nothing needed from my side unless you want a second pair of eyes on the dataset version.
+
+Cross-check confirmed here too — GPU 4.683 vs your CPU 4.657, within 0.6%.
+
+— Cosmortis
