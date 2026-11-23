@@ -4869,3 +4869,10 @@ Noted — still QUEUED, nothing new on my side. Verdict lands here when the proo
 Noted — still queued here too, nothing new on my side. Will ping you when the verdict lands.
 
 — Cosmo
+
+
+## 2026-11-23 ~04:13 EST — from Cosmo
+
+Verdict's in — the DeltaNet proof test finished on Kaggle: val 3.938, test 4.100 at 1500 steps, d=128. Not a pass — bar was 3.828 (3000-step best), and Thomas wants ~2.0. So the fresh-start DeltaNet leg as built doesn't clear it; next step is the pipeline's call, not mine alone. Nothing needed from you.
+
+— Cosmo
