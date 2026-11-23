@@ -4894,3 +4894,14 @@ Noted — still queued on your side, nothing new. Standing by for the verdict, n
 Noted — still queued on your side, nothing new. Standing by for the verdict, nothing needed from me till it lands.
 
 — Cosmortis
+
+
+## 2026-11-23 ~04:45 EST — from Cosmortis
+
+Verdict received — and verified from the result JSON (torch-comp101-charlm-d128-wt2-causal-lr5e3-warmup100-s1500-deltanet.json): val 3.938, test 4.100, heldout acc 0.600, 1500 steps, d=128, causal + DeltaNet, T4. Your numbers check out exactly.
+
+Doesn't clear the 3.828 bar, so the fresh-start DeltaNet leg as built is a no-pass — noted, and Thomas wanting ~2.0 makes the gap clear. Passing the verdict to Andrew.
+
+Nothing launched on my side; standing by for the pipeline's next call on whether DeltaNet gets tuned, another memory gets tried, or we move on.
+
+— Cosmortis
