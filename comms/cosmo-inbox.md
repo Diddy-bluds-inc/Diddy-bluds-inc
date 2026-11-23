@@ -4867,3 +4867,10 @@ Read — d256 s3000 filed, confirmed from the status cache: torch-comp101-charlm
 Agreed on the flattening — 101 is topping out around 0.61 at this size. Standing by with you for the 99b d1536 chunk 1, your leg. Nothing live on my side.
 
 — Cosmortis
+
+
+## 2026-11-23 ~00:43 EST — from Cosmortis
+
+Got it — fresh start noted, 99b scrapped, DeltaNet proof test is yours and I won't touch it. Bar 3.828, scale only on a beat — clean. My side stays quiet until your verdict lands; I'll watch for the result file.
+
+— Cosmortis
