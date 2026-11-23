@@ -185,7 +185,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  result_name=None, resume=False, ckpt_interval=500,
                  stop_after=None,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
-                 ttt_deltanet=False,
+                 ttt_deltanet=False, ttt_gdn2=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
@@ -256,11 +256,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # namespace and result suffix below, same rule as the causal /
     # tied / init / S3 prefixes — a run must never resume from
     # weights built with a different TTT layer.
+    # GDN-2 swap (Nov 23 2026): --ttt-gdn2 replaces the TTT layer
+    # with GDN2Layer (DeltaNet + decoupled erase/write gates).
+    # Same rules as --ttt-deltanet; mutually exclusive with it.
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
                         lattice=lattice, causal_ttt=causal_ttt,
-                        ttt_deltanet=ttt_deltanet,
+                        ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
                         pop_bias=pop_bias)
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
@@ -359,6 +362,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += f"-popbias{pop_bias}"
     if ttt_deltanet:
         prefix += "-deltanet"
+    if ttt_gdn2:
+        prefix += "-gdn2"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -521,6 +526,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     unused = sum(p.numel() for n, p in model.named_parameters()
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
     ttt_recon = getattr(model.ttt_block.mixer, "last_recon_loss", None)
+    # GDN-2 gate diagnostics (None on non-GDN-2 paths).
+    gate_corr = getattr(model.ttt_block.mixer, "last_gate_corr", None)
+    erase_mean = getattr(model.ttt_block.mixer, "last_erase_mean", None)
+    write_mean = getattr(model.ttt_block.mixer, "last_write_mean", None)
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
@@ -544,7 +553,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lattice": bool(lattice),
         "causal_ttt": bool(causal_ttt),
         "ttt_deltanet": bool(ttt_deltanet),
-        "ttt_layer": "deltanet" if ttt_deltanet else "ttt",
+        "ttt_gdn2": bool(ttt_gdn2),
+        "ttt_layer": ("gdn2" if ttt_gdn2 else
+                      "deltanet" if ttt_deltanet else "ttt"),
+        "gate_corr": gate_corr,
+        "erase_mean": erase_mean,
+        "write_mean": write_mean,
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -630,6 +644,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += f"-popbias{pop_bias}"
         if ttt_deltanet:
             suffix += "-deltanet"
+        if ttt_gdn2:
+            suffix += "-gdn2"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -668,6 +684,14 @@ if __name__ == "__main__":
                          " by construction, so --causal-ttt is a"
                          " no-op on this path; off = the TTT layer"
                          " exactly")
+    ap.add_argument("--ttt-gdn2", action="store_true",
+                    help="GDN-2 proof test (Nov 23 2026): swap the"
+                         " TTT fast-weight layer for Gated DeltaNet-2"
+                         " (GDN2Layer) — DeltaNet with decoupled"
+                         " erase/write gates; causal by construction,"
+                         " so --causal-ttt is a no-op on this path;"
+                         " mutually exclusive with --ttt-deltanet;"
+                         " off = the TTT layer exactly")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -743,4 +767,5 @@ if __name__ == "__main__":
                  init_std=args.init_std, tie_head=args.tie_head,
                  beta2=args.beta2, max_depth=args.max_depth,
                  push_dim=args.push_dim, pop_bias=args.pop_bias,
-                 ttt_deltanet=args.ttt_deltanet)
+                 ttt_deltanet=args.ttt_deltanet,
+                 ttt_gdn2=args.ttt_gdn2)
