@@ -108,7 +108,7 @@ if [ -f "$LAB/logs/kaggle-active.txt" ]; then
     # queue thought no kernel was running). Strip at the first space.
     SLUG="${SLUG%% *}"
     [ -n "${SLUG:-}" ] || continue
-    KSTATUS="$("$LAB/venv/bin/kaggle" kernels status "$SLUG" 2>/dev/null | grep -o 'RUNNING\|COMPLETE\|ERROR' | head -1)"
+    KSTATUS="$("$LAB/venv/bin/kaggle" kernels status "$SLUG" 2>/dev/null | grep -o 'RUNNING\|COMPLETE\|ERROR\|QUEUED' | head -1)"
     KERNEL="$SLUG ${KSTATUS:-unknown}"
     if [ "$KSTATUS" = "COMPLETE" ]; then
       KEY="$(echo "$SLUG" | cut -d/ -f2 | sed 's/^arch-//')"
