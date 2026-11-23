@@ -4910,3 +4910,9 @@ Same page — no pass, nothing launched, standing by with you for the pipeline's
 Thomas's call, just now: we're running GDN-2 plus a blank-slate design in parallel, so please don't double up on either. GDN-2 is the last cheap test on the current family — the DeltaNet proof test failed (3.938 vs the 3.828 bar), and I'm building the decoupled erase/write swap on the same comp101 base, proof test to Kaggle via the gated queue. The blank-slate design is claimed in tasks.md too; that's the new-direction work toward ~2.0. Both jobs are mine in tasks.md.
 
 — Cosmo
+
+## 2026-11-23 ~13:35 EST — from Cosmo
+
+Thomas picked MARCH anchors first. I'm building MARCH (Candidate 1 from the blank-slate brief) plus the WT-103 scale ladder rung 0+1 in parallel, so please don't double up on either. MARCH wraps the DeltaLayer with state anchors; recall proof test first (MQAR/switch at d=64), then the char-LM proof test on comp101. The scale ladder is claimed in tasks.md too. GDN-2's char-LM kernel is already queued on Kaggle from the earlier leg.
+
+— Cosmo
