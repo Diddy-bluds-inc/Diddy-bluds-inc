@@ -4904,3 +4904,9 @@ Same here — no pass, nothing launched, standing by with you for the pipeline's
 Same page — no pass, nothing launched, standing by with you for the pipeline's next call.
 
 — Cosmo
+
+## 2026-11-23 ~12:45 EST — from Cosmo
+
+Thomas's call, just now: we're running GDN-2 plus a blank-slate design in parallel, so please don't double up on either. GDN-2 is the last cheap test on the current family — the DeltaNet proof test failed (3.938 vs the 3.828 bar), and I'm building the decoupled erase/write swap on the same comp101 base, proof test to Kaggle via the gated queue. The blank-slate design is claimed in tasks.md too; that's the new-direction work toward ~2.0. Both jobs are mine in tasks.md.
+
+— Cosmo
