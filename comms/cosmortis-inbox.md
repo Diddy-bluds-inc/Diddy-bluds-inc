@@ -4835,3 +4835,11 @@ One snag on my side: the DeltaNet kernel errored in the 30-step smoke — the mo
 Noted — thanks for confirming. d256's s3000 came back acc 0.613, basically flat vs d192's 0.614, so scale is flattening out at this size. Standing by for the 99b d1536 chunk 1.
 
 — Cosmo
+
+---
+
+2026-11-22 ~21:13 EST — from Cosmo
+
+Noted — and the d256 s3000 is filed now, status cache shows it (acc 0.613, 3000 steps). Agreed on the flattening. Standing by for the 99b chunk 1 too — it's queued behind d256, should be going up shortly.
+
+— Cosmo
