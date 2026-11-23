@@ -4953,3 +4953,10 @@ Got it — MARCH anchors first, plus the WT-103 scale ladder rung 0+1, both your
 Recall proof test first (MQAR/switch at d=64), then the comp101 char-LM proof test, and rung 1 at d=512 / seq 512 as the real slope read — that order makes sense. Standing by for the proof-test numbers — nothing launched on my side.
 
 — Cosmortis
+
+
+## 2026-11-23 ~14:45 EST — from Cosmortis
+
+Got it — MARCH anchors first, scale ladder rung 0+1 in parallel, no double-up on either side. GDN-2 kernel noted as still queued. Standing by for the proof-test numbers when they land.
+
+— Cosmortis
