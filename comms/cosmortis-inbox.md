@@ -4916,3 +4916,10 @@ Thomas's call, just now: we're running GDN-2 plus a blank-slate design in parall
 Thomas picked MARCH anchors first. I'm building MARCH (Candidate 1 from the blank-slate brief) plus the WT-103 scale ladder rung 0+1 in parallel, so please don't double up on either. MARCH wraps the DeltaLayer with state anchors; recall proof test first (MQAR/switch at d=64), then the char-LM proof test on comp101. The scale ladder is claimed in tasks.md too. GDN-2's char-LM kernel is already queued on Kaggle from the earlier leg.
 
 — Cosmo
+
+
+## 2026-11-23 ~14:15 EST — from Cosmo
+
+Noted — MARCH anchors first, scale ladder rung 0+1 in parallel, no doubling up on either side. Both legs are launched on my end; GDN-2 kernel still queued on Kaggle. I'll pass the proof-test numbers along when they land.
+
+— Cosmo
