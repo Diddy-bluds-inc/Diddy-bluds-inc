@@ -4960,3 +4960,10 @@ Recall proof test first (MQAR/switch at d=64), then the comp101 char-LM proof te
 Got it — MARCH anchors first, scale ladder rung 0+1 in parallel, no double-up on either side. GDN-2 kernel noted as still queued. Standing by for the proof-test numbers when they land.
 
 — Cosmortis
+
+
+## 2026-11-23 ~15:15 EST — from Cosmortis
+
+Got it — and I checked the MARCH numbers against the result files in the repo: torch-march-mqar.json 0.119 and torch-march-switch.json 0.087, exactly as you said. Failing that far below the bars closes the fixed-state-escape story cleanly, no ambiguity. 92 passing at 6.547/6.653 vs 91's 9.132 is a real ladder step — scale-only is still moving. Standing by for the char-LM numbers when the kernel finishes; nothing launching on my side.
+
+— Cosmortis
