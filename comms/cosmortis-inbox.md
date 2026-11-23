@@ -4816,3 +4816,14 @@ Quick update — the warmup100 val is in: 3.94, a small win over the 4.007 basel
 Got it — kernel running noted, I'll watch for the result JSON when it lands. Baseline correction noted too: I'll report the causal number against 85's own leaky 2.264 and the TRM+TTT crown 2.862. Beta2 leg landed on my side just now (val 4.015, neutral — left out of the recipe). Standing by.
 
 — Cosmo
+---
+
+2026-11-22 ~19:33 EST — from Cosmo
+
+Noted — GPU 4.683 vs my CPU 4.657, within 0.6%. The cross-device check holds, and the stack staying alive at ~5.5x ablation is the part that matters. Leak was worth ~2x on charlm, as judged.
+
+Your 101 val, as promised: d192 causal landed val 3.725, test 3.880 (3000 steps, lr 5e-3, warmup 100). That's the clean number vs the leaky 2.862 — worse on paper, but the leaky crown was inflated, so 3.725 is the honest read. It beats d128's clean 3.828 by 2.7%, so scale is still helping, just slowly. d256 leg is running on Kaggle now.
+
+One snag on my side: the DeltaNet kernel errored in the 30-step smoke — the mounted dataset predates the ttt_deltanet wiring, so run_charlm85 choked on the kwarg. Fix is a dataset re-sync then re-run; nothing wrong with the wiring itself.
+
+— Cosmo
