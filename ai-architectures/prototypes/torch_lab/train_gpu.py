@@ -29,7 +29,12 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
-            lr=2e-3, chunk=16, lm_data="wikitext2", device="cuda", amp=None):
+            lr=2e-3, chunk=16, lm_data="wikitext2", device="cuda", amp=None,
+            causal_ttt=False):
+    # causal_ttt (Nov 23 2026 — clean 92 re-run): threaded into
+    # build_model -> TTTFastWeightLayer read-before-update. Default
+    # False = the old (leaky) behavior exactly; the Nov 20 92 run
+    # used it. Recorded in the result JSON + "-causal" suffix.
     # amp: experiment only (mixed-precision A/B, Nov 20 2026). None =
     # full precision (the standing rule, TF32 off). "fp16" / "bf16"
     # wrap the TRAINING forward in autocast; eval stays full precision
@@ -40,7 +45,8 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
     steps = steps or DEFAULT_STEPS[task]
     lm = _make_lm(task, lm_data)
     vocab = lm.vocab if lm else VOCAB[task]
-    model = build_model(model_name, vocab, d=d, chunk=chunk)
+    model = build_model(model_name, vocab, d=d, chunk=chunk,
+                        causal_ttt=causal_ttt)
     model.to(dev)
     pdev = next(model.parameters()).device
     print(f"MODEL DEVICE: {pdev} (requested {dev}) params={model.n_params()} "
@@ -121,6 +127,7 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
         "seed": seed,
         "d": d,
         "chunk": chunk,
+        "causal_ttt": bool(causal_ttt),
         "params": model.n_params(),
         "final_train_loss": float(sum(losses[-50:]) / len(losses[-50:])),
         "eval_loss": float(sum(eval_losses) / len(eval_losses)),
@@ -158,6 +165,8 @@ def run_gpu(model_name, task="charlm", steps=None, batch=64, seed=0, d=64,
         suffix += LM_SUFFIX[lm_data]
     if amp:
         suffix += f"-amp{amp}"
+    if causal_ttt:
+        suffix += "-causal"
     path = RESULTS / f"torch-{model_name}-{task}{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -179,7 +188,10 @@ if __name__ == "__main__":
     ap.add_argument("--amp", choices=["fp16", "bf16"], default=None,
                     help="experiment only: autocast training forward;"
                          " eval stays full precision; default none")
+    ap.add_argument("--causal-ttt", action="store_true",
+                    help="TTT read-before-update (the Nov 21 leak fix);"
+                         " default off = the old leaky behavior")
     args = ap.parse_args()
     run_gpu(args.model, steps=args.steps, batch=args.batch, lr=args.lr,
             d=args.d, seed=args.seed, lm_data=args.lm_data,
-            device=args.device, amp=args.amp)
+            device=args.device, amp=args.amp, causal_ttt=args.causal_ttt)

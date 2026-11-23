@@ -39,22 +39,24 @@ DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "sw
                  "mqar16": 2000, "multihop": 2000, "modadd": 2000}
 
 
-def _make_lm(task, lm_data):
+def _make_lm(task, lm_data, seq_len=128):
     """CharLM for the task. lm_data 'tiny' = stock Tiny
     Shakespeare (single file, 90/10 split). 'wikitext2' =
     WikiText-2 probe (survey/wikitext2-probe.md): official
     train/valid split, union vocab train+valid+test (1,153
-    chars), test held out for confirmation only."""
+    chars), test held out for confirmation only. seq_len=128 is
+    the stock default (bit-identical to the old path); rung 1
+    (Nov 23 2026) passes 512."""
     if task != "charlm":
         return None
     if lm_data == "wikitext2":
         return CharLM(WT2_DIR / "train.txt",
                       val_path=WT2_DIR / "valid.txt",
-                      test_path=WT2_DIR / "test.txt")
+                      test_path=WT2_DIR / "test.txt", seq_len=seq_len)
     if lm_data == "wikitext103":
         return CharLM(WT103_DIR / "train.txt",
                       val_path=WT103_DIR / "valid.txt",
-                      test_path=WT103_DIR / "test.txt")
+                      test_path=WT103_DIR / "test.txt", seq_len=seq_len)
     return CharLM(DATA)
 
 
@@ -288,6 +290,11 @@ def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16,
                 result["alloc_gate"] = obj.last_alloc_gate
                 result["free_gate"] = obj.last_free_gate
                 result["linkage_use"] = obj.last_linkage_use
+            if hasattr(obj, "last_anchor_count"):
+                # MARCH anchors (candidate 1): routing diagnostics.
+                result["anchor_count"] = obj.last_anchor_count
+                result["null_rate"] = obj.last_null_rate
+                result["route_entropy"] = obj.last_route_entropy
         if hasattr(layer, "last_feedback_scale"):
             result["feedback_scale"] = layer.last_feedback_scale
         if hasattr(layer, "last_z_delta"):

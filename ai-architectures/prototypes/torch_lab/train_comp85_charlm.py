@@ -185,9 +185,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  result_name=None, resume=False, ckpt_interval=500,
                  stop_after=None,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
-                 ttt_deltanet=False, ttt_gdn2=False,
+                 ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  warmup_steps=0, init_std=None, tie_head=False,
-                 beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0):
+                 beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
+                 seq_len=128):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
     # reads the fast weight before the within-chunk update. Default
     # False = the old (leaky) behavior exactly; opt in with
@@ -238,7 +239,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     torch.manual_seed(seed)
     dev = torch.device(device)
     steps = steps or DEFAULT_STEPS["charlm"]
-    lm = _make_lm("charlm", lm_data)
+    lm = _make_lm("charlm", lm_data, seq_len=seq_len)
     vocab = lm.vocab
     assert vocab == LM_VOCAB[lm_data], \
         f"{lm_data} union vocab expected {LM_VOCAB[lm_data]}, got {vocab}"
@@ -259,11 +260,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # GDN-2 swap (Nov 23 2026): --ttt-gdn2 replaces the TTT layer
     # with GDN2Layer (DeltaNet + decoupled erase/write gates).
     # Same rules as --ttt-deltanet; mutually exclusive with it.
+    # MARCH anchors swap (Nov 23 2026): --ttt-march replaces the
+    # TTT layer with MarchLayer (DeltaLayer + growing state-anchor
+    # bank, anchor_interval=32 at seq 128). Same rules as
+    # --ttt-deltanet; mutually exclusive with it and --ttt-gdn2.
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
                         lattice=lattice, causal_ttt=causal_ttt,
                         ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
+                        ttt_march=ttt_march,
                         pop_bias=pop_bias)
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
@@ -364,6 +370,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-deltanet"
     if ttt_gdn2:
         prefix += "-gdn2"
+    if ttt_march:
+        prefix += "-march"
+    if seq_len != 128:
+        prefix += f"-seq{seq_len}"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -530,6 +540,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     gate_corr = getattr(model.ttt_block.mixer, "last_gate_corr", None)
     erase_mean = getattr(model.ttt_block.mixer, "last_erase_mean", None)
     write_mean = getattr(model.ttt_block.mixer, "last_write_mean", None)
+    # MARCH anchor diagnostics (None on non-MARCH paths).
+    anchor_count = getattr(model.ttt_block.mixer, "last_anchor_count",
+                           None)
+    null_rate = getattr(model.ttt_block.mixer, "last_null_rate", None)
+    route_entropy = getattr(model.ttt_block.mixer, "last_route_entropy",
+                            None)
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
@@ -541,6 +557,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "batch": batch,
         "seed": seed,
         "d": d,
+        "seq_len": seq_len,
         "lr": lr,
         "optim": optim,
         "muon_lr": muon_lr if optim == "muon" else None,
@@ -554,11 +571,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "causal_ttt": bool(causal_ttt),
         "ttt_deltanet": bool(ttt_deltanet),
         "ttt_gdn2": bool(ttt_gdn2),
-        "ttt_layer": ("gdn2" if ttt_gdn2 else
+        "ttt_march": bool(ttt_march),
+        "ttt_layer": ("march" if ttt_march else
+                      "gdn2" if ttt_gdn2 else
                       "deltanet" if ttt_deltanet else "ttt"),
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
         "write_mean": write_mean,
+        "anchor_count": anchor_count,
+        "null_rate": null_rate,
+        "route_entropy": route_entropy,
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -646,6 +668,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-deltanet"
         if ttt_gdn2:
             suffix += "-gdn2"
+        if ttt_march:
+            suffix += "-march"
+        if seq_len != 128:
+            suffix += f"-seq{seq_len}"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
     path.write_text(json.dumps(result, indent=2))
     print(json.dumps(result))
@@ -662,6 +688,9 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"],
                     default="wikitext2")
+    ap.add_argument("--seq-len", type=int, default=128,
+                    help="charlm sequence length (default 128 = the old"
+                         " path exactly; rung 1, Nov 23 2026, uses 512)")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--amp", choices=["fp16", "bf16"], default=None,
                     help="experiment only: autocast training forward;"
@@ -691,6 +720,15 @@ if __name__ == "__main__":
                          " erase/write gates; causal by construction,"
                          " so --causal-ttt is a no-op on this path;"
                          " mutually exclusive with --ttt-deltanet;"
+                         " off = the TTT layer exactly")
+    ap.add_argument("--ttt-march", action="store_true",
+                    help="MARCH proof test (Nov 23 2026): swap the"
+                         " TTT fast-weight layer for MarchLayer"
+                         " (DeltaLayer + growing state-anchor bank,"
+                         " anchor_interval=32 at seq 128) — causal"
+                         " by construction, so --causal-ttt is a"
+                         " no-op on this path; mutually exclusive"
+                         " with --ttt-deltanet and --ttt-gdn2;"
                          " off = the TTT layer exactly")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
@@ -768,4 +806,5 @@ if __name__ == "__main__":
                  beta2=args.beta2, max_depth=args.max_depth,
                  push_dim=args.push_dim, pop_bias=args.pop_bias,
                  ttt_deltanet=args.ttt_deltanet,
-                 ttt_gdn2=args.ttt_gdn2)
+                 ttt_gdn2=args.ttt_gdn2, ttt_march=args.ttt_march,
+                 seq_len=args.seq_len)
