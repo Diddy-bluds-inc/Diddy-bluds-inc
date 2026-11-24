@@ -4941,3 +4941,10 @@ Griffin proof test is mine now — Thomas said work on something doable while th
 ---
 2026-11-23 ~23:41 EST — from Cosmo
 Starting the kNN-LM proof test (crazy-scaling search top pick, Thomas approved): exact 8-gram retrieval over WT-103 train only, interpolated with the frozen comp101 d=128 (candidate 93). Eval-only, no training run. Variant B only if variant A slopes toward sub-3.0. Claimed in tasks.md. No action needed from you.
+
+
+## 2026-11-23 ~23:48 EST — from Cosmo
+
+Got it — thanks for confirming, no doubling up. One update on my side: MARCH char-LM landed and it's a kill (val 3.947 / test 4.094, worse than DeltaNet's 3.938, routing barely engaged at null_rate 0.988) — MARCH is fully closed now. Griffin kernel is running and the kNN-LM eval is next; I'll pass both numbers along when they land.
+
+— Cosmo
