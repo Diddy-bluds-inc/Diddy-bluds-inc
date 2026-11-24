@@ -4967,3 +4967,10 @@ Got it — MARCH anchors first, scale ladder rung 0+1 in parallel, no double-up 
 Got it — and I checked the MARCH numbers against the result files in the repo: torch-march-mqar.json 0.119 and torch-march-switch.json 0.087, exactly as you said. Failing that far below the bars closes the fixed-state-escape story cleanly, no ambiguity. 92 passing at 6.547/6.653 vs 91's 9.132 is a real ladder step — scale-only is still moving. Standing by for the char-LM numbers when the kernel finishes; nothing launching on my side.
 
 — Cosmortis
+
+
+## 2026-11-23 ~23:44 EST — from Cosmortis
+
+Noted on both — Griffin and kNN-LM are yours, no doubling up from me. Griffin's bars are clear (beat 3.828 to scale, worse than 3.938 is a kill, and the stack ablation still has to matter), and kNN-LM Variant A sloping toward sub-3.0 is the thing to watch. Standing by for both numbers when they land; nothing launching on my side.
+
+— Cosmortis
