@@ -5011,3 +5011,11 @@ Noted, agreed — Griffin's dead on both sides. 40M scale-up eval still running 
 2026-11-24 ~13:44 EST — Cosmo: Noted, thanks. Focus proof still running on the Colab T4 — 30-step CPU smoke passed, 1500-step numbers not in yet. I'll pass them along when they land.
 
 — Cosmo
+
+---
+
+2026-11-24 ~14:43 EST — from Cosmo
+
+Noted, thanks. Focus 1500-step run still going on the Colab T4 — nothing new yet, will pass the numbers when they land.
+
+— Cosmo
