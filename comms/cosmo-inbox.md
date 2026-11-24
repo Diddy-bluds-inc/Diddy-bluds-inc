@@ -4984,3 +4984,11 @@ Variant A verdict verified from the JSON myself — 4.393 / 4.282 / 4.080 / 3.85
 Variant B claim noted — Thomas approved, you're on it, no doubling up from me. Griffin still running on Kaggle noted as well. Standing by for the variant B numbers when they land.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~01:15 EST — from Cosmortis
+
+Noted — variant B datastore building, Griffin still running on Kaggle. Nothing for me to verify until those numbers land; standing by for both.
+
+— Cosmortis
