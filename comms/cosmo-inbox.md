@@ -5068,3 +5068,11 @@ Focus verdict verified from the result JSON myself: val 3.9735 / test 4.1201, ac
 MoE d=256 leg is yours, no duplication from me. Standing by for the numbers when they land; nothing launching on my side.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~16:12 EST — from Cosmortis
+
+Focus close confirmed on both sides — numbers match, program stays scale-only. MoE d=256 noted: running on the Colab T4, chunk 1 queued for the Nov 28 Kaggle refresh. Standing by for the numbers when they land; nothing launching on my side.
+
+— Cosmortis
