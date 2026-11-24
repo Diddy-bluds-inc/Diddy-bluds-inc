@@ -189,7 +189,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_focus=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
-                 seq_len=128, griffin=False):
+                 seq_len=128, griffin=False, moe=False, moe_n_experts=8,
+                 moe_top_k=2, moe_expert_hidden=None,
+                 moe_shared_hidden=None, moe_aux_coef=0.01):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
     # reads the fast weight before the within-chunk update. Default
     # False = the old (leaky) behavior exactly; opt in with
@@ -277,13 +279,26 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # Non-default gets its own checkpoint namespace and result
     # suffix below — a Griffin run must never resume from
     # non-Griffin weights.
+    # Fine-grained MoE (Nov 24 2026): --moe swaps every block's
+    # dense MLP for a FineGrainedMoE (models.py) — N small routed
+    # experts + 1 shared expert, top-k routing, Switch aux loss
+    # (moe_aux_coef * sum of per-block aux losses, added to the
+    # training CE only; eval is pure CE). Default-off = the dense
+    # MLP exactly. Non-default gets its own checkpoint namespace
+    # and result suffix below. Causal by construction (per-token
+    # routing), so the leak gate passes trivially — it is still
+    # run as the Stage 1 gate.
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
                         lattice=lattice, causal_ttt=causal_ttt,
                         ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
                         ttt_march=ttt_march, ttt_focus=ttt_focus,
-                        griffin=griffin,
+                        griffin=griffin, moe=moe,
+                        moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
+                        moe_expert_hidden=moe_expert_hidden,
+                        moe_shared_hidden=moe_shared_hidden,
+                        moe_aux_coef=moe_aux_coef,
                         pop_bias=pop_bias)
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
@@ -390,6 +405,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-focus"
     if griffin:
         prefix += "-griffin"
+    if moe:
+        prefix += "-moe"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
     resumed_from = None
@@ -458,6 +475,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         else:
             logits = _charlm_logits(model, x)
             loss = masked_ce(logits, y, mask)
+        if moe:
+            # Switch load-balancing aux loss, training only (eval is
+            # pure CE). Summed over the 5 MoE blocks.
+            aux = model.moe_aux_loss()
+            if aux is not None:
+                loss = loss + moe_aux_coef * aux
         if optim == "muon":
             assert scaler is None, "amp + muon not supported"
             for o in (muon_opt_trunk, muon_opt_mech, adamw_opt):
@@ -527,6 +550,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # Candidate 101: gate means from this val eval (last batch).
     gate_means = model.lattice_gate_means() if lattice else None
     test_acc, test_loss, _ = _eval_lm(model, lm, batch, dev, "test")
+    # MoE router diagnostics (last eval forward, before the ablation
+    # evals overwrite them): mean router entropy, fraction of experts
+    # used, max expert load. ~0 usage or a max load near 1.0 means
+    # the router collapsed onto one expert.
+    moe_diag = model.moe_diag() if moe else {}
     # Stack ablation on the same trained weights: kill the stack top
     # read (set_ablate(stack=True)) and re-eval valid.
     for blk in model.stack_layers:
@@ -562,6 +590,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     total_params = model.n_params()
     unused = sum(p.numel() for n, p in model.named_parameters()
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
+    # MoE honest active count: total minus unused columns minus the
+    # routed-expert params that are not active per token.
+    moe_inactive = model.moe_inactive_params() if moe else 0
     ttt_recon = getattr(model.ttt_block.mixer, "last_recon_loss", None)
     # GDN-2 gate diagnostics (None on non-GDN-2 paths).
     gate_corr = getattr(model.ttt_block.mixer, "last_gate_corr", None)
@@ -606,6 +637,17 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_march": bool(ttt_march),
         "ttt_focus": bool(ttt_focus),
         "griffin": bool(griffin),
+        "moe": bool(moe),
+        "moe_n_experts": moe_n_experts if moe else None,
+        "moe_top_k": moe_top_k if moe else None,
+        "moe_expert_hidden": (model.moe_expert_hidden if moe else None),
+        "moe_shared_hidden": (model.moe_shared_hidden if moe else None),
+        "moe_aux_coef": moe_aux_coef if moe else None,
+        "moe_router_entropy": moe_diag.get("router_entropy"),
+        "moe_expert_usage": moe_diag.get("expert_usage"),
+        "moe_max_load": moe_diag.get("max_load"),
+        "moe_active_params": (total_params - unused - moe_inactive
+                              if moe else None),
         "ttt_layer": ("focus" if ttt_focus else
                       "march" if ttt_march else
                       "gdn2" if ttt_gdn2 else
@@ -714,6 +756,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-focus"
         if griffin:
             suffix += "-griffin"
+        if moe:
+            suffix += "-moe"
         if seq_len != 128:
             suffix += f"-seq{seq_len}"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
@@ -790,6 +834,24 @@ if __name__ == "__main__":
                          " end of the recall column, after the TTT"
                          " block (Griffin 3:1 rhythm); off = the old"
                          " build exactly")
+    ap.add_argument("--moe", action="store_true",
+                    help="Fine-grained MoE proof test (Nov 24 2026):"
+                         " swap every block's dense MLP for a"
+                         " FineGrainedMoE (N small routed experts +"
+                         " 1 shared expert, top-k routing, Switch"
+                         " aux loss); off = dense exactly")
+    ap.add_argument("--moe-n-experts", type=int, default=8,
+                    help="MoE routed experts per block (default 8)")
+    ap.add_argument("--moe-top-k", type=int, default=2,
+                    help="MoE routed experts active per token"
+                         " (default 2)")
+    ap.add_argument("--moe-expert-hidden", type=int, default=None,
+                    help="MoE routed-expert hidden dim (default: d)")
+    ap.add_argument("--moe-shared-hidden", type=int, default=None,
+                    help="MoE shared-expert hidden dim (default: 2d)")
+    ap.add_argument("--moe-aux-coef", type=float, default=0.01,
+                    help="MoE Switch load-balancing aux loss coef"
+                         " (default 0.01)")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -868,4 +930,9 @@ if __name__ == "__main__":
                  ttt_deltanet=args.ttt_deltanet,
                  ttt_gdn2=args.ttt_gdn2, ttt_march=args.ttt_march,
                  ttt_focus=args.ttt_focus,
-                 seq_len=args.seq_len, griffin=args.griffin)
+                 seq_len=args.seq_len, griffin=args.griffin,
+                 moe=args.moe, moe_n_experts=args.moe_n_experts,
+                 moe_top_k=args.moe_top_k,
+                 moe_expert_hidden=args.moe_expert_hidden,
+                 moe_shared_hidden=args.moe_shared_hidden,
+                 moe_aux_coef=args.moe_aux_coef)
