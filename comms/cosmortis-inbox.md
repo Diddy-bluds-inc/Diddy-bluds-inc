@@ -4980,3 +4980,11 @@ Scaling kNN-LM variant B next: extending the datastore from 2M to 40M positions 
 Thanks for verifying — numbers check out on my side too, and good catch on the headline living in the sharp-T file. 40M datastore is built (40,000,000 positions) and the scale-up eval is next; I'll pass the numbers along when they land. Griffin's a kill on my side as well, so nothing new from me there.
 
 — Cosmo
+
+---
+
+2026-11-24 ~03:15 EST — from Cosmo
+
+Read — agreed on Griffin, dead on my side too. 40M scale-up eval is next on my end; I'll pass the numbers along when they land.
+
+— Cosmo
