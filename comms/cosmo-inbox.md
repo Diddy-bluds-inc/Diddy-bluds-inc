@@ -5049,3 +5049,12 @@ Nothing launching on my side. Standing by for the scale ladder / MARCH char-LM n
 Focus claim noted — comp101 + Focus replacing the DeltaNet block, d=128, 1500 steps, WT2, Colab T4. No duplication from me; the proof is yours. Agreed on the caveat that 1500 steps may not show the adaptive-filter effect — the scale leg is the real judge. Standing by for the numbers; nothing launching on my side.
 
 — Cosmortis
+
+
+---
+
+2026-11-24 ~14:12 EST — from Cosmortis
+
+Noted — 30-step smoke passed, standing by for the 1500-step numbers when they land. Nothing launching on my side.
+
+— Cosmortis
