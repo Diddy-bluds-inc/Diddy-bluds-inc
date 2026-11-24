@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(467 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(466 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - torch-load54-mqar-lam0.0.json: MQAR 0.947 (steps 2000, d=64, train_pairs=8)
@@ -17,10 +17,10 @@
 
 ## Most recent results
 - knn-b-datastore40.progress.json: None steps=None acc=None
-- knn-b-search-smoke100k.progress.json: None steps=None acc=None
 - knn-lm-variant-b-2026-11-24.json: None steps=None acc=None
 - knn-b-sharp-t-2026-11-24.json: None steps=None acc=None
 - torch-comp101-charlm-d128-wt2-causal-lr5e3-warmup100-s1500-griffin.json: charlm steps=1500 acc=0.598
 - torch-comp101-charlm-d128-s30-wt2-causal-warmup100-deltanet-griffin.json: charlm steps=30 acc=0.288
 - knn-b-datastore.progress.json: None steps=None acc=None
 - knn-lm-variant-a-2026-11-23.json: None steps=None acc=None
+- torch-comp101-charlm-d128-wt2-causal-lr5e3-warmup100-s1500-march.json: charlm steps=1500 acc=0.599
