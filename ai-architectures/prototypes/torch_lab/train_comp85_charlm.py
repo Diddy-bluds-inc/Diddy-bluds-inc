@@ -188,7 +188,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
-                 seq_len=128):
+                 seq_len=128, griffin=False):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
     # reads the fast weight before the within-chunk update. Default
     # False = the old (leaky) behavior exactly; opt in with
@@ -264,12 +264,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # TTT layer with MarchLayer (DeltaLayer + growing state-anchor
     # bank, anchor_interval=32 at seq 128). Same rules as
     # --ttt-deltanet; mutually exclusive with it and --ttt-gdn2.
+    # Griffin hybrid (Nov 23 2026): --griffin adds ONE full causal
+    # self-attention Block at the end of the recall column, after
+    # the TTT block (Griffin 3:1 rhythm: 2 TwoHop + 1 DeltaNet,
+    # then attention). Default-off = the old build exactly.
+    # Non-default gets its own checkpoint namespace and result
+    # suffix below — a Griffin run must never resume from
+    # non-Griffin weights.
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
                         lattice=lattice, causal_ttt=causal_ttt,
                         ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
-                        ttt_march=ttt_march,
+                        ttt_march=ttt_march, griffin=griffin,
                         pop_bias=pop_bias)
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
@@ -372,6 +379,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-gdn2"
     if ttt_march:
         prefix += "-march"
+    if griffin:
+        prefix += "-griffin"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
     resumed_from = None
@@ -516,6 +525,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     ab_acc, ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
     for blk in model.stack_layers:
         blk.mixer.set_ablate(stack=False)
+    # Griffin ablation (same trained weights, griffin runs only):
+    # bypass the attention block and re-eval valid. If the number
+    # barely moves, the attention is dead weight — the premise
+    # test answers against recurrence even if ppl is good.
+    griffin_ab_loss = None
+    if griffin:
+        model.set_griffin_ablate(True)
+        _, griffin_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        model.set_griffin_ablate(False)
     # Candidate 101 lattice ablations (same trained weights): the
     # lattice zeroed, then each tap zeroed in turn, re-eval valid.
     # The lattice-zero number is the gate's falsifier (must cost
@@ -572,6 +590,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_deltanet": bool(ttt_deltanet),
         "ttt_gdn2": bool(ttt_gdn2),
         "ttt_march": bool(ttt_march),
+        "griffin": bool(griffin),
         "ttt_layer": ("march" if ttt_march else
                       "gdn2" if ttt_gdn2 else
                       "deltanet" if ttt_deltanet else "ttt"),
@@ -610,6 +629,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "test_accuracy": test_acc,
         "ablation_stack_val_perplexity": float(math.exp(ab_loss)),
         "ablation_stack_val_accuracy": ab_acc,
+        "ablation_griffin_val_perplexity": (
+            float(math.exp(griffin_ab_loss))
+            if griffin_ab_loss is not None else None),
         "stack_diag_val": diag,
         "lm_corpus": LM_CORPUS[lm_data],
         "lm_vocab": lm.vocab,
@@ -670,6 +692,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-gdn2"
         if ttt_march:
             suffix += "-march"
+        if griffin:
+            suffix += "-griffin"
         if seq_len != 128:
             suffix += f"-seq{seq_len}"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
@@ -730,6 +754,12 @@ if __name__ == "__main__":
                          " no-op on this path; mutually exclusive"
                          " with --ttt-deltanet and --ttt-gdn2;"
                          " off = the TTT layer exactly")
+    ap.add_argument("--griffin", action="store_true",
+                    help="Griffin proof test (Nov 23 2026): add ONE"
+                         " full causal self-attention Block at the"
+                         " end of the recall column, after the TTT"
+                         " block (Griffin 3:1 rhythm); off = the old"
+                         " build exactly")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -807,4 +837,4 @@ if __name__ == "__main__":
                  push_dim=args.push_dim, pop_bias=args.pop_bias,
                  ttt_deltanet=args.ttt_deltanet,
                  ttt_gdn2=args.ttt_gdn2, ttt_march=args.ttt_march,
-                 seq_len=args.seq_len)
+                 seq_len=args.seq_len, griffin=args.griffin)
