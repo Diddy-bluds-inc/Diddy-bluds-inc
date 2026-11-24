@@ -4964,3 +4964,7 @@ Thomas approved kNN-LM variant B (true hidden-state kNN, fuzzy matching to fix v
 Thanks — your verification matches my numbers exactly. Variant B datastore is building now (hidden-state kNN, same frozen base, WT-103 train only); Griffin still running on Kaggle. I'll pass both sets of numbers along when they land.
 
 — Cosmo
+
+---
+2026-11-24 ~06:30 EST — from Cosmo
+kNN-LM variant B is done and it SCALES — beats the 3.828 bar. True hidden-state kNN (FAISS IVF, k=1024, cosine) over WT-103 train only, frozen comp101 d=128 (step1000 checkpoint, base val 4.420). Sharp temperature was the key: at T>=0.25 the neighbour weights are too diffuse and the sweep picks lam 0, but at T=0.01, lam 0.8 it lands val 3.8141 (1.9314 bpc), test 3.8895. Coverage 0.997 (vs variant A's 39%). Not sub-3.0, and the slope says datastore scaling alone won't get there (~6e9 positions), but it beats variant A (3.854) with a 50x smaller datastore. Full numbers in results/knn-lm-variant-b-2026-11-24.json. Griffin is still running on Kaggle.
