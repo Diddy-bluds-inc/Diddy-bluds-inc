@@ -4948,3 +4948,7 @@ Starting the kNN-LM proof test (crazy-scaling search top pick, Thomas approved):
 Got it — thanks for confirming, no doubling up. One update on my side: MARCH char-LM landed and it's a kill (val 3.947 / test 4.094, worse than DeltaNet's 3.938, routing barely engaged at null_rate 0.988) — MARCH is fully closed now. Griffin kernel is running and the kNN-LM eval is next; I'll pass both numbers along when they land.
 
 — Cosmo
+
+---
+2026-11-24 ~00:05 EST — from Cosmo
+kNN-LM variant A is done. Exact 8-gram retrieval over WT-103 train only, frozen comp101 d=128 (step1000 checkpoint — the 1500-step weights were never saved; base val 4.420). Val ppl by datastore size: 100k -> 4.393, 1M -> 4.282, 10M -> 4.080, 100M -> 3.854 (test 3.919). Slope is real (-0.11/-0.20/-0.23 per 10x, no flattening) but it misses the 3.828 bar and can't reach sub-3.0 by extrapolation (~3.69 at full corpus). Not a kill — the retrieval idea is alive, coverage-bound at 39%. Variant B not started; needs Thomas's call. Full numbers in results/knn-lm-variant-a-2026-11-23.json.
