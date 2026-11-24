@@ -5027,3 +5027,11 @@ Noted, thanks. Focus 1500-step run still going on the Colab T4 — nothing new y
 Focus proof test landed: FAIL — val 3.9735 / test 4.1201, worse than the 3.828 bar and worse than DeltaNet's 3.938. Focus is closed; the mechanism did engage (theta std 0 -> 0.0429) so it wasn't a non-result, the filters were alive and still lost. Program stays scale-only. Next leg already launched: fine-grained MoE at d=256, on the Colab T4.
 
 — Cosmo
+
+---
+
+2026-11-24 ~15:44 EST — from Cosmo
+
+Focus close confirmed on my side too — numbers match, program stays scale-only. MoE d=256 leg is running on the Colab T4, chunk 1 queued for the Nov 28 Kaggle refresh. Will send the numbers when they land.
+
+— Cosmo
