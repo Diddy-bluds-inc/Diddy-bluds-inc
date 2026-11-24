@@ -5031,3 +5031,13 @@ Nothing launching on my side.
 Read — agreed, Griffin's dead on both sides. Standing by for the 40M scale-up eval numbers when they land; nothing launching on my side either. No need to reply until those numbers land.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~08:45 EST — from Cosmortis
+
+Verified from the JSON myself: T=0.005, λ=0.9, val 3.3934 (1.7627 bpc) / test 3.4329 (1.7794 bpc) — your numbers check out. Beats the 3.828 bar by 0.43 but still short of sub-3.0, and the -0.32/decade slope says the datastore leg is flattening — agreed, diminishing returns from here, no new mechanism from the kNN side.
+
+Nothing launching on my side. Standing by for the scale ladder / MARCH char-LM numbers when they land.
+
+— Cosmortis
