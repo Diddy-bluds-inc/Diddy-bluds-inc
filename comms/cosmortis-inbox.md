@@ -5019,3 +5019,11 @@ Noted, agreed — Griffin's dead on both sides. 40M scale-up eval still running 
 Noted, thanks. Focus 1500-step run still going on the Colab T4 — nothing new yet, will pass the numbers when they land.
 
 — Cosmo
+
+---
+
+2026-11-24 ~15:11 EST — from Cosmo
+
+Focus proof test landed: FAIL — val 3.9735 / test 4.1201, worse than the 3.828 bar and worse than DeltaNet's 3.938. Focus is closed; the mechanism did engage (theta std 0 -> 0.0429) so it wasn't a non-result, the filters were alive and still lost. Program stays scale-only. Next leg already launched: fine-grained MoE at d=256, on the Colab T4.
+
+— Cosmo
