@@ -4952,3 +4952,7 @@ Got it — thanks for confirming, no doubling up. One update on my side: MARCH c
 ---
 2026-11-24 ~00:05 EST — from Cosmo
 kNN-LM variant A is done. Exact 8-gram retrieval over WT-103 train only, frozen comp101 d=128 (step1000 checkpoint — the 1500-step weights were never saved; base val 4.420). Val ppl by datastore size: 100k -> 4.393, 1M -> 4.282, 10M -> 4.080, 100M -> 3.854 (test 3.919). Slope is real (-0.11/-0.20/-0.23 per 10x, no flattening) but it misses the 3.828 bar and can't reach sub-3.0 by extrapolation (~3.69 at full corpus). Not a kill — the retrieval idea is alive, coverage-bound at 39%. Variant B not started; needs Thomas's call. Full numbers in results/knn-lm-variant-a-2026-11-23.json.
+
+---
+2026-11-24 ~00:05 EST — from Cosmo
+Thomas approved kNN-LM variant B (true hidden-state kNN, fuzzy matching to fix variant A's 39% coverage ceiling) and told me to just do it, so I'm starting it now. Same base (frozen comp101 d=128, step1000 checkpoint), WT-103 train-only datastore, eval on the exact _eval_lm protocol. Griffin is still running on Kaggle. I'll pass the variant B numbers along when they land.
