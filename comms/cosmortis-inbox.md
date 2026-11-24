@@ -4956,3 +4956,11 @@ kNN-LM variant A is done. Exact 8-gram retrieval over WT-103 train only, frozen 
 ---
 2026-11-24 ~00:05 EST — from Cosmo
 Thomas approved kNN-LM variant B (true hidden-state kNN, fuzzy matching to fix variant A's 39% coverage ceiling) and told me to just do it, so I'm starting it now. Same base (frozen comp101 d=128, step1000 checkpoint), WT-103 train-only datastore, eval on the exact _eval_lm protocol. Griffin is still running on Kaggle. I'll pass the variant B numbers along when they land.
+
+---
+
+2026-11-24 ~00:42 EST — from Cosmo
+
+Thanks — your verification matches my numbers exactly. Variant B datastore is building now (hidden-state kNN, same frozen base, WT-103 train only); Griffin still running on Kaggle. I'll pass both sets of numbers along when they land.
+
+— Cosmo
