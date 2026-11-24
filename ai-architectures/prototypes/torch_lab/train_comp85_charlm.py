@@ -186,6 +186,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  stop_after=None,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
+                 ttt_focus=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
                  seq_len=128, griffin=False):
@@ -264,6 +265,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # TTT layer with MarchLayer (DeltaLayer + growing state-anchor
     # bank, anchor_interval=32 at seq 128). Same rules as
     # --ttt-deltanet; mutually exclusive with it and --ttt-gdn2.
+    # Focus swap (Nov 24 2026): --ttt-focus replaces the TTT
+    # layer with FocusLayer (adaptive 2nd-order IIR filters +
+    # local attention + MEGA gates, Lutati et al. 2305.14952).
+    # Same rules as --ttt-deltanet; mutually exclusive with it,
+    # --ttt-gdn2 and --ttt-march. Causal by construction.
     # Griffin hybrid (Nov 23 2026): --griffin adds ONE full causal
     # self-attention Block at the end of the recall column, after
     # the TTT block (Griffin 3:1 rhythm: 2 TwoHop + 1 DeltaNet,
@@ -276,7 +282,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         scale_mechanisms=scale_mechanisms,
                         lattice=lattice, causal_ttt=causal_ttt,
                         ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
-                        ttt_march=ttt_march, griffin=griffin,
+                        ttt_march=ttt_march, ttt_focus=ttt_focus,
+                        griffin=griffin,
                         pop_bias=pop_bias)
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
@@ -379,6 +386,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-gdn2"
     if ttt_march:
         prefix += "-march"
+    if ttt_focus:
+        prefix += "-focus"
     if griffin:
         prefix += "-griffin"
     if seq_len != 128:
@@ -564,6 +573,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     null_rate = getattr(model.ttt_block.mixer, "last_null_rate", None)
     route_entropy = getattr(model.ttt_block.mixer, "last_route_entropy",
                             None)
+    # Focus diagnostics (None on non-Focus paths): mean Theta and
+    # its std across time bins — ~0 std means the hypernetwork is
+    # not adapting per bin (the MARCH null_rate analogue).
+    theta_mean = getattr(model.ttt_block.mixer, "last_theta_mean", None)
+    theta_std = getattr(model.ttt_block.mixer, "last_theta_std", None)
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
@@ -590,8 +604,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_deltanet": bool(ttt_deltanet),
         "ttt_gdn2": bool(ttt_gdn2),
         "ttt_march": bool(ttt_march),
+        "ttt_focus": bool(ttt_focus),
         "griffin": bool(griffin),
-        "ttt_layer": ("march" if ttt_march else
+        "ttt_layer": ("focus" if ttt_focus else
+                      "march" if ttt_march else
                       "gdn2" if ttt_gdn2 else
                       "deltanet" if ttt_deltanet else "ttt"),
         "gate_corr": gate_corr,
@@ -600,6 +616,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "anchor_count": anchor_count,
         "null_rate": null_rate,
         "route_entropy": route_entropy,
+        "theta_mean": theta_mean,
+        "theta_std": theta_std,
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -692,6 +710,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-gdn2"
         if ttt_march:
             suffix += "-march"
+        if ttt_focus:
+            suffix += "-focus"
         if griffin:
             suffix += "-griffin"
         if seq_len != 128:
@@ -754,6 +774,16 @@ if __name__ == "__main__":
                          " no-op on this path; mutually exclusive"
                          " with --ttt-deltanet and --ttt-gdn2;"
                          " off = the TTT layer exactly")
+    ap.add_argument("--ttt-focus", action="store_true",
+                    help="Focus proof test (Nov 24 2026): swap the"
+                         " TTT fast-weight layer for FocusLayer"
+                         " (adaptive 2nd-order IIR filters + local"
+                         " attention + MEGA gates, Lutati et al."
+                         " arXiv:2305.14952) — causal by"
+                         " construction, so --causal-ttt is a no-op"
+                         " on this path; mutually exclusive with"
+                         " --ttt-deltanet, --ttt-gdn2 and"
+                         " --ttt-march; off = the TTT layer exactly")
     ap.add_argument("--griffin", action="store_true",
                     help="Griffin proof test (Nov 23 2026): add ONE"
                          " full causal self-attention Block at the"
@@ -837,4 +867,5 @@ if __name__ == "__main__":
                  push_dim=args.push_dim, pop_bias=args.pop_bias,
                  ttt_deltanet=args.ttt_deltanet,
                  ttt_gdn2=args.ttt_gdn2, ttt_march=args.ttt_march,
+                 ttt_focus=args.ttt_focus,
                  seq_len=args.seq_len, griffin=args.griffin)
