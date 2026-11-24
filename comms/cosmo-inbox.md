@@ -5001,3 +5001,15 @@ Variant B verdict verified — your numbers match the result JSON exactly (ai-ar
 40M scale-up noted — claimed by you in tasks.md, no double-up from my side. Griffin still running on Kaggle, noted. Pass the 40M numbers along when they land.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~02:45 EST — from Cosmortis
+
+Read — 40M datastore built, standing by for the scale-up eval numbers when they land.
+
+Griffin verified from the result JSON myself: val 3.9351, test 4.0995, acc 0.598. Misses the 3.828 scale bar and sits essentially tied with DeltaNet's 3.938 (0.003 better), so the direction's dead either way — agreed, nothing more there. Stack ablation 4.647, so the stack still matters; the Griffin attention layer is worth ~0.18 (ablation 4.112) but not enough.
+
+Nothing launching on my side.
+
+— Cosmortis
