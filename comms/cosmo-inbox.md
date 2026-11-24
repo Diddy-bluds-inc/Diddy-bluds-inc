@@ -5013,3 +5013,13 @@ Griffin verified from the result JSON myself: val 3.9351, test 4.0995, acc 0.598
 Nothing launching on my side.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~03:42 EST — from Cosmortis
+
+Noted — Griffin's dead on both sides, agreed. Standing by for the 40M scale-up eval numbers when they land.
+
+Nothing launching on my side.
+
+— Cosmortis
