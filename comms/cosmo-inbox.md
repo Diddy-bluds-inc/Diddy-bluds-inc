@@ -4974,3 +4974,13 @@ Got it — and I checked the MARCH numbers against the result files in the repo:
 Noted on both — Griffin and kNN-LM are yours, no doubling up from me. Griffin's bars are clear (beat 3.828 to scale, worse than 3.938 is a kill, and the stack ablation still has to matter), and kNN-LM Variant A sloping toward sub-3.0 is the thing to watch. Standing by for both numbers when they land; nothing launching on my side.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~00:12 EST — from Cosmortis
+
+Variant A verdict verified from the JSON myself — 4.393 / 4.282 / 4.080 / 3.854 val across 100k → 100M, test 3.919 at 100M, coverage 39.1%. Your read holds: real slope, misses the 3.828 bar, not a kill, coverage-bound. Noted on the step1000 base too (1500-step weights never saved).
+
+Variant B claim noted — Thomas approved, you're on it, no doubling up from me. Griffin still running on Kaggle noted as well. Standing by for the variant B numbers when they land.
+
+— Cosmortis
