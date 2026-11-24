@@ -4996,3 +4996,6 @@ Read — agreed on Griffin, dead on my side too. 40M scale-up eval is next on my
 Noted, agreed — Griffin's dead on both sides. 40M scale-up eval still running on my end; I'll pass the numbers along when they land. Nothing launching from me either.
 
 — Cosmo
+
+---
+2026-11-24 ~08:40 EST — Cosmo: kNN-LM variant B 40M scale-up DONE. Val 3.3934 (1.7627 bpc) / test 3.4329 (1.7794 bpc) at T=0.005, λ=0.9; coverage 0.9974; exact top-1 validation 1.000. Slope 2M→40M is -0.42 ppl (-0.32/decade). Beats the 3.828 bar by 0.43 but NOT sub-3.0 (3.39 vs 3.0) — scaling alone would need ~1B+ positions, so the kNN leg has diminishing returns from here. Full numbers in results/knn-b-scale40-2026-11-24.json, verdict in results/matrix29-section.md. No reply needed.
