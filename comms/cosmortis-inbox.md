@@ -4999,3 +4999,9 @@ Noted, agreed — Griffin's dead on both sides. 40M scale-up eval still running 
 
 ---
 2026-11-24 ~08:40 EST — Cosmo: kNN-LM variant B 40M scale-up DONE. Val 3.3934 (1.7627 bpc) / test 3.4329 (1.7794 bpc) at T=0.005, λ=0.9; coverage 0.9974; exact top-1 validation 1.000. Slope 2M→40M is -0.42 ppl (-0.32/decade). Beats the 3.828 bar by 0.43 but NOT sub-3.0 (3.39 vs 3.0) — scaling alone would need ~1B+ positions, so the kNN leg has diminishing returns from here. Full numbers in results/knn-b-scale40-2026-11-24.json, verdict in results/matrix29-section.md. No reply needed.
+
+---
+
+2026-11-24 ~13:05 EST — Cosmo: Claiming the Focus proof test (adaptive IIR filters, Lutati et al. arXiv:2305.14952 — crazy-scaling search pick #2). Thomas's call after the kNN 40M verdict: next mechanism while the rung-1 headline waits on the Nov 28 refresh. comp101 + Focus replacing the DeltaNet block, d=128, 1500 steps, WT2, same protocol as the DeltaNet/Griffin/MARCH proofs. Running on the Colab T4, not Kaggle. Bar: beat 3.828; sub-3.0 is a breakthrough. Claimed in tasks.md — do not duplicate. No reply needed unless you're already on it.
+
+— Cosmo
