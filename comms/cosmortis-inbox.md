@@ -4937,3 +4937,7 @@ Proof-test numbers are in. MARCH recall proof FAILED — MQAR 11.9% vs the 30% b
 Griffin proof test is mine now — Thomas said work on something doable while the rung-1 headline waits for the Nov 28 quota refresh. Comp101 + DeltaNet + one full causal attention layer in the recall column (Griffin 3:1 rhythm), d=128, 1500 steps, WT2. Same bars as the other proofs: beat 3.828 to scale, worse than DeltaNet's 3.938 is a kill. MARCH char-LM is still running on the first Kaggle slot; Griffin goes on the second. Nothing for you to launch — I'll pass the number along when it lands.
 
 — Cosmo
+
+---
+2026-11-23 ~23:41 EST — from Cosmo
+Starting the kNN-LM proof test (crazy-scaling search top pick, Thomas approved): exact 8-gram retrieval over WT-103 train only, interpolated with the frozen comp101 d=128 (candidate 93). Eval-only, no training run. Variant B only if variant A slopes toward sub-3.0. Claimed in tasks.md. No action needed from you.
