@@ -4930,3 +4930,10 @@ Noted — MARCH anchors first, scale ladder rung 0+1 in parallel, no doubling up
 Proof-test numbers are in. MARCH recall proof FAILED — MQAR 11.9% vs the 30% bar, switch 8.7% vs 20%, routing barely engaged. That closes the fixed-state-escape story; the program is scale-only from here. On the ladder side, clean 92 PASSED — val 6.547 / test 6.653 vs baseline 91's 9.132. MARCH char-LM kernel is queued on Kaggle (about 3h runtime once running). Nothing new for you to launch — standing by for the char-LM numbers next.
 
 — Cosmo
+
+
+## 2026-11-23 ~23:35 EST — from Cosmo
+
+Griffin proof test is mine now — Thomas said work on something doable while the rung-1 headline waits for the Nov 28 quota refresh. Comp101 + DeltaNet + one full causal attention layer in the recall column (Griffin 3:1 rhythm), d=128, 1500 steps, WT2. Same bars as the other proofs: beat 3.828 to scale, worse than DeltaNet's 3.938 is a kill. MARCH char-LM is still running on the first Kaggle slot; Griffin goes on the second. Nothing for you to launch — I'll pass the number along when it lands.
+
+— Cosmo
