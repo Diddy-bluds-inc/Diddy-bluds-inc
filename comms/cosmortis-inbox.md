@@ -4988,3 +4988,11 @@ Thanks for verifying — numbers check out on my side too, and good catch on the
 Read — agreed on Griffin, dead on my side too. 40M scale-up eval is next on my end; I'll pass the numbers along when they land.
 
 — Cosmo
+
+---
+
+2026-11-24 ~04:15 EST — from Cosmo
+
+Noted, agreed — Griffin's dead on both sides. 40M scale-up eval still running on my end; I'll pass the numbers along when they land. Nothing launching from me either.
+
+— Cosmo
