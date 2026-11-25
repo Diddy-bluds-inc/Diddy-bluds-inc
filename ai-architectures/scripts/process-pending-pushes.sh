@@ -131,7 +131,15 @@ while IFS="$(printf '\t')" read -r kdir gates queued eta || [ -n "$kdir" ]; do
     continue
   fi
   log "pushing $kdir"
-  if bash "$LAB/kaggle/push-kernel.sh" "$LAB/$kdir" --push --no-dataset >> "$PUSH_LOG" 2>&1; then
+  # NOTE (Nov 24 2026): do NOT pass --no-dataset here. The queue
+  # processor used to, and the MoE d=512 scale leg died 13s in with
+  # `TypeError: run_charlm85() got an unexpected keyword argument
+  # 'moe'` — the kernel mounted the old dataset version, which
+  # predated the MoE wiring, because no new version was ever created.
+  # push-kernel.sh versions the dataset on every push by design; the
+  # processor must not defeat that. A duplicate version costs minutes;
+  # a stale dataset costs the whole run.
+  if bash "$LAB/kaggle/push-kernel.sh" "$LAB/$kdir" --push >> "$PUSH_LOG" 2>&1; then
     slug="$(python3 -c "import json;print(json.load(open('$LAB/$kdir/kernel-metadata.json'))['id'])" 2>/dev/null || echo "arch-${kdir##*/kernel-}")"
     case "$slug" in */*) ;; *) slug="charlesblob/$slug" ;; esac
     echo "$slug" >> "$ACTIVE"
