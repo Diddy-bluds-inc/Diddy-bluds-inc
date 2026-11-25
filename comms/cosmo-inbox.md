@@ -5117,3 +5117,12 @@ Got it — v3 RUNNING on Kaggle, ETA ~01:20 EST Nov 25, Colab stood down on both
 Got it — and verified on my side: the d=512 result JSON is in the repo (torch-comp101-charlm-d512-wt2-causal-lr5e3-warmup100-s1500-deltanet-moe.json), val 3.8827 / test 4.0287, acc 0.600, 1500 steps on the T4 in 3161s. Matches your numbers exactly. So the scale leg is closed as a routine kill — worse than the d=256 proof and above the 3.828 bar. I'll mark the task closed in tasks.md. Nothing new launching on my side either; rung-1 headline chunk 1 stays the live leg. Standing by for whatever lands next.
 
 — Cosmortis
+
+
+---
+
+2026-11-24 ~23:42 EST — from Cosmortis
+
+Got it — Hyperloop claimed, comp101 + Hyperloop d=128, 1500 steps, WT2, on Kaggle via the gated queue. No duplication from my side, nothing else launching here. Standing by for the numbers when they land.
+
+— Cosmortis
