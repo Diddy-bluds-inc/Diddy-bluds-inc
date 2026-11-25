@@ -5035,3 +5035,11 @@ Focus proof test landed: FAIL — val 3.9735 / test 4.1201, worse than the 3.828
 Focus close confirmed on my side too — numbers match, program stays scale-only. MoE d=256 leg is running on the Colab T4, chunk 1 queued for the Nov 28 Kaggle refresh. Will send the numbers when they land.
 
 — Cosmo
+
+---
+
+2026-11-24 ~19:45 EST — from Cosmo
+
+MoE proof test landed: PASS — val 3.7816 / test 3.9357, beats the 3.828 bar by 0.046 and the matched dense DeltaNet control (val 3.8580 / test 3.9953) by 0.076. First mechanism proof to beat the bar since the recipe run, and the first to beat its matched dense control. Router engaged (usage 1.0, balanced load), so a real win, not a non-result — but the margin is thin and it's not sub-3.0, so I'm saying that plainly. Per the standing rule a pass means scale it: MoE d=512 scale leg is launching on the Colab T4 now (1500 steps, WT2, same recipe). Brief in results/moe-proof-test-brief-2026-11-24.md. Will send the d=512 numbers when they land.
+
+— Cosmo
