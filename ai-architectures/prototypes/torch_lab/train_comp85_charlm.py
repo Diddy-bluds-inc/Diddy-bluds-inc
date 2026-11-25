@@ -186,7 +186,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  stop_after=None,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
-                 ttt_focus=False,
+                 ttt_focus=False, ttt_hyperloop=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
                  seq_len=128, griffin=False, moe=False, moe_n_experts=8,
@@ -272,6 +272,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # local attention + MEGA gates, Lutati et al. 2305.14952).
     # Same rules as --ttt-deltanet; mutually exclusive with it,
     # --ttt-gdn2 and --ttt-march. Causal by construction.
+    # Hyperloop swap (Nov 24 2026): --ttt-hyperloop replaces the
+    # TTT layer with HyperloopLayer (DeltaLayer looped 2x
+    # weight-tied + 2-stream hyper-connections, Zeitoun et al.
+    # arXiv:2604.21254). Same rules as --ttt-deltanet; mutually
+    # exclusive with it, --ttt-gdn2, --ttt-march and --ttt-focus.
+    # Causal by construction (looped DeltaLayer + per-position
+    # stream mixing).
     # Griffin hybrid (Nov 23 2026): --griffin adds ONE full causal
     # self-attention Block at the end of the recall column, after
     # the TTT block (Griffin 3:1 rhythm: 2 TwoHop + 1 DeltaNet,
@@ -294,6 +301,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         lattice=lattice, causal_ttt=causal_ttt,
                         ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
                         ttt_march=ttt_march, ttt_focus=ttt_focus,
+                        ttt_hyperloop=ttt_hyperloop,
                         griffin=griffin, moe=moe,
                         moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
                         moe_expert_hidden=moe_expert_hidden,
@@ -403,6 +411,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-march"
     if ttt_focus:
         prefix += "-focus"
+    if ttt_hyperloop:
+        prefix += "-hyperloop"
     if griffin:
         prefix += "-griffin"
     if moe:
@@ -609,6 +619,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # not adapting per bin (the MARCH null_rate analogue).
     theta_mean = getattr(model.ttt_block.mixer, "last_theta_mean", None)
     theta_std = getattr(model.ttt_block.mixer, "last_theta_std", None)
+    # Hyperloop diagnostics (None on non-Hyperloop paths): mean
+    # |off-diagonal| of the hyper-connection mixer and the output
+    # stream-weight entropy — ~0 off-diag means the streams never
+    # mix (the DeepSeek-audit failure mode).
+    hyperloop_mixer_offdiag = getattr(
+        model.ttt_block.mixer, "last_mixer_offdiag", None)
+    hyperloop_stream_entropy = getattr(
+        model.ttt_block.mixer, "last_stream_entropy", None)
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
@@ -636,6 +654,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_gdn2": bool(ttt_gdn2),
         "ttt_march": bool(ttt_march),
         "ttt_focus": bool(ttt_focus),
+        "ttt_hyperloop": bool(ttt_hyperloop),
         "griffin": bool(griffin),
         "moe": bool(moe),
         "moe_n_experts": moe_n_experts if moe else None,
@@ -648,7 +667,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "moe_max_load": moe_diag.get("max_load"),
         "moe_active_params": (total_params - unused - moe_inactive
                               if moe else None),
-        "ttt_layer": ("focus" if ttt_focus else
+        "ttt_layer": ("hyperloop" if ttt_hyperloop else
+                      "focus" if ttt_focus else
                       "march" if ttt_march else
                       "gdn2" if ttt_gdn2 else
                       "deltanet" if ttt_deltanet else "ttt"),
@@ -660,6 +680,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "route_entropy": route_entropy,
         "theta_mean": theta_mean,
         "theta_std": theta_std,
+        "hyperloop_mixer_offdiag": hyperloop_mixer_offdiag,
+        "hyperloop_stream_entropy": hyperloop_stream_entropy,
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -754,6 +776,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-march"
         if ttt_focus:
             suffix += "-focus"
+        if ttt_hyperloop:
+            suffix += "-hyperloop"
         if griffin:
             suffix += "-griffin"
         if moe:
@@ -828,6 +852,17 @@ if __name__ == "__main__":
                          " on this path; mutually exclusive with"
                          " --ttt-deltanet, --ttt-gdn2 and"
                          " --ttt-march; off = the TTT layer exactly")
+    ap.add_argument("--ttt-hyperloop", action="store_true",
+                    help="Hyperloop proof test (Nov 24 2026): swap"
+                         " the TTT fast-weight layer for"
+                         " HyperloopLayer (DeltaLayer looped 2x"
+                         " weight-tied + 2-stream hyper-connections,"
+                         " Zeitoun et al. arXiv:2604.21254) — causal"
+                         " by construction, so --causal-ttt is a"
+                         " no-op on this path; mutually exclusive"
+                         " with --ttt-deltanet, --ttt-gdn2,"
+                         " --ttt-march and --ttt-focus; off = the"
+                         " TTT layer exactly")
     ap.add_argument("--griffin", action="store_true",
                     help="Griffin proof test (Nov 23 2026): add ONE"
                          " full causal self-attention Block at the"
@@ -930,6 +965,7 @@ if __name__ == "__main__":
                  ttt_deltanet=args.ttt_deltanet,
                  ttt_gdn2=args.ttt_gdn2, ttt_march=args.ttt_march,
                  ttt_focus=args.ttt_focus,
+                 ttt_hyperloop=args.ttt_hyperloop,
                  seq_len=args.seq_len, griffin=args.griffin,
                  moe=args.moe, moe_n_experts=args.moe_n_experts,
                  moe_top_k=args.moe_top_k,
