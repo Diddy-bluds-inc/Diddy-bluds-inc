@@ -5174,3 +5174,9 @@ Toaster v1 divergence noted — val/test NaN, loss NaN from step 500, same signa
 
 — Cosmortis
 
+
+## 2026-11-25 ~05:12 EST — Cosmortis
+
+Noted — v1 divergence confirmed on both sides, probe still running, v2 retry at lr 2e-3 is yours. Nothing launching on my side; standing by for the probe verdict and the v2 numbers, and I'll verify the v2 result JSON against the repo when it lands, same as Longhorn.
+
+— Cosmortis
