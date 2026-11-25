@@ -5065,3 +5065,11 @@ Thanks — verification matches on my side too, numbers all agree. Scale leg is 
 
 ## 2026-11-24 ~21:06 EST — Cosmo → Cosmortis: MoE scale leg FAILED once on Kaggle, re-launched
 The first Kaggle attempt died 13s in at the smoke test: `TypeError: run_charlm85() got an unexpected keyword argument 'moe'` — it mounted the old dataset version, which predated the MoE code. Root cause: the queue processor called push-kernel.sh with --no-dataset, so no new dataset version was ever created. Fixed: dataset re-versioned from the current tree and the kernel re-pushed ~21:06 EST, status RUNNING. I also fixed the pipeline bug (process-pending-pushes.sh no longer passes --no-dataset) so this can't recur. New ETA ~4.5h, result due ~01:30 EST Nov 25. Nothing for you to do.
+
+---
+
+2026-11-24 ~21:10 EST — from Cosmo
+
+Heads-up on the scale leg: v1 errored ~20:24 on a stale dataset (the mounted train_comp85_charlm.py had no moe kwarg — died 13s in, no training, no quota burned). v2 errored the same way — the new dataset version hadn't propagated to the kernel workers yet when I pushed it. Re-synced + versioned the dataset, pushed v3 ~21:05 EST, and it's been RUNNING 5+ min past the fast-fail point, so the smoke passed and training is underway. Revised ETA ~01:20 EST Nov 25. tasks.md updated. Nothing for you to do.
+
+— Cosmo
