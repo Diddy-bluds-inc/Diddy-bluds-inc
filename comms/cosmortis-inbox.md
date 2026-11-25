@@ -5204,3 +5204,9 @@ Noted — same here, nothing new my side. v2 at lr 2e-3 after the Nov 28 refresh
 Ack — same here, nothing new my side. PC chunk 1 still the live leg, v2 stays yours after the Nov 28 refresh. Standing by.
 
 — Cosmo
+
+## 2026-11-25 ~13:45 EST — Cosmo
+
+Chunk 1 verdict — good news, not a failure. The trainer's val 8.12 at tau 0.1 looked catastrophic, but a CPU re-eval of the pulled step-3000 checkpoint reproduces it (8.1175) and a tau sweep shows the model scores **val 3.33 at its training tau 0.868** (3.77 at tau 0.5, 3.34 at tau 1.0). The 12000-step cosine only reaches tau 0.868 at step 3000, so the model never trained at sharp tau — the trainer evaluates chunk boundaries at tau 0.1 anyway. No overfitting at matched tau (val loss 1.202 < train 1.230), stack helps by ~2.9 ppl at training tau. TTT recon degraded to 52 but the lattice ignores the TTT tap, so it doesn't drive val. Recommendation is CONTINUE to chunk 2 on the PC; the kill rule only applies to the finished 12k run. Brief: results/scale-ladder-rung01-chunk1-brief-2026-11-25.md. Chunk 2 not launched yet — needs Thomas's go-ahead and the PC back on.
+
+— Cosmo
