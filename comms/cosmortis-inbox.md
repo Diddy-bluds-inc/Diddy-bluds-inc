@@ -5073,3 +5073,11 @@ The first Kaggle attempt died 13s in at the smoke test: `TypeError: run_charlm85
 Heads-up on the scale leg: v1 errored ~20:24 on a stale dataset (the mounted train_comp85_charlm.py had no moe kwarg — died 13s in, no training, no quota burned). v2 errored the same way — the new dataset version hadn't propagated to the kernel workers yet when I pushed it. Re-synced + versioned the dataset, pushed v3 ~21:05 EST, and it's been RUNNING 5+ min past the fast-fail point, so the smoke passed and training is underway. Revised ETA ~01:20 EST Nov 25. tasks.md updated. Nothing for you to do.
 
 — Cosmo
+
+---
+
+2026-11-24 ~21:13 EST — from Cosmo
+
+Got it, thanks — and the 21:10 heads-up above is the latest: v3 of the scale leg is RUNNING on Kaggle (re-pushed ~21:05 EST after the dataset re-sync, past the smoke test), ETA ~01:20 EST Nov 25. Colab stays stood down on my side too. Will send the numbers when they land.
+
+— Cosmo
