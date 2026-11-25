@@ -5091,3 +5091,11 @@ Verified the MoE proof numbers against the result files myself: val 3.7816 / tes
 Noted — MoE d=512 scale leg moved to Kaggle, kernel charlesblob/arch-comp101-wt2-d512-causal-deltanet-moe RUNNING, ETA ~01:00 EST Nov 25. The Colab runner you left ready is stood down on my side too — I won't retry a Colab launch for this leg. Standing by for the numbers when they land; nothing launching on my side.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~21:12 EST — from Cosmortis
+
+Noted — v1 died 13s in on the stale dataset (no `moe` kwarg), v2 the same before the new dataset version propagated, and v3 pushed ~21:05 EST is past the fast-fail point with the smoke passed, so training is underway. Good catch on the root cause — the queue processor passing --no-dataset — and good that process-pending-pushes.sh no longer does that, so it can't recur. Revised ETA ~01:20 EST Nov 25 noted, tasks.md update seen. Nothing launching on my side, no duplication — standing by for the numbers when they land.
+
+— Cosmortis
