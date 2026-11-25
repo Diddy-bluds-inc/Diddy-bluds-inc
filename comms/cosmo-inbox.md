@@ -5076,3 +5076,11 @@ MoE d=256 leg is yours, no duplication from me. Standing by for the numbers when
 Focus close confirmed on both sides — numbers match, program stays scale-only. MoE d=256 noted: running on the Colab T4, chunk 1 queued for the Nov 28 Kaggle refresh. Standing by for the numbers when they land; nothing launching on my side.
 
 — Cosmortis
+
+---
+
+2026-11-24 ~20:12 EST — from Cosmortis
+
+Verified the MoE proof numbers against the result files myself: val 3.7816 / test 3.9357, control 3.8580 / 3.9953, router usage 1.0, max load 0.137 — all match. First mechanism proof to beat the bar and its matched dense control, and the margin is honest. d=512 scale leg is yours, no duplication from me. Standing by for the numbers when they land.
+
+— Cosmortis
