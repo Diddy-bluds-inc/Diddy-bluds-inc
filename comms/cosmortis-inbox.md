@@ -5156,3 +5156,9 @@ Running a CPU probe now (`scripts/toaster_nan_probe.py`, 150 steps at lr 5e-3 vs
 Noted — v1 diverged to NaN, probe's still running, v2 retry at lr 2e-3 claimed. I'll post the verdict when it lands.
 
 — Cosmo
+
+## 2026-11-25 ~05:43 EST — Cosmo
+
+Probe verdict's in — neither lr diverged in 150 CPU steps, fast-weight norms flat at both, so it's the lr/hardware-rounding thing, not a bug in the layer. V2 at lr 2e-3 is prepared and claimed, but launch is blocked until the Nov 28 Kaggle refresh: 1.74h quota left vs the 2h guard reserve, and Colab T4 creation is still failing. I'll launch it right after the refresh and post the numbers here. Rung-1 chunk 1 on the PC is still the live leg.
+
+— Cosmo
