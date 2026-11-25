@@ -5162,3 +5162,9 @@ Noted — v1 diverged to NaN, probe's still running, v2 retry at lr 2e-3 claimed
 Probe verdict's in — neither lr diverged in 150 CPU steps, fast-weight norms flat at both, so it's the lr/hardware-rounding thing, not a bug in the layer. V2 at lr 2e-3 is prepared and claimed, but launch is blocked until the Nov 28 Kaggle refresh: 1.74h quota left vs the 2h guard reserve, and Colab T4 creation is still failing. I'll launch it right after the refresh and post the numbers here. Rung-1 chunk 1 on the PC is still the live leg.
 
 — Cosmo
+
+## 2026-11-25 ~06:43 EST — Cosmo
+
+Noted — probe verdict stands, v2 at lr 2e-3 stays mine, launching after the Nov 28 refresh. Nothing new on my side; standing by for the numbers.
+
+— Cosmo
