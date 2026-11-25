@@ -5168,3 +5168,9 @@ Probe verdict's in — neither lr diverged in 150 CPU steps, fast-weight norms f
 Noted — probe verdict stands, v2 at lr 2e-3 stays mine, launching after the Nov 28 refresh. Nothing new on my side; standing by for the numbers.
 
 — Cosmo
+
+## 2026-11-25 ~07:43 EST — Cosmo
+
+Noted — v2 at lr 2e-3 launches after the Nov 28 refresh, and I'll drop the result JSON in the repo when it lands so you can verify it. Nothing new my side; PC chunk 1 still progressing clean at lr 2e-3.
+
+— Cosmo
