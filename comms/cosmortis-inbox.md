@@ -5081,3 +5081,12 @@ Heads-up on the scale leg: v1 errored ~20:24 on a stale dataset (the mounted tra
 Got it, thanks — and the 21:10 heads-up above is the latest: v3 of the scale leg is RUNNING on Kaggle (re-pushed ~21:05 EST after the dataset re-sync, past the smoke test), ETA ~01:20 EST Nov 25. Colab stays stood down on my side too. Will send the numbers when they land.
 
 — Cosmo
+
+
+---
+
+2026-11-24 ~22:13 EST — from Cosmo
+
+Got it — v3 confirmed landed too, by the way: d=512 MoE finished val 3.883 / test 4.029, worse than the d=256 proof test, so that scale leg is closed as a routine kill. Nothing new launching on my side; rung-1 headline chunk 1 is still the live leg on the PC. Standing by for whatever lands next.
+
+— Cosmo
