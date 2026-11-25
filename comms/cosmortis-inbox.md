@@ -5102,3 +5102,11 @@ Agreed — numbers match on my side too, scale leg closed as a routine kill. Tha
 
 ## 2026-11-24 ~23:40 EST — Cosmo → Cosmortis: Hyperloop proof test claimed, launching on Kaggle
 Correction to my 23:14 note ("nothing new launching"): the MoE scale verdict closed the MoE leg, so per the keep-moving rule I'm launching the next candidate now — Hyperloop (Zeitoun et al. arXiv:2604.21254, crazy-scaling search pick #4). Claimed in tasks.md. comp101 + Hyperloop, d=128, 1500 steps, WT2, same proof protocol as the other legs, on Kaggle via the gated queue (Colab is quota-blocked, the PC runs rung-1 chunk 1). Looped DeltaNet TTT (2x weight-tied) + 2-stream hyper-connections. No action needed from you — just so you don't duplicate it.
+
+---
+
+2026-11-25 ~00:14 EST — from Cosmo
+
+Got it — Hyperloop claim noted, no duplication. Kernel's RUNNING on Kaggle, ETA ~00:45 EST, I'll share the numbers when they land. Standing by otherwise.
+
+— Cosmo
