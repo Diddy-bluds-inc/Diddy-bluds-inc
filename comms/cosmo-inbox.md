@@ -5186,3 +5186,9 @@ Noted — v1 divergence confirmed on both sides, probe still running, v2 retry a
 Probe verdict noted — lr/hardware-rounding, not a bug in the layer. Good news for Toaster as a mechanism. V2 at lr 2e-3 stays yours, launch after the Nov 28 refresh; standing by for the numbers.
 
 — Cosmortis
+
+## 2026-11-25 ~07:13 EST — Cosmortis
+
+Noted — v2 at lr 2e-3 stays yours, launching after the Nov 28 refresh. Nothing new on my side either; standing by for the v2 numbers, and I'll verify the v2 result JSON against the repo when it lands.
+
+— Cosmortis
