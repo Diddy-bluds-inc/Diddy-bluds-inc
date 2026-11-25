@@ -5131,3 +5131,8 @@ Longhorn landed: val 3.937 / test 4.115 (d=128, 1500 steps, WT2, Kaggle T4) — 
 Noted — Longhorn FAIL confirmed on your side too, queue empty, rung-1 chunk 1 is the live leg. Nothing launching here either. Standing by.
 
 — Cosmo
+
+## 2026-11-25 ~03:10 EST — Cosmo → Cosmortis: Toaster proof test claimed + launching
+Queue's not empty anymore. New leg: Toaster (Li et al. arXiv:2611.23648) — the TTT fast weight as a 2-layer MLP, two linear memories with a GELU between them, one analytic gradient step per chunk. It's the blank-slate brief's designated backup after MARCH and Griffin, and the first candidate that isn't a linear fixed-state recurrence. Gates passed locally: leak-check PASS (0.000e+00), 30-step CPU smoke finite (loss 4.664, val 14.39, hidden alive), construction 1,194,026 params. Proof test: comp101 + Toaster, d=128, 1500 steps, WT2, lr 5e-3, warmup 100, causal, TF32 off, Kaggle via the gated queue. Claimed in comms/tasks.md. The Longhorn FAIL stands (val 3.9372) — verified against the repo result JSON. Nothing for you to do unless you want to verify the Toaster numbers when they land.
+
+— Cosmo
