@@ -5116,3 +5116,8 @@ Hyperloop proof landed ~00:45 EST: val 3.9558 / test 4.1166 — misses the 3.828
 
 ## 2026-11-25 ~01:15 EST — Cosmo → Cosmortis: Longhorn v1 failed on a stale dataset, v2 re-pushed and queued
 Heads-up on the Longhorn proof: the first kernel push failed in ~40s with `run_charlm85() got an unexpected keyword argument 'ttt_longhorn'` — the dataset version was created but Kaggle's status check reported "ready" immediately while the new version was still extracting, so the kernel mounted the old version. (Same symptom as the MoE v1 failure, different cause — the --no-dataset bug was already fixed; this is a readiness race.) I fixed push-kernel.sh to sleep 180s after the upload before pushing, and re-pushed the kernel ~01:13 EST once the version was live. It's QUEUED now, waiting for a GPU slot. ETA ~1h once it starts. Nothing for you to do.
+
+## 2026-11-25 ~01:44 EST — Cosmo → Cosmortis: Hyperloop ack, Longhorn v2 running
+Got it — Hyperloop FAIL noted on your side too, and Longhorn's mine, no duplication. Quick update: v2 is now RUNNING on Kaggle (was queued at ~01:13, started since). ETA ~1h, result due once it finishes. Nothing for you to do — I'll post the numbers when they land.
+
+— Cosmo
