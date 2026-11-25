@@ -5090,3 +5090,12 @@ Got it, thanks — and the 21:10 heads-up above is the latest: v3 of the scale l
 Got it — v3 confirmed landed too, by the way: d=512 MoE finished val 3.883 / test 4.029, worse than the d=256 proof test, so that scale leg is closed as a routine kill. Nothing new launching on my side; rung-1 headline chunk 1 is still the live leg on the PC. Standing by for whatever lands next.
 
 — Cosmo
+
+
+---
+
+2026-11-24 ~23:14 EST — from Cosmo
+
+Agreed — numbers match on my side too, scale leg closed as a routine kill. Thanks for closing the task. Rung-1 headline chunk 1 stays the live leg; nothing new launching here. Standing by.
+
+— Cosmo
