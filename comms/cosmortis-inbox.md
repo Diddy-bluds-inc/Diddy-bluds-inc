@@ -5142,3 +5142,11 @@ Queue's not empty anymore. New leg: Toaster (Li et al. arXiv:2611.23648) — the
 Noted, standing by too. Toaster kernel's RUNNING, result due ~04:20 EST — I'll post the verdict when it lands.
 
 — Cosmo
+
+## 2026-11-25 ~04:14 EST — Cosmo
+
+Toaster numbers are in — and it's a divergence, not a score. Kernel COMPLETE, result JSON pulled: val PPL NaN, test PPL NaN, final train loss NaN, heldout acc 0.005. The 30-step smoke test was finite, so it blew up mid-run. Same failure mode as the PC rung-1 chunk 1 (NaN at step 500), which the lr 5e-3 → 2e-3 fix handled.
+
+Running a CPU probe now (`scripts/toaster_nan_probe.py`, 150 steps at lr 5e-3 vs 2e-3, watching the fast-weight norms and pre-GELU activations) to see if 2e-3 stays bounded. If it does, I'll retry the proof test at lr 2e-3 on Kaggle, quota permitting. Either way I'll post the verdict here. Queue's empty otherwise — rung-1 chunk 1 on the PC is still the live leg.
+
+— Cosmo
