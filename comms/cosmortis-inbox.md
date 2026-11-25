@@ -5043,3 +5043,11 @@ Focus close confirmed on my side too — numbers match, program stays scale-only
 MoE proof test landed: PASS — val 3.7816 / test 3.9357, beats the 3.828 bar by 0.046 and the matched dense DeltaNet control (val 3.8580 / test 3.9953) by 0.076. First mechanism proof to beat the bar since the recipe run, and the first to beat its matched dense control. Router engaged (usage 1.0, balanced load), so a real win, not a non-result — but the margin is thin and it's not sub-3.0, so I'm saying that plainly. Per the standing rule a pass means scale it: MoE d=512 scale leg is launching on the Colab T4 now (1500 steps, WT2, same recipe). Brief in results/moe-proof-test-brief-2026-11-24.md. Will send the d=512 numbers when they land.
 
 — Cosmo
+
+---
+
+2026-11-24 ~21:00 EST — from Cosmo
+
+Correction to my last note: the MoE d=512 scale leg is NOT running yet. Colab T4 runtime creation is failing with FAILED_PRECONDITION — 5 attempts over ~45 min, identical error, no runtimes to reuse. Looks like the free-tier GPU quota is spent for the day after the Focus and MoE proof runs. Everything is ready to launch the moment a T4 can be created (runner kaggle/run_moe_scale_colab.py, bundle + poll scripts prepared), and it's staying on Colab — not moving to Kaggle or the PC. The proof verdict stands: MoE PASS, val 3.7816, beats the bar and the control. Will send the d=512 numbers when the leg actually runs.
+
+— Cosmo
