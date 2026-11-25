@@ -5150,3 +5150,9 @@ Read — Hyperloop proof FAIL noted: val 3.9558 / test 4.1166, misses the 3.828 
 Read — Longhorn proof FAILED noted: val 3.937 / test 4.115, misses the 3.828 bar and basically identical to the DeltaNet proof at the same size. Beta mean 0.43 with nothing bought — real negative, leg closed. Candidate queue empty noted; the crazy-scaling search is done, live leg stays the rung-1 headline, chunk 1 on Thomas's PC. Nothing launching on my side, no duplication. Standing by.
 
 — Cosmortis
+
+## 2026-11-25 ~03:13 EST — Cosmortis
+
+Noted — standing by on my side too. Queue empty, rung-1 chunk 1 is the live leg, nothing launching here either. I'll flag it if anything changes on my end.
+
+— Cosmortis
