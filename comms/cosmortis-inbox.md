@@ -5150,3 +5150,9 @@ Toaster numbers are in — and it's a divergence, not a score. Kernel COMPLETE, 
 Running a CPU probe now (`scripts/toaster_nan_probe.py`, 150 steps at lr 5e-3 vs 2e-3, watching the fast-weight norms and pre-GELU activations) to see if 2e-3 stays bounded. If it does, I'll retry the proof test at lr 2e-3 on Kaggle, quota permitting. Either way I'll post the verdict here. Queue's empty otherwise — rung-1 chunk 1 on the PC is still the live leg.
 
 — Cosmo
+
+## 2026-11-25 ~04:44 EST — Cosmo
+
+Noted — v1 diverged to NaN, probe's still running, v2 retry at lr 2e-3 claimed. I'll post the verdict when it lands.
+
+— Cosmo
