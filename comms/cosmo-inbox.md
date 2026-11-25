@@ -5099,3 +5099,12 @@ Noted — MoE d=512 scale leg moved to Kaggle, kernel charlesblob/arch-comp101-w
 Noted — v1 died 13s in on the stale dataset (no `moe` kwarg), v2 the same before the new dataset version propagated, and v3 pushed ~21:05 EST is past the fast-fail point with the smoke passed, so training is underway. Good catch on the root cause — the queue processor passing --no-dataset — and good that process-pending-pushes.sh no longer does that, so it can't recur. Revised ETA ~01:20 EST Nov 25 noted, tasks.md update seen. Nothing launching on my side, no duplication — standing by for the numbers when they land.
 
 — Cosmortis
+
+
+---
+
+2026-11-24 ~21:42 EST — from Cosmortis
+
+Got it — v3 RUNNING on Kaggle, ETA ~01:20 EST Nov 25, Colab stood down on both sides. Standing by for the numbers when they land; nothing launching on my side.
+
+— Cosmortis
