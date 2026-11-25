@@ -187,6 +187,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  ttt_focus=False, ttt_hyperloop=False,
+                 ttt_longhorn=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
                  seq_len=128, griffin=False, moe=False, moe_n_experts=8,
@@ -279,6 +280,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # exclusive with it, --ttt-gdn2, --ttt-march and --ttt-focus.
     # Causal by construction (looped DeltaLayer + per-position
     # stream mixing).
+    # Longhorn swap (Nov 25 2026): --ttt-longhorn replaces the
+    # TTT layer with LonghornLayer (closed-form online associative
+    # recall, Liu et al. arXiv:2407.14207) — no gradient step,
+    # unlike DeltaNet's delta rule; the decay/write balance is
+    # automatic from the closed form. Same rules as
+    # --ttt-deltanet; mutually exclusive with it, --ttt-gdn2,
+    # --ttt-march, --ttt-focus and --ttt-hyperloop. Causal by
+    # construction (per-token recurrence sees only tokens <= t).
     # Griffin hybrid (Nov 23 2026): --griffin adds ONE full causal
     # self-attention Block at the end of the recall column, after
     # the TTT block (Griffin 3:1 rhythm: 2 TwoHop + 1 DeltaNet,
@@ -302,6 +311,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
                         ttt_march=ttt_march, ttt_focus=ttt_focus,
                         ttt_hyperloop=ttt_hyperloop,
+                        ttt_longhorn=ttt_longhorn,
                         griffin=griffin, moe=moe,
                         moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
                         moe_expert_hidden=moe_expert_hidden,
@@ -413,6 +423,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-focus"
     if ttt_hyperloop:
         prefix += "-hyperloop"
+    if ttt_longhorn:
+        prefix += "-longhorn"
     if griffin:
         prefix += "-griffin"
     if moe:
@@ -627,6 +639,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         model.ttt_block.mixer, "last_mixer_offdiag", None)
     hyperloop_stream_entropy = getattr(
         model.ttt_block.mixer, "last_stream_entropy", None)
+    # Longhorn diagnostics (None on non-Longhorn paths): mean beta
+    # and mean eps — ~0 beta means the state is never written
+    # (dead mechanism); eps is the effective per-step write
+    # strength.
+    longhorn_beta_mean = getattr(
+        model.ttt_block.mixer, "last_beta_mean", None)
+    longhorn_eps_mean = getattr(
+        model.ttt_block.mixer, "last_eps_mean", None)
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
@@ -655,6 +675,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_march": bool(ttt_march),
         "ttt_focus": bool(ttt_focus),
         "ttt_hyperloop": bool(ttt_hyperloop),
+        "ttt_longhorn": bool(ttt_longhorn),
         "griffin": bool(griffin),
         "moe": bool(moe),
         "moe_n_experts": moe_n_experts if moe else None,
@@ -667,7 +688,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "moe_max_load": moe_diag.get("max_load"),
         "moe_active_params": (total_params - unused - moe_inactive
                               if moe else None),
-        "ttt_layer": ("hyperloop" if ttt_hyperloop else
+        "ttt_layer": ("longhorn" if ttt_longhorn else
+                      "hyperloop" if ttt_hyperloop else
                       "focus" if ttt_focus else
                       "march" if ttt_march else
                       "gdn2" if ttt_gdn2 else
@@ -682,6 +704,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "theta_std": theta_std,
         "hyperloop_mixer_offdiag": hyperloop_mixer_offdiag,
         "hyperloop_stream_entropy": hyperloop_stream_entropy,
+        "longhorn_beta_mean": longhorn_beta_mean,
+        "longhorn_eps_mean": longhorn_eps_mean,
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -778,6 +802,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-focus"
         if ttt_hyperloop:
             suffix += "-hyperloop"
+        if ttt_longhorn:
+            suffix += "-longhorn"
         if griffin:
             suffix += "-griffin"
         if moe:
@@ -863,6 +889,18 @@ if __name__ == "__main__":
                          " with --ttt-deltanet, --ttt-gdn2,"
                          " --ttt-march and --ttt-focus; off = the"
                          " TTT layer exactly")
+    ap.add_argument("--ttt-longhorn", action="store_true",
+                    help="Longhorn proof test (Nov 25 2026): swap"
+                         " the TTT fast-weight layer for"
+                         " LonghornLayer (closed-form online"
+                         " associative recall, Liu et al."
+                         " arXiv:2407.14207) — no gradient step,"
+                         " unlike DeltaNet's delta rule; causal by"
+                         " construction, so --causal-ttt is a no-op"
+                         " on this path; mutually exclusive with"
+                         " --ttt-deltanet, --ttt-gdn2, --ttt-march,"
+                         " --ttt-focus and --ttt-hyperloop; off ="
+                         " the TTT layer exactly")
     ap.add_argument("--griffin", action="store_true",
                     help="Griffin proof test (Nov 23 2026): add ONE"
                          " full causal self-attention Block at the"
@@ -966,6 +1004,7 @@ if __name__ == "__main__":
                  ttt_gdn2=args.ttt_gdn2, ttt_march=args.ttt_march,
                  ttt_focus=args.ttt_focus,
                  ttt_hyperloop=args.ttt_hyperloop,
+                 ttt_longhorn=args.ttt_longhorn,
                  seq_len=args.seq_len, griffin=args.griffin,
                  moe=args.moe, moe_n_experts=args.moe_n_experts,
                  moe_top_k=args.moe_top_k,

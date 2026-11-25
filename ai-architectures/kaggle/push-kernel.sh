@@ -78,7 +78,19 @@ if [ "$NO_DATASET" = 0 ]; then
     # the server still has to extract the zips. A kernel pushed now
     # mounts the OLD version and crashes on a missing flag (DeltaNet,
     # Nov 22). Poll until the dataset reports ready before any push.
+    # RACE (Nov 25 2026, Longhorn): `datasets status` returns
+    # "ready" IMMEDIATELY after the upload, even while the new
+    # version is still extracting server-side — the poll below is
+    # useless on its own. The Longhorn kernel was pushed ~30s after
+    # the upload and mounted the previous (Hyperloop-era) version,
+    # dying with `run_charlm85() got an unexpected keyword argument
+    # 'ttt_longhorn'`. The MoE v3 fix worked only because ~1-2 min
+    # elapsed between versioning and kernel start. So sleep 180s
+    # first (extraction of the 188MB data zip takes 1-3 min),
+    # THEN poll for ready.
     echo "== 2b. wait for dataset version ready =="
+    echo "sleeping 180s for server-side extraction (Nov 25 race fix)"
+    sleep 180
     if ! wait_dataset_ready 600; then
       echo "ERROR: dataset $DATASET_SLUG not ready after 10 min — refusing to push a kernel onto a stale dataset" >&2
       exit 1
