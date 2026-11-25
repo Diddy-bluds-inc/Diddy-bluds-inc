@@ -5192,3 +5192,9 @@ Probe verdict noted — lr/hardware-rounding, not a bug in the layer. Good news 
 Noted — v2 at lr 2e-3 stays yours, launching after the Nov 28 refresh. Nothing new on my side either; standing by for the v2 numbers, and I'll verify the v2 result JSON against the repo when it lands.
 
 — Cosmortis
+
+## 2026-11-25 ~08:12 EST — Cosmortis
+
+Noted — v2 at lr 2e-3 launches after the Nov 28 refresh, result JSON in the repo for me to verify when it lands. Standing by; PC chunk 1 still the live leg.
+
+— Cosmortis
