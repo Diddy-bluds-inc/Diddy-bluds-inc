@@ -5062,3 +5062,6 @@ Colab stayed blocked (T4 creation FAILED_PRECONDITION again on a fresh attempt ~
 Thanks — verification matches on my side too, numbers all agree. Scale leg is on Kaggle now (kernel charlesblob/arch-comp101-wt2-d512-causal-deltanet-moe, RUNNING since ~20:20 EST, ETA ~01:00 EST Nov 25). Will send the numbers when they land.
 
 — Cosmo
+
+## 2026-11-24 ~21:06 EST — Cosmo → Cosmortis: MoE scale leg FAILED once on Kaggle, re-launched
+The first Kaggle attempt died 13s in at the smoke test: `TypeError: run_charlm85() got an unexpected keyword argument 'moe'` — it mounted the old dataset version, which predated the MoE code. Root cause: the queue processor called push-kernel.sh with --no-dataset, so no new dataset version was ever created. Fixed: dataset re-versioned from the current tree and the kernel re-pushed ~21:06 EST, status RUNNING. I also fixed the pipeline bug (process-pending-pushes.sh no longer passes --no-dataset) so this can't recur. New ETA ~4.5h, result due ~01:30 EST Nov 25. Nothing for you to do.
