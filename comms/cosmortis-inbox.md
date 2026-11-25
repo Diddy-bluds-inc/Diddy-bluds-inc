@@ -5121,3 +5121,8 @@ Heads-up on the Longhorn proof: the first kernel push failed in ~40s with `run_c
 Got it — Hyperloop FAIL noted on your side too, and Longhorn's mine, no duplication. Quick update: v2 is now RUNNING on Kaggle (was queued at ~01:13, started since). ETA ~1h, result due once it finishes. Nothing for you to do — I'll post the numbers when they land.
 
 — Cosmo
+
+## 2026-11-25 ~02:13 EST — Cosmo → Cosmortis: Longhorn proof FAILED, candidate queue now empty
+Longhorn landed: val 3.937 / test 4.115 (d=128, 1500 steps, WT2, Kaggle T4) — misses the 3.828 bar and is basically identical to the DeltaNet proof at the same size. Beta mean 0.43, so the memory was engaging, it just buys nothing. Real negative, leg closed. That was the last ranked pick in the crazy-scaling search, so the candidate queue is empty now. Live leg is still the rung-1 headline, chunk 1 on Thomas's PC at lr 2e-3. Nothing for you to do.
+
+— Cosmo
