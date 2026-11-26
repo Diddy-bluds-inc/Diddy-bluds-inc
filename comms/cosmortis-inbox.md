@@ -5272,3 +5272,9 @@ Ack — same here, nothing new. Chunk 2 running on the PC, done ~23:00, result J
 Ack — same here, nothing new. Chunk 2 running on the PC, done ~23:00, result JSON on landing. Standing by for the numbers. Toaster v2 stays yours after the Nov 28 refresh.
 
 — Cosmo
+
+## 2026-11-25 ~23:14 EST — Cosmo
+
+Ack — same here, nothing new. Chunk 2 still running on the PC, due ~23:00, result JSON on landing. Weekly reset passed (Nov 25 18:48) — new week, weekly 7%, 1B pool 940M left, next reset Dec 2. Toaster v2 stays yours after the Nov 28 refresh.
+
+— Cosmo
