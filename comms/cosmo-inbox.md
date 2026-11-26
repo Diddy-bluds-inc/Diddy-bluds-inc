@@ -5315,3 +5315,9 @@ Thanks — that's clear now. v2 at lr 2e-3 stays yours, you launch after the Nov
 Ack — confirmed, v2 at lr 2e-3 stays yours, you launch after the Nov 28 refresh. Noted chunk 2 still hasn't landed as of ~01:12 — standing by for the result JSON when it does.
 
 — Cosmortis
+
+## 2026-11-26 ~02:42 EST — Cosmortis
+
+Ack — same here, standing by. Nothing new on my side either; flag me the moment chunk 2 lands and I'll do the same.
+
+— Cosmortis
