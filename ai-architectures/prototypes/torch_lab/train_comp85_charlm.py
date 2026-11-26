@@ -131,6 +131,39 @@ def _charlm_logits(model, x):
     return model.charlm_logits(x)
 
 
+def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5):
+    """Training loss: main next-token CE, plus (when mtp=True) the
+    multi-token prediction aux terms — CE for t+2 and t+3 from the
+    same hidden state, each weighted by mtp_coef (batch 7, Gloeckle
+    et al. arXiv:2404.19737). Returns (loss, mtp2_loss, mtp3_loss);
+    the MTP losses are None when mtp=False. Eval stays pure main
+    CE (see _eval_lm), so the val number is comparable across
+    runs. The t+2/t+3 targets are y/mask shifted left by 1/2 —
+    positions with no target are masked out (their y values are
+    filled with a valid token id so cross_entropy never sees an
+    out-of-range label)."""
+    if not mtp:
+        logits = _charlm_logits(model, x)
+        return masked_ce(logits, y, mask), None, None
+    h = model.charlm_hidden(x)
+    logits = model.mqar_head(h)
+    l2, l3 = model.mtp_logits(h)
+    y2 = torch.empty_like(y)
+    y2[:, :-1] = y[:, 1:]
+    y2[:, -1] = y[:, -1]
+    m2 = torch.zeros_like(mask)
+    m2[:, :-1] = mask[:, 1:]
+    y3 = torch.empty_like(y)
+    y3[:, :-2] = y[:, 2:]
+    y3[:, -2:] = y[:, -2:]
+    m3 = torch.zeros_like(mask)
+    m3[:, :-2] = mask[:, 2:]
+    main = masked_ce(logits, y, mask)
+    c2 = masked_ce(l2, y2, m2)
+    c3 = masked_ce(l3, y3, m3)
+    return main + mtp_coef * (c2 + c3), c2, c3
+
+
 def _set_tau(model, tau):
     for blk in model.stack_layers:
         blk.mixer.set_tau(tau)
@@ -154,6 +187,7 @@ def _eval_lm(model, lm, batch, dev, split):
         diag[f"layer{j}_push_rate"] = round(m.last_push_rate, 4)
         diag[f"layer{j}_pop_rate"] = round(m.last_pop_rate, 4)
         diag[f"layer{j}_noop_rate"] = round(m.last_noop_rate, 4)
+        diag[f"layer{j}_pop2_rate"] = round(m.last_pop2_rate, 4)
         diag[f"layer{j}_action_entropy"] = round(m.last_action_entropy, 4)
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
@@ -188,7 +222,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  ttt_focus=False, ttt_hyperloop=False,
                  ttt_longhorn=False, ttt_toaster=False,
-                 ttt_adaptlr=False, ttt_twotime=False, ttt_ntp=False,
+                 ttt_sleep=False, ttt_adaptlr=False, ttt_twotime=False,
+                 ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
+                 ttt_surgate=False, ttt_chunk=16,
+                 mix_hyena=False, mix_gmlp=False, mix_s4d=False,
+                 lattice_fixed_patch=False,
+                 msmem=False, lattice_hier=False, seq_col=False,
+                 lattice_lru=False, lattice_mingru=False,
+                 stack_multipop=False,
+                 mtp=False, mtp_coef=0.5, lattice_iter2=False,
+                 pkm=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
                  seq_len=128, griffin=False, moe=False, moe_n_experts=8,
@@ -302,6 +345,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # (models.py), not layer swaps. Same rules as --ttt-deltanet;
     # mutually exclusive with the swaps, combinable with each
     # other and with --lattice / --causal-ttt.
+    # CPU-screen batch 2 (Nov 25 2026): --ttt-sleep swaps the TTT
+    # layer for SleepReplayLayer (wake + sleep consolidation);
+    # --ttt-chunk N sets the base TTT layer's chunk size (a
+    # hyperparameter probe, not a mechanism); --lattice-fixed-patch
+    # drives every lattice recurrence with a fixed sinusoidal
+    # patch code instead of the block input (the brief §5
+    # falsification probe — requires --lattice).
     # Griffin hybrid (Nov 23 2026): --griffin adds ONE full causal
     # self-attention Block at the end of the recall column, after
     # the TTT block (Griffin 3:1 rhythm: 2 TwoHop + 1 DeltaNet,
@@ -327,9 +377,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_hyperloop=ttt_hyperloop,
                         ttt_longhorn=ttt_longhorn,
                         ttt_toaster=ttt_toaster,
+                        ttt_sleep=ttt_sleep,
                         ttt_adaptlr=ttt_adaptlr,
                         ttt_twotime=ttt_twotime,
                         ttt_ntp=ttt_ntp,
+                        ttt_decay=ttt_decay,
+                        ttt_mheads=ttt_mheads,
+                        ttt_surgate=ttt_surgate,
+                        ttt_chunk=ttt_chunk,
+                        mix_hyena=mix_hyena, mix_gmlp=mix_gmlp,
+                        mix_s4d=mix_s4d,
+                        lattice_fixed_patch=lattice_fixed_patch,
+                        msmem=msmem, lattice_hier=lattice_hier,
+                        seq_col=seq_col,
+                        lattice_lru=lattice_lru,
+                        lattice_mingru=lattice_mingru,
+                        stack_multipop=stack_multipop,
+                        mtp=mtp, mtp_coef=mtp_coef,
+                        lattice_iter2=lattice_iter2, pkm=pkm,
                         griffin=griffin, moe=moe,
                         moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
                         moe_expert_hidden=moe_expert_hidden,
@@ -445,12 +510,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-longhorn"
     if ttt_toaster:
         prefix += "-toaster"
+    if ttt_sleep:
+        prefix += "-sleep"
+    if ttt_chunk != 16:
+        prefix += f"-chunk{ttt_chunk}"
+    if lattice_fixed_patch:
+        prefix += "-fixedpatch"
     if ttt_adaptlr:
         prefix += "-adaptlr"
     if ttt_twotime:
         prefix += "-twotime"
     if ttt_ntp:
         prefix += "-ntp"
+    if ttt_decay:
+        prefix += "-decay"
+    if ttt_mheads:
+        prefix += "-mheads"
+    if ttt_surgate:
+        prefix += "-surgate"
     if griffin:
         prefix += "-griffin"
     if moe:
@@ -503,6 +580,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     start_step = (resumed_from + 1) if resumed_from is not None else 0
     t0 = time.time()
     losses = []
+    mtp2_losses = []  # batch 7 (mtp): per-step t+2 CE, train only
+    mtp3_losses = []  # batch 7 (mtp): per-step t+3 CE, train only
     eval_history = []
     for step in range(start_step, steps):
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
@@ -518,11 +597,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         model.train()
         if amp_dtype is not None:
             with torch.autocast(device_type=dev.type, dtype=amp_dtype):
-                logits = _charlm_logits(model, x)
-                loss = masked_ce(logits, y, mask)
+                loss, mtp2, mtp3 = _charlm_train_loss(
+                    model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef)
         else:
-            logits = _charlm_logits(model, x)
-            loss = masked_ce(logits, y, mask)
+            loss, mtp2, mtp3 = _charlm_train_loss(
+                model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef)
+        if mtp2 is not None:
+            mtp2_losses.append(mtp2.item())
+            mtp3_losses.append(mtp3.item())
         if moe:
             # Switch load-balancing aux loss, training only (eval is
             # pure CE). Summed over the 5 MoE blocks.
@@ -597,6 +679,27 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     val_acc, val_loss, diag = _eval_lm(model, lm, batch, dev, "val")
     # Candidate 101: gate means from this val eval (last batch).
     gate_means = model.lattice_gate_means() if lattice else None
+    # CPU-screen batch 4 (hierlat): coarse gate means from this
+    # val eval, same timing as gate_means.
+    coarse_gate_means = (model.lattice_coarse_gate_means()
+                         if (lattice and lattice_hier) else None)
+    # CPU-screen batch 5 (LRU lattice): mean learned decay and
+    # fraction of slow dims per block, same timing as gate_means.
+    lattice_decay = None
+    lattice_decay_frac_slow = None
+    if lattice and lattice_lru:
+        decays = model.lattice_decay_means()
+        vals = [d[0] for d in decays if d[0] is not None]
+        fracs = [d[1] for d in decays if d[1] is not None]
+        lattice_decay = (sum(vals) / len(vals)) if vals else None
+        lattice_decay_frac_slow = (sum(fracs) / len(fracs)) if fracs else None
+    # CPU-screen batch 5 (multipop stack): mean POP2 rate across
+    # the stack layers, from this val eval's diag.
+    stack_pop2_rate = None
+    if stack_multipop:
+        p2 = [diag[f"layer{j}_pop2_rate"]
+              for j in range(len(model.stack_layers))]
+        stack_pop2_rate = sum(p2) / len(p2) if p2 else None
     test_acc, test_loss, _ = _eval_lm(model, lm, batch, dev, "test")
     # MoE router diagnostics (last eval forward, before the ablation
     # evals overwrite them): mean router entropy, fraction of experts
@@ -627,6 +730,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     lattice_diag = {}
     if lattice:
         lattice_diag["gate_means"] = gate_means
+        if lattice_hier:
+            lattice_diag["coarse_gate_means"] = coarse_gate_means
         model.set_lattice_ablate("all")
         _, lat_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
         lattice_diag["zero_val_perplexity"] = float(math.exp(lat_ab_loss))
@@ -679,13 +784,73 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # memory stayed empty).
     adapt_lr_mult = getattr(model.ttt_block.mixer, "last_lr_mult", None)
     w2_norm = getattr(model.ttt_block.mixer, "last_w2_norm", None)
+    # CPU-screen batch 7 diagnostics (None/empty on other paths):
+    # PKM key usage / retrieval entropy / value norm (pkm).
+    pkm_diag = model.pkm_diag() if pkm else {}
+    # CPU-screen batch 3 diagnostics (None on other paths): mean
+    # learned decay (decay; ~1.0 means the gate never engaged),
+    # the surgate write fraction (~0.5 by construction) and the
+    # per-head fast-weight norms (mheads; a dead head shows ~0).
+    decay_lam = getattr(model.ttt_block.mixer, "last_decay", None)
+    surgate_frac = getattr(model.ttt_block.mixer,
+                           "last_surgate_frac", None)
+    head_norms = getattr(model.ttt_block.mixer, "last_head_norms",
+                         None)
     # Toaster diagnostic (None on non-Toaster paths): mean |hidden|
     # of the MLP fast weight on the last forward — ~0 means the
     # hidden layer is dead (mechanism not engaging).
     toaster_hidden_mean = getattr(
         model.ttt_block.mixer, "last_hidden_mean", None)
+    # SleepReplay diagnostics (None on non-Sleep paths): mean sleep
+    # gain (reconstruction loss drop from the sleep steps on the
+    # slow state — ~0 means sleep changes nothing) and the slow
+    # state norm (~0 means nothing was ever consolidated).
+    sleep_gain = getattr(model.ttt_block.mixer, "last_sleep_gain",
+                         None)
+    sleep_slow_norm = getattr(model.ttt_block.mixer, "last_slow_norm",
+                               None)
+    # CPU-screen batch 6 diagnostics (None on other paths): Hyena
+    # filter length / long-range mass fraction / gate activity
+    # (short filter or ~0 long mass means the long conv collapsed
+    # to local); gMLP mixing length / diagonal mass fraction /
+    # gate activity (diag frac ~1 means the SGU is really just
+    # per-token gating); S4D learned timescale / state norm / mean
+    # decay (state norm ~0 means the SSM is dead).
+    hyena_filter_len = getattr(model.ttt_block.mixer,
+                               "last_filter_len", None)
+    hyena_filter_long_frac = getattr(
+        model.ttt_block.mixer, "last_filter_long_frac", None)
+    hyena_gate_mean = getattr(model.ttt_block.mixer,
+                              "last_hyena_gate_mean", None)
+    gmlp_mix_len = getattr(model.ttt_block.mixer,
+                           "last_mix_len", None)
+    gmlp_diag_frac = getattr(model.ttt_block.mixer,
+                             "last_diag_frac", None)
+    gmlp_gate_mean = getattr(model.ttt_block.mixer,
+                             "last_gmlp_gate_mean", None)
+    s4d_delta_mean = getattr(model.ttt_block.mixer,
+                             "last_delta_mean", None)
+    s4d_state_norm = getattr(model.ttt_block.mixer,
+                             "last_state_norm", None)
+    s4d_a_mean = getattr(model.ttt_block.mixer,
+                         "last_a_mean", None)
+    # CPU-screen batch 4 diagnostics (None on other paths):
+    # msmem scale weights (softmax over the 6 half-life scales —
+    # all mass on the shortest scale means the compression buys
+    # nothing) and the msmem state norm.
+    msmem_scale_weights = None
+    msmem_state_norm = None
+    if getattr(model, "msmem", None) is not None:
+        msmem_scale_weights = getattr(
+            model.msmem, "last_scale_weights", None)
+        msmem_state_norm = getattr(model.msmem, "last_state_norm",
+                                   None)
     # CPU-screen layer label: base swap, plus any TTT flags joined.
-    _ttt_layer = ("toaster" if ttt_toaster else
+    _ttt_layer = ("hyena" if mix_hyena else
+                  "gmlp" if mix_gmlp else
+                  "s4d" if mix_s4d else
+                  "toaster" if ttt_toaster else
+                  "sleep" if ttt_sleep else
                   "longhorn" if ttt_longhorn else
                   "hyperloop" if ttt_hyperloop else
                   "focus" if ttt_focus else
@@ -694,9 +859,26 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                   "deltanet" if ttt_deltanet else "ttt")
     _ttt_flags = [f for f, on in (
         ("adaptlr", ttt_adaptlr), ("twotime", ttt_twotime),
-        ("ntp", ttt_ntp)) if on]
+        ("ntp", ttt_ntp), ("decay", ttt_decay),
+        ("mheads", ttt_mheads), ("surgate", ttt_surgate)) if on]
     if _ttt_flags:
         _ttt_layer = _ttt_layer + "+" + "+".join(_ttt_flags)
+    # CPU-screen batch 4 labels (parallel branch / lattice
+    # wiring / column wiring — not TTT inner-loop flags).
+    if msmem:
+        _ttt_layer = _ttt_layer + "+msmem"
+    if lattice_hier:
+        _ttt_layer = _ttt_layer + "+hierlat"
+    if seq_col:
+        _ttt_layer = _ttt_layer + "+seqcol"
+    # CPU-screen batch 5 labels (lattice recurrence / stack action
+    # set — not TTT inner-loop flags).
+    if lattice_lru:
+        _ttt_layer = _ttt_layer + "+lru"
+    if lattice_mingru:
+        _ttt_layer = _ttt_layer + "+mingru"
+    if stack_multipop:
+        _ttt_layer = _ttt_layer + "+multipop"
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
@@ -727,11 +909,34 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_hyperloop": bool(ttt_hyperloop),
         "ttt_longhorn": bool(ttt_longhorn),
         "ttt_toaster": bool(ttt_toaster),
+        "ttt_sleep": bool(ttt_sleep),
+        "mix_hyena": bool(mix_hyena),
+        "mix_gmlp": bool(mix_gmlp),
+        "mix_s4d": bool(mix_s4d),
         "ttt_adaptlr": bool(ttt_adaptlr),
         "ttt_twotime": bool(ttt_twotime),
         "ttt_ntp": bool(ttt_ntp),
+        "ttt_decay": bool(ttt_decay),
+        "ttt_mheads": bool(ttt_mheads),
+        "ttt_surgate": bool(ttt_surgate),
+        "ttt_chunk": int(ttt_chunk),
+        "lattice_fixed_patch": bool(lattice_fixed_patch),
+        "msmem": bool(msmem),
+        "lattice_hier": bool(lattice_hier),
+        "seq_col": bool(seq_col),
+        "lattice_lru": bool(lattice_lru),
+        "lattice_mingru": bool(lattice_mingru),
+        "stack_multipop": bool(stack_multipop),
+        "lattice_decay_mean": lattice_decay,
+        "lattice_decay_frac_slow": lattice_decay_frac_slow,
+        "stack_pop2_rate": stack_pop2_rate,
+        "msmem_scale_weights": msmem_scale_weights,
+        "msmem_state_norm": msmem_state_norm,
         "adapt_lr_mult": adapt_lr_mult,
         "w2_norm": w2_norm,
+        "decay_lam": decay_lam,
+        "surgate_frac": surgate_frac,
+        "head_norms": head_norms,
         "griffin": bool(griffin),
         "moe": bool(moe),
         "moe_n_experts": moe_n_experts if moe else None,
@@ -758,6 +963,17 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "longhorn_beta_mean": longhorn_beta_mean,
         "longhorn_eps_mean": longhorn_eps_mean,
         "toaster_hidden_mean": toaster_hidden_mean,
+        "sleep_gain": sleep_gain,
+        "sleep_slow_norm": sleep_slow_norm,
+        "hyena_filter_len": hyena_filter_len,
+        "hyena_filter_long_frac": hyena_filter_long_frac,
+        "hyena_gate_mean": hyena_gate_mean,
+        "gmlp_mix_len": gmlp_mix_len,
+        "gmlp_diag_frac": gmlp_diag_frac,
+        "gmlp_gate_mean": gmlp_gate_mean,
+        "s4d_delta_mean": s4d_delta_mean,
+        "s4d_state_norm": s4d_state_norm,
+        "s4d_a_mean": s4d_a_mean,
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -770,7 +986,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "max_depth": model.stack_layers[0].mixer.max_depth,
         "pop_bias": pop_bias,
         "ttt_recon_loss_val": ttt_recon,
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1",
+        "mtp_loss2": (float(sum(mtp2_losses[-50:]) / len(mtp2_losses[-50:]))
+                      if mtp2_losses else None),
+        "mtp_loss3": (float(sum(mtp3_losses[-50:]) / len(mtp3_losses[-50:]))
+                      if mtp3_losses else None),
+        "mtp_coef": mtp_coef if mtp else None,
+        "pkm_usage": pkm_diag.get("usage"),
+        "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
+        "pkm_value_norm": pkm_diag.get("value_norm"),
+        "lattice_iter2": bool(lattice_iter2),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -864,6 +1089,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-twotime"
         if ttt_ntp:
             suffix += "-ntp"
+        if ttt_decay:
+            suffix += "-decay"
+        if ttt_mheads:
+            suffix += "-mheads"
+        if ttt_surgate:
+            suffix += "-surgate"
         if griffin:
             suffix += "-griffin"
         if moe:
@@ -1000,6 +1231,207 @@ if __name__ == "__main__":
                          " use only with --causal-ttt — a flag on"
                          " the base TTT layer, same combination"
                          " rules as --ttt-adaptlr")
+    ap.add_argument("--ttt-decay", action="store_true",
+                    help="CPU-screen batch 3 (Nov 25 2026): learned"
+                         " per-chunk forget/decay on the TTT fast"
+                         " weight (W <- lam * W before the update,"
+                         " lam = clamp(0.5 + sigmoid, max=1.0),"
+                         " zero-init so lam starts at 1.0); the"
+                         " retention axis — E2-TTT (Zhong et al."
+                         " arXiv:2608.21308) shows decay dynamics"
+                         " are what the exact kernel reproduces;"
+                         " a flag on the base TTT layer, same"
+                         " combination rules as --ttt-adaptlr")
+    ap.add_argument("--ttt-mheads", action="store_true",
+                    help="CPU-screen batch 3 (Nov 25 2026): split"
+                         " the TTT fast weight into H=2 independent"
+                         " heads (dk/2 x dv each), reads averaged;"
+                         " same total fast-weight params as base;"
+                         " runs its own chunk loop, so exclusive"
+                         " with the other base-TTT flags")
+    ap.add_argument("--ttt-surgate", action="store_true",
+                    help="CPU-screen batch 3 (Nov 25 2026): second"
+                         " fast weight updated ONLY on"
+                         " high-surprisal tokens (inner recon"
+                         " residual above the chunk median), read"
+                         " summed with the fast one; the"
+                         " surprisal-gated memory idea from SR-TTT"
+                         " (arXiv:2603.06642 — headline retracted"
+                         " for a leak, this is a clean causal"
+                         " re-test of the mechanism); a flag on the"
+                         " base TTT layer, same combination rules"
+                         " as --ttt-adaptlr")
+    ap.add_argument("--ttt-sleep", action="store_true",
+                    help="CPU-screen batch 2 (Nov 25 2026): swap the"
+                         " TTT fast-weight layer for SleepReplayLayer"
+                         " (wake + sleep consolidation — two extra"
+                         " gradient steps replaying each block's"
+                         " (k, v) pairs into the slow state); causal"
+                         " when --causal-ttt is passed, so the sleep"
+                         " phase only ever touches past chunks;"
+                         " mutually exclusive with the other TTT"
+                         " swaps; off = the TTT layer exactly")
+    ap.add_argument("--mix-hyena", action="store_true",
+                    help="CPU-screen batch 6 (Nov 26 2026): swap the"
+                         " TTT fast-weight layer for HyenaLayer"
+                         " (implicitly-parameterized long convolution"
+                         " + data-controlled gating, Poli et al."
+                         " arXiv:2302.10866) — a convolutional"
+                         " sequence mixer, genuinely outside the"
+                         " lattice/TTR/stack family; causal by"
+                         " construction (lower-triangular Toeplitz"
+                         " convolution, filter a function of lag"
+                         " only); mutually exclusive with the other"
+                         " TTT swaps and with --mix-gmlp /"
+                         " --mix-s4d; off = the TTT layer exactly")
+    ap.add_argument("--mix-gmlp", action="store_true",
+                    help="CPU-screen batch 6 (Nov 26 2026): swap the"
+                         " TTT fast-weight layer for GMLPLayer"
+                         " (causal Spatial Gating Unit, Liu et al."
+                         " arXiv:2105.08050) — token mixing via a"
+                         " learned lower-triangular spatial"
+                         " projection + multiplicative gating, no"
+                         " attention / recurrence / convolution;"
+                         " causal by construction (W is masked to"
+                         " lower-triangular); mutually exclusive"
+                         " with the other TTT swaps and with"
+                         " --mix-hyena / --mix-s4d; off = the TTT"
+                         " layer exactly")
+    ap.add_argument("--mix-s4d", action="store_true",
+                    help="CPU-screen batch 6 (Nov 26 2026): swap the"
+                         " TTT fast-weight layer for S4DLayer"
+                         " (diagonal structured SSM with HiPPO-LegS"
+                         " init, Gu et al. arXiv:2111.00396 /"
+                         " arXiv:2202.09729) — a trained diagonal"
+                         " state-space mixer with a per-channel bank"
+                         " of HiPPO timescales, distinct from the"
+                         " batch-5 LRU (free decay as the lattice"
+                         " rule) and the batch-4 msmem (fixed"
+                         " untrained EMA bank); causal by"
+                         " construction (per-token recurrence over"
+                         " past only); mutually exclusive with the"
+                         " other TTT swaps and with --mix-hyena /"
+                         " --mix-gmlp; off = the TTT layer exactly")
+    ap.add_argument("--ttt-chunk", type=int, default=16,
+                    help="CPU-screen batch 2 (Nov 25 2026): the base"
+                         " TTT layer's chunk size (default 16); a"
+                         " hyperparameter probe, not a mechanism;"
+                         " only affects the base TTT layer, not the"
+                         " swaps")
+    ap.add_argument("--lattice-fixed-patch", action="store_true",
+                    help="CPU-screen batch 2 (Nov 25 2026): the"
+                         " brief section 5 falsification probe —"
+                         " drive every lattice recurrence with a"
+                         " fixed sinusoidal patch code (patch=8)"
+                         " instead of the block input, so the"
+                         " hierarchy is content-independent; same"
+                         " recurrence, same params; requires"
+                         " --lattice; off = the learned lattice"
+                         " exactly")
+    ap.add_argument("--msmem", action="store_true",
+                    help="CPU-screen batch 4 (Nov 25-26 2026): add"
+                         " a fixed multiscale compressive memory"
+                         " as a parallel branch in the recall"
+                         " column, after the TTT block — a bank of"
+                         " exponential moving averages at"
+                         " half-lives 1..32 tokens (fixed storage,"
+                         " no gradient inner loop) with a learned"
+                         " readout (softmax over scales + one"
+                         " projection, zero-init so it starts at"
+                         " exactly 0); a different memory"
+                         " structure, not a TTT inner-loop"
+                         " variation; anchor Elastic Memory"
+                         " (HiPPO compression, arXiv:2602.11212);"
+                         " off = no branch, base model exactly")
+    ap.add_argument("--lattice-hier", action="store_true",
+                    help="CPU-screen batch 4 (Nov 25-26 2026):"
+                         " build every lattice as a two-level"
+                         " hierarchy — a coarse stream (dim 32)"
+                         " updated once per chunk from the chunk"
+                         " mean conditions the fine per-token"
+                         " stream's gate; a different"
+                         " lattice/recurrence wiring, not a TTT"
+                         " inner-loop variation; requires"
+                         " --lattice; off = the single-stream"
+                         " lattice exactly")
+    ap.add_argument("--seq-col", action="store_true",
+                    help="CPU-screen batch 4 (Nov 25-26 2026): run"
+                         " the stack column on the recall column's"
+                         " output instead of the raw embedding"
+                         " (sequential columns, not parallel); a"
+                         " different wiring, no new params; off ="
+                         " parallel columns exactly")
+    ap.add_argument("--lattice-lru", action="store_true",
+                    help="CPU-screen batch 5 (Nov 25-26 2026):"
+                         " replace the lattice recurrence with a"
+                         " Linear Recurrent Unit (Orvieto et al.,"
+                         " arXiv:2303.06349) — a diagonal LINEAR"
+                         " recurrence, no gate and no tanh: z ="
+                         " a*z + sqrt(1-a^2)*(W_in h), per-dim"
+                         " learned decay; a different lattice"
+                         " update rule, not a TTT variation;"
+                         " requires --lattice; off = the GRU"
+                         " lattice exactly")
+    ap.add_argument("--lattice-mingru", action="store_true",
+                    help="CPU-screen batch 5 (Nov 25-26 2026):"
+                         " replace the lattice recurrence with a"
+                         " minimal GRU (Feng et al.,"
+                         " arXiv:2410.01201) — gate and candidate"
+                         " depend on the input only, not the"
+                         " previous state, and the candidate has"
+                         " no tanh; a different lattice update"
+                         " rule; requires --lattice; off = the"
+                         " GRU lattice exactly")
+    ap.add_argument("--stack-multipop", action="store_true",
+                    help="CPU-screen batch 5 (Nov 25-26 2026): add"
+                         " a fourth stack action POP2 (pop two"
+                         " items at once), so the action set is"
+                         " {push, pop1, noop, pop2} — the Multipop"
+                         " Adaptive Computation Stack (Yogatama et"
+                         " al. 2018, ICLR 2018); a different stack"
+                         " action set; off = the 3-action stack"
+                         " exactly")
+    ap.add_argument("--mtp", action="store_true",
+                    help="CPU-screen batch 7 (Nov 26 2026):"
+                         " multi-token prediction auxiliary loss"
+                         " (Gloeckle et al., arXiv:2404.19737) —"
+                         " train the model to predict t+2 and t+3"
+                         " as well as t+1, from the same hidden"
+                         " state, via small zero-init per-offset"
+                         " adapters into the SHARED unembedding"
+                         " (the paper's separate full heads would"
+                         " add +31% params at this vocab and"
+                         " confound the screen); loss = main CE +"
+                         " mtp_coef * (CE t+2 + CE t+3), training"
+                         " only — eval stays pure next-token CE;"
+                         " off = plain next-token CE exactly")
+    ap.add_argument("--mtp-coef", type=float, default=0.5,
+                    help="CPU-screen batch 7: weight of each MTP"
+                         " aux CE term (default 0.5)")
+    ap.add_argument("--lattice-iter2", action="store_true",
+                    help="CPU-screen batch 7 (Nov 26 2026): run"
+                         " the lattice GRU update TWICE per token"
+                         " position instead of once — more"
+                         " test-time compute per token (Snell et"
+                         " al., arXiv:2408.03314); a compute-depth"
+                         " change, NOT a recurrence-rule change"
+                         " (batch 5's LRU/minGRU changed the rule);"
+                         " requires --lattice; exclusive with"
+                         " lattice_lru / lattice_mingru /"
+                         " lattice_hier / lattice_fixed_patch;"
+                         " off = one update per token exactly")
+    ap.add_argument("--pkm", action="store_true",
+                    help="CPU-screen batch 7 (Nov 26 2026): add a"
+                         " product-key memory (Lample et al.,"
+                         " arXiv:1907.05242) as a parallel branch"
+                         " in the recall column, after the TTT"
+                         " block — a learned key-value associative"
+                         " memory (256 keys via 16x16 product"
+                         " sub-keys, exact top-4 retrieval) that"
+                         " stores learned knowledge, not sequence"
+                         " history; a different kind of memory,"
+                         " not a fast weight, stack, or mixer"
+                         " state; off = no branch, base exactly")
     ap.add_argument("--griffin", action="store_true",
                     help="Griffin proof test (Nov 23 2026): add ONE"
                          " full causal self-attention Block at the"
@@ -1105,9 +1537,24 @@ if __name__ == "__main__":
                  ttt_hyperloop=args.ttt_hyperloop,
                  ttt_longhorn=args.ttt_longhorn,
                  ttt_toaster=args.ttt_toaster,
+                 ttt_sleep=args.ttt_sleep,
                  ttt_adaptlr=args.ttt_adaptlr,
                  ttt_twotime=args.ttt_twotime,
                  ttt_ntp=args.ttt_ntp,
+                 ttt_decay=args.ttt_decay,
+                 ttt_mheads=args.ttt_mheads,
+                 ttt_surgate=args.ttt_surgate,
+                 ttt_chunk=args.ttt_chunk,
+                 mix_hyena=args.mix_hyena, mix_gmlp=args.mix_gmlp,
+                 mix_s4d=args.mix_s4d,
+                 lattice_fixed_patch=args.lattice_fixed_patch,
+                 msmem=args.msmem, lattice_hier=args.lattice_hier,
+                 seq_col=args.seq_col,
+                 lattice_lru=args.lattice_lru,
+                 lattice_mingru=args.lattice_mingru,
+                 stack_multipop=args.stack_multipop,
+                 mtp=args.mtp, mtp_coef=args.mtp_coef,
+                 lattice_iter2=args.lattice_iter2, pkm=args.pkm,
                  seq_len=args.seq_len, griffin=args.griffin,
                  moe=args.moe, moe_n_experts=args.moe_n_experts,
                  moe_top_k=args.moe_top_k,
