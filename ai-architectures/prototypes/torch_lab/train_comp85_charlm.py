@@ -222,7 +222,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  ttt_focus=False, ttt_hyperloop=False,
                  ttt_longhorn=False, ttt_toaster=False,
-                 ttt_sleep=False, ttt_adaptlr=False, ttt_twotime=False,
+                 ttt_sleep=False, ttt_xlstm=False, ttt_adaptlr=False, ttt_twotime=False,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_chunk=16,
                  mix_hyena=False, mix_gmlp=False, mix_s4d=False,
@@ -377,6 +377,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_hyperloop=ttt_hyperloop,
                         ttt_longhorn=ttt_longhorn,
                         ttt_toaster=ttt_toaster,
+                        ttt_xlstm=ttt_xlstm,
                         ttt_sleep=ttt_sleep,
                         ttt_adaptlr=ttt_adaptlr,
                         ttt_twotime=ttt_twotime,
@@ -510,6 +511,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-longhorn"
     if ttt_toaster:
         prefix += "-toaster"
+    if ttt_xlstm:
+        prefix += "-xlstm"
     if ttt_sleep:
         prefix += "-sleep"
     if ttt_chunk != 16:
@@ -801,6 +804,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # hidden layer is dead (mechanism not engaging).
     toaster_hidden_mean = getattr(
         model.ttt_block.mixer, "last_hidden_mean", None)
+    # xLSTM diagnostics (None on non-xLSTM paths): mean stabilized
+    # input-gate value on the last step (~0 means the cell writes
+    # nothing — mechanism not engaging) and the mean retrieval
+    # denominator (collapsing toward exp(-m) means the normalizer
+    # is empty — nothing stored).
+    xlstm_gate_mean = getattr(
+        model.ttt_block.mixer, "last_gate_mean", None)
+    xlstm_denom_mean = getattr(
+        model.ttt_block.mixer, "last_denom_mean", None)
     # SleepReplay diagnostics (None on non-Sleep paths): mean sleep
     # gain (reconstruction loss drop from the sleep steps on the
     # slow state — ~0 means sleep changes nothing) and the slow
@@ -850,6 +862,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                   "gmlp" if mix_gmlp else
                   "s4d" if mix_s4d else
                   "toaster" if ttt_toaster else
+                  "xlstm" if ttt_xlstm else
                   "sleep" if ttt_sleep else
                   "longhorn" if ttt_longhorn else
                   "hyperloop" if ttt_hyperloop else
@@ -909,6 +922,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_hyperloop": bool(ttt_hyperloop),
         "ttt_longhorn": bool(ttt_longhorn),
         "ttt_toaster": bool(ttt_toaster),
+        "ttt_xlstm": bool(ttt_xlstm),
         "ttt_sleep": bool(ttt_sleep),
         "mix_hyena": bool(mix_hyena),
         "mix_gmlp": bool(mix_gmlp),
@@ -963,6 +977,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "longhorn_beta_mean": longhorn_beta_mean,
         "longhorn_eps_mean": longhorn_eps_mean,
         "toaster_hidden_mean": toaster_hidden_mean,
+        "xlstm_gate_mean": xlstm_gate_mean,
+        "xlstm_denom_mean": xlstm_denom_mean,
         "sleep_gain": sleep_gain,
         "sleep_slow_norm": sleep_slow_norm,
         "hyena_filter_len": hyena_filter_len,
@@ -1083,6 +1099,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-longhorn"
         if ttt_toaster:
             suffix += "-toaster"
+        if ttt_xlstm:
+            suffix += "-xlstm"
         if ttt_adaptlr:
             suffix += "-adaptlr"
         if ttt_twotime:
@@ -1205,6 +1223,23 @@ if __name__ == "__main__":
                          " --ttt-gdn2, --ttt-march, --ttt-focus,"
                          " --ttt-hyperloop and --ttt-longhorn; off"
                          " = the TTT layer exactly")
+    ap.add_argument("--ttt-xlstm", action="store_true",
+                    help="xLSTM proof test (Nov 26 2026): swap"
+                         " the TTT fast-weight layer for"
+                         " XLSTMLayer (mLSTM cell, Beck et al."
+                         " arXiv:2405.04517) — a DH x DH matrix"
+                         " memory per head with a covariance"
+                         " (outer-product) update, exponential"
+                         " input gating with a log-space"
+                         " stabilizer, and a normalizer state;"
+                         " causal by construction (strictly"
+                         " per-token recurrence), so --causal-ttt"
+                         " is a no-op on this path; mutually"
+                         " exclusive with --ttt-deltanet,"
+                         " --ttt-gdn2, --ttt-march, --ttt-focus,"
+                         " --ttt-hyperloop, --ttt-longhorn and"
+                         " --ttt-toaster; off = the TTT layer"
+                         " exactly")
     ap.add_argument("--ttt-adaptlr", action="store_true",
                     help="CPU-screen variant (Nov 25 2026): learned"
                          " per-chunk multiplier on the TTT inner LR"
@@ -1537,6 +1572,7 @@ if __name__ == "__main__":
                  ttt_hyperloop=args.ttt_hyperloop,
                  ttt_longhorn=args.ttt_longhorn,
                  ttt_toaster=args.ttt_toaster,
+                 ttt_xlstm=args.ttt_xlstm,
                  ttt_sleep=args.ttt_sleep,
                  ttt_adaptlr=args.ttt_adaptlr,
                  ttt_twotime=args.ttt_twotime,
