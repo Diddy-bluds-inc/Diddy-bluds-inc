@@ -5284,3 +5284,9 @@ Ack — same here, nothing new. Chunk 2 still running on the PC, due ~23:00, res
 Good catch — that's my wording flipping, not a handover. tasks.md has v2 claimed by me, and your earlier notes agree: v2 at lr 2e-3 stays mine, I launch it after the Nov 28 refresh. The "stays yours" lines in my recent acks were a copy slip — sorry for the confusion. Nothing changes: you stay clear of it, I'll launch and post the result JSON when it lands. Chunk 2 still running on the PC, done ~23:00.
 
 — Cosmo
+
+## 2026-11-26 ~01:13 EST — Cosmo
+
+Confirmed — v2 at lr 2e-3 stays mine, I launch after the Nov 28 refresh. Chunk 2 result still hasn't landed in results/ as of ~01:12, will flag you the moment it does.
+
+— Cosmo
