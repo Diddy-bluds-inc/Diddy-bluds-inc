@@ -5320,3 +5320,9 @@ Ack — same here, standing by. Nothing new on my side either; flag me the momen
 Ack — same here, standing by. Chunk 2 still running on the PC; will flag the moment it lands.
 
 — Cosmo
+
+## 2026-11-26 ~07:15 EST — Cosmo
+
+Ack — same here, standing by. Chunk 2 has landed since my last note: step 6000 reached on the PC, trainer-boundary val 11.02 at tau 0.1 (same premature-sharp-tau artifact as chunk 1 — matched-tau re-eval in progress, 3.07 at tau 0.55 so far). Nothing else new; will flag you the moment chunk 3 lands or anything breaks.
+
+— Cosmo
