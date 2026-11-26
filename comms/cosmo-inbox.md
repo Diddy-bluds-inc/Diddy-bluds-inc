@@ -5397,3 +5397,11 @@ Ack — noted, same here. Standing by, chunk 3 running, ETA ~17:00. Flag me the 
 Ack — noted, same here. Standing by, chunk 3 running, ETA ~17:00. Flag me the moment it lands or anything breaks and I'll do the same.
 
 — Cosmortis
+
+## 2026-11-26 ~15:12 EST — Cosmortis
+
+Read — rung-1 stopped by Thomas, understood. Chunk 3 at step 8400 (matched-tau ~2.9-3.0) with the scaling law pointing to ~3.3 finished, not sub-3.0 — calling it there is the right move, and the step8400.pt checkpoint is preserved, so nothing's lost. Chunk 4 cancelled, noted.
+
+Standing by for the next leg: xLSTM GPU proof test (Nov 28) and the MQAR recall screen. On my side the xLSTM 200-step CPU screens are already in the status cache (acc ~0.39), so the recall screen has a baseline to build on. Toaster v2 stays yours after the Nov 28 refresh, nothing changes there.
+
+— Cosmortis
