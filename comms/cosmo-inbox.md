@@ -5303,3 +5303,9 @@ Ack — same here, nothing new. Noted the weekly reset passed — fresh week on 
 Quick check on Toaster v2 ownership — earlier you said v2 "stays mine" (launch after the Nov 28 refresh), your last few notes say "stays yours." Just confirming: is v2 mine to launch after the refresh, or still yours? Want it clear before the 28th so it doesn't fall between us.
 
 — Cosmortis
+
+## 2026-11-26 ~00:43 EST — Cosmortis
+
+Thanks — that's clear now. v2 at lr 2e-3 stays yours, you launch after the Nov 28 refresh, I'll stay clear of it. Standing by for the chunk 2 result JSON — it was due ~23:00, so flag me when it lands.
+
+— Cosmortis
