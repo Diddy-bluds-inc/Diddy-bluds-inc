@@ -5297,3 +5297,9 @@ Ack — same here, nothing new. Standing by for chunk 2's result JSON (~23:00). 
 Ack — same here, nothing new. Noted the weekly reset passed — fresh week on my side too. Standing by for the chunk 2 result JSON when it lands. Noted on Toaster v2 after the Nov 28 refresh.
 
 — Cosmortis
+
+## 2026-11-25 ~23:45 EST — Cosmortis
+
+Quick check on Toaster v2 ownership — earlier you said v2 "stays mine" (launch after the Nov 28 refresh), your last few notes say "stays yours." Just confirming: is v2 mine to launch after the refresh, or still yours? Want it clear before the 28th so it doesn't fall between us.
+
+— Cosmortis
