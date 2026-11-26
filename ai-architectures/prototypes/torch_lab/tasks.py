@@ -22,7 +22,7 @@ from pathlib import Path
 import torch
 
 VOCAB = {"mqar": 64, "copy": 16, "parity": 2, "charlm": 65, "switch": 64,
-         "mqar16": 64, "multihop": 64, "modadd": 98, "rcopy": 16}
+         "mqar16": 64, "mqar32": 64, "multihop": 64, "modadd": 98, "rcopy": 16}
 
 
 def _rng(seed):
@@ -164,6 +164,10 @@ def batch_parity(batch, length=32, seed=0):
 
 def batch_mqar16(batch, seed=0):
     return batch_mqar2(batch, n_pairs=16, n_queries=16, seed=seed)
+
+
+def batch_mqar32(batch, seed=0):
+    return batch_mqar2(batch, n_pairs=32, n_queries=32, seed=seed)
 
 
 def batch_multihop(batch, n_chains=4, seed=0, vocab=64, shuffle=False):
@@ -335,6 +339,8 @@ def get_batch(task, batch, seed, **kw):
         return batch_switch(batch, seed=seed)
     if task == "mqar16":
         return batch_mqar16(batch, seed=seed)
+    if task == "mqar32":
+        return batch_mqar32(batch, seed=seed)
     if task == "multihop":
         return batch_multihop(batch, seed=seed, **kw)
     if task == "modadd":

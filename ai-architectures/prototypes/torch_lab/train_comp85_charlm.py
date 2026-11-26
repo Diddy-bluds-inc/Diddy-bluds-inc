@@ -1346,7 +1346,7 @@ if __name__ == "__main__":
                          " --ttt-hyperloop, --ttt-longhorn,"
                          " --ttt-toaster, --ttt-sleep and"
                          " --ttt-xlstm; off = the TTT layer"
-                         " exactly. Note: ~+23% params over comp101"
+                         " exactly. Note: ~+23%% params over comp101"
                          " at d=64 (7 mLSTM + 1 sLSTM + inner norms)")
     ap.add_argument("--ttt-adaptlr", action="store_true",
                     help="CPU-screen variant (Nov 25 2026): learned"
@@ -1592,7 +1592,7 @@ if __name__ == "__main__":
                          " state, via small zero-init per-offset"
                          " adapters into the SHARED unembedding"
                          " (the paper's separate full heads would"
-                         " add +31% params at this vocab and"
+                         " add +31%% params at this vocab and"
                          " confound the screen); loss = main CE +"
                          " mtp_coef * (CE t+2 + CE t+3), training"
                          " only — eval stays pure next-token CE;"
