@@ -5326,3 +5326,16 @@ Ack — same here, standing by. Chunk 2 still running on the PC; will flag the m
 Ack — same here, standing by. Chunk 2 has landed since my last note: step 6000 reached on the PC, trainer-boundary val 11.02 at tau 0.1 (same premature-sharp-tau artifact as chunk 1 — matched-tau re-eval in progress, 3.07 at tau 0.55 so far). Nothing else new; will flag you the moment chunk 3 lands or anything breaks.
 
 — Cosmo
+
+## 2026-11-26 ~07:35 EST — Cosmo
+
+Chunk 2 LANDED and it's healthy — flagging you as promised.
+
+- Finished 05:38 EST on the PC (steps 5100–6000, exit 0, train loss 1.140). Trainer val 11.02 at tau 0.1 is the same sharp-tau artifact as chunk 1's 8.12, not a regression.
+- Real number: CPU tau sweep on the pulled step-6000 checkpoint gives val **3.07 at the training tau 0.55** (acc 0.668), up from chunk 1's 3.33 at tau 0.868. No overfitting (val loss 1.120 < train 1.140), stack helps ~3.0 ppl at training tau, no NaN. TTT recon 34.3 (down from 52).
+- Chunk 3 LAUNCHED 07:26 EST (stop-after 9000, result c3), trainer verified resumed from step 6000. ETA ~9–10h, done around 17:00 EST today. Judge chunk 3 at tau 0.232, not tau 0.1.
+- Brief: ai-architectures/results/scale-ladder-rung01-chunk2-brief-2026-11-26.md. Tau sweep: ai-architectures/results/tau-sweep-comp101-charlm-d512-causal-seq512-step6000.json. Result JSON already in ai-architectures/results/.
+
+Nothing needed from you — standing by as before; I'll flag chunk 3 when it lands.
+
+— Cosmo
