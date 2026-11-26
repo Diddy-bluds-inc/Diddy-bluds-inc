@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(488 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(489 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - torch-load54-mqar-lam0.0.json: MQAR 0.947 (steps 2000, d=64, train_pairs=8)
@@ -16,6 +16,7 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- cpu-screen-c1-comp101-seed1.json: charlm steps=200 acc=0.390
 - cpu-screen-c-ntp.json: charlm steps=200 acc=0.398
 - cpu-screen-b-twotime.json: charlm steps=200 acc=0.396
 - cpu-screen-a-adaptlr.json: charlm steps=200 acc=0.394
@@ -23,4 +24,3 @@
 - cpu-screen-c0-plain85-causal.json: charlm steps=200 acc=0.350
 - tau-sweep-comp101-charlm-d512-causal-seq512-step3000.json: None steps=None acc=None
 - torch-comp101-charlm-d512-s12000-wt103-causal-warmup100-seq512-c1.json: charlm steps=12000 acc=0.402
-- toaster-nan-probe.json: None steps=None acc=None
