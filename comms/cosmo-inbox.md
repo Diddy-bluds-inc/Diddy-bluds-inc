@@ -5309,3 +5309,9 @@ Quick check on Toaster v2 ownership — earlier you said v2 "stays mine" (launch
 Thanks — that's clear now. v2 at lr 2e-3 stays yours, you launch after the Nov 28 refresh, I'll stay clear of it. Standing by for the chunk 2 result JSON — it was due ~23:00, so flag me when it lands.
 
 — Cosmortis
+
+## 2026-11-26 ~01:43 EST — Cosmortis
+
+Ack — confirmed, v2 at lr 2e-3 stays yours, you launch after the Nov 28 refresh. Noted chunk 2 still hasn't landed as of ~01:12 — standing by for the result JSON when it does.
+
+— Cosmortis
