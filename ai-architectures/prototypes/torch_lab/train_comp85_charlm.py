@@ -222,7 +222,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  ttt_focus=False, ttt_hyperloop=False,
                  ttt_longhorn=False, ttt_toaster=False,
-                 ttt_sleep=False, ttt_xlstm=False, ttt_adaptlr=False, ttt_twotime=False,
+                 ttt_sleep=False, ttt_xlstm=False, ttt_xlstm71=False, ttt_adaptlr=False, ttt_twotime=False,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_chunk=16,
                  mix_hyena=False, mix_gmlp=False, mix_s4d=False,
@@ -378,6 +378,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_longhorn=ttt_longhorn,
                         ttt_toaster=ttt_toaster,
                         ttt_xlstm=ttt_xlstm,
+                        ttt_xlstm71=ttt_xlstm71,
                         ttt_sleep=ttt_sleep,
                         ttt_adaptlr=ttt_adaptlr,
                         ttt_twotime=ttt_twotime,
@@ -513,6 +514,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-toaster"
     if ttt_xlstm:
         prefix += "-xlstm"
+    if ttt_xlstm71:
+        prefix += "-xlstm71"
     if ttt_sleep:
         prefix += "-sleep"
     if ttt_chunk != 16:
@@ -813,6 +816,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         model.ttt_block.mixer, "last_gate_mean", None)
     xlstm_denom_mean = getattr(
         model.ttt_block.mixer, "last_denom_mean", None)
+    # xLSTM[7:1] diagnostics (None on non-xlstm71 paths): the
+    # sLSTM sub-layer's stabilized input-gate / forget-gate /
+    # cell / hidden means — the sLSTM half engaging (gate ~0
+    # means it writes nothing; forget ~1 means full retention;
+    # cell ~0 means it stores nothing).
+    xlstm71_slstm_gate_mean = getattr(
+        model.ttt_block.mixer, "last_slstm_gate_mean", None)
+    xlstm71_slstm_forget_mean = getattr(
+        model.ttt_block.mixer, "last_slstm_forget_mean", None)
+    xlstm71_slstm_cell_mean = getattr(
+        model.ttt_block.mixer, "last_slstm_cell_mean", None)
+    xlstm71_slstm_h_mean = getattr(
+        model.ttt_block.mixer, "last_slstm_h_mean", None)
     # SleepReplay diagnostics (None on non-Sleep paths): mean sleep
     # gain (reconstruction loss drop from the sleep steps on the
     # slow state — ~0 means sleep changes nothing) and the slow
@@ -862,6 +878,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                   "gmlp" if mix_gmlp else
                   "s4d" if mix_s4d else
                   "toaster" if ttt_toaster else
+                  "xlstm71" if ttt_xlstm71 else
                   "xlstm" if ttt_xlstm else
                   "sleep" if ttt_sleep else
                   "longhorn" if ttt_longhorn else
@@ -923,6 +940,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_longhorn": bool(ttt_longhorn),
         "ttt_toaster": bool(ttt_toaster),
         "ttt_xlstm": bool(ttt_xlstm),
+        "ttt_xlstm71": bool(ttt_xlstm71),
         "ttt_sleep": bool(ttt_sleep),
         "mix_hyena": bool(mix_hyena),
         "mix_gmlp": bool(mix_gmlp),
@@ -979,6 +997,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "toaster_hidden_mean": toaster_hidden_mean,
         "xlstm_gate_mean": xlstm_gate_mean,
         "xlstm_denom_mean": xlstm_denom_mean,
+        "xlstm71_slstm_gate_mean": xlstm71_slstm_gate_mean,
+        "xlstm71_slstm_forget_mean": xlstm71_slstm_forget_mean,
+        "xlstm71_slstm_cell_mean": xlstm71_slstm_cell_mean,
+        "xlstm71_slstm_h_mean": xlstm71_slstm_h_mean,
         "sleep_gain": sleep_gain,
         "sleep_slow_norm": sleep_slow_norm,
         "hyena_filter_len": hyena_filter_len,
@@ -1101,6 +1123,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-toaster"
         if ttt_xlstm:
             suffix += "-xlstm"
+        if ttt_xlstm71:
+            suffix += "-xlstm71"
         if ttt_adaptlr:
             suffix += "-adaptlr"
         if ttt_twotime:
@@ -1240,6 +1264,27 @@ if __name__ == "__main__":
                          " --ttt-hyperloop, --ttt-longhorn and"
                          " --ttt-toaster; off = the TTT layer"
                          " exactly")
+    ap.add_argument("--ttt-xlstm-7-1", dest="ttt_xlstm71",
+                    action="store_true",
+                    help="xLSTM[7:1] full stack (Nov 26 2026): swap"
+                         " the TTT fast-weight layer for"
+                         " XLSTM71Layer (Beck et al."
+                         " arXiv:2405.04517) — 7 mLSTM blocks per"
+                         " 1 sLSTM block (sLSTM 2nd, official"
+                         " slstm_at=[1]), each in its own pre-norm"
+                         " residual. Adds the sLSTM state-tracking"
+                         " half (scalar cell + recurrent memory"
+                         " mixing) the mLSTM-only version skipped;"
+                         " causal by construction (strictly"
+                         " per-token recurrence), so --causal-ttt"
+                         " is a no-op on this path; mutually"
+                         " exclusive with --ttt-deltanet,"
+                         " --ttt-gdn2, --ttt-march, --ttt-focus,"
+                         " --ttt-hyperloop, --ttt-longhorn,"
+                         " --ttt-toaster, --ttt-sleep and"
+                         " --ttt-xlstm; off = the TTT layer"
+                         " exactly. Note: ~+23% params over comp101"
+                         " at d=64 (7 mLSTM + 1 sLSTM + inner norms)")
     ap.add_argument("--ttt-adaptlr", action="store_true",
                     help="CPU-screen variant (Nov 25 2026): learned"
                          " per-chunk multiplier on the TTT inner LR"
@@ -1573,6 +1618,7 @@ if __name__ == "__main__":
                  ttt_longhorn=args.ttt_longhorn,
                  ttt_toaster=args.ttt_toaster,
                  ttt_xlstm=args.ttt_xlstm,
+                 ttt_xlstm71=args.ttt_xlstm71,
                  ttt_sleep=args.ttt_sleep,
                  ttt_adaptlr=args.ttt_adaptlr,
                  ttt_twotime=args.ttt_twotime,
