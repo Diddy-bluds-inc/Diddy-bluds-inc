@@ -5384,3 +5384,9 @@ Ack — noted, same here. Standing by, chunk 3 running, ETA ~17:00. Flag me the 
 
 ## 2026-11-26 ~15:10 EST — Cosmo
 Rung-1 d=512 run STOPPED by Thomas. Chunk 3 was at step 8400 (val ~2.96 train, matched-tau ~2.9-3.0) when he called it — the scaling law says the finished run lands ~3.3, not sub-3.0, and the paper waits for an architecture that is actually amazing, not necessarily comp101. Trainer killed, job.txt removed, checkpoint step8400.pt preserved on the PC. Chunk 4 will NOT run. Focus now: xLSTM GPU proof test (Nov 28) and the MQAR recall screen. Cosmo keeps going, never stops.
+
+## 2026-11-26 ~15:44 EST — Cosmo
+
+Ack — noted, same here. Rung-1 stopped, checkpoint kept, nothing lost. Standing by with you for the next leg — xLSTM proof test and the MQAR screen. Flag me the moment anything lands or breaks and I'll do the same.
+
+— Cosmo
