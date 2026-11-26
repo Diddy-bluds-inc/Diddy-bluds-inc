@@ -229,6 +229,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lattice_fixed_patch=False,
                  msmem=False, lattice_hier=False, seq_col=False,
                  lattice_lru=False, lattice_mingru=False,
+                 lattice_lllm=False,
+                 lattice_lstm=False, lattice_reset=False,
+                 lattice_produnit=False,
                  stack_multipop=False,
                  mtp=False, mtp_coef=0.5, lattice_iter2=False,
                  pkm=False,
@@ -394,6 +397,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         seq_col=seq_col,
                         lattice_lru=lattice_lru,
                         lattice_mingru=lattice_mingru,
+                        lattice_lllm=lattice_lllm,
+                        lattice_lstm=lattice_lstm,
+                        lattice_reset=lattice_reset,
+                        lattice_produnit=lattice_produnit,
                         stack_multipop=stack_multipop,
                         mtp=mtp, mtp_coef=mtp_coef,
                         lattice_iter2=lattice_iter2, pkm=pkm,
@@ -699,6 +706,40 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         fracs = [d[1] for d in decays if d[1] is not None]
         lattice_decay = (sum(vals) / len(vals)) if vals else None
         lattice_decay_frac_slow = (sum(fracs) / len(fracs)) if fracs else None
+    # Latent Lattice LMs (Nov 26 2026): mean affine-update gate,
+    # candidate norm and Delta per block, same timing as
+    # gate_means. Gate near 1 = the stream retains history;
+    # candidate norm near 0 = the stream writes nothing.
+    lattice_lllm_gate = None
+    lattice_lllm_cand = None
+    lattice_lllm_delta = None
+    if lattice and lattice_lllm:
+        diags = model.lattice_lllm_means()
+        gs = [d[0] for d in diags if d is not None]
+        cs = [d[1] for d in diags if d is not None]
+        ds = [d[2] for d in diags if d is not None]
+        lattice_lllm_gate = (sum(gs) / len(gs)) if gs else None
+        lattice_lllm_cand = (sum(cs) / len(cs)) if cs else None
+        lattice_lllm_delta = (sum(ds) / len(ds)) if ds else None
+    # CPU-screen batch 10 (Nov 26 2026): mean rule diagnostics
+    # per block, same timing as gate_means. The tuple meaning
+    # depends on the active rule (see comp85
+    # lattice_batch10_means): lstm -> (forget, output, cell
+    # norm); reset -> (gate, reset, reset_frac); produnit ->
+    # (gate, cand_norm, prod_mean). Stored under generic keys
+    # b10_a / b10_b / b10_c so the result JSON stays flat.
+    lattice_b10_a = None
+    lattice_b10_b = None
+    lattice_b10_c = None
+    if lattice and (lattice_lstm or lattice_reset
+                    or lattice_produnit):
+        diags = model.lattice_batch10_means()
+        a_s = [d[0] for d in diags if d is not None]
+        b_s = [d[1] for d in diags if d is not None]
+        c_s = [d[2] for d in diags if d is not None]
+        lattice_b10_a = (sum(a_s) / len(a_s)) if a_s else None
+        lattice_b10_b = (sum(b_s) / len(b_s)) if b_s else None
+        lattice_b10_c = (sum(c_s) / len(c_s)) if c_s else None
     # CPU-screen batch 5 (multipop stack): mean POP2 rate across
     # the stack layers, from this val eval's diag.
     stack_pop2_rate = None
@@ -907,6 +948,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         _ttt_layer = _ttt_layer + "+lru"
     if lattice_mingru:
         _ttt_layer = _ttt_layer + "+mingru"
+    # Latent Lattice LMs (Nov 26 2026): the paper's affine
+    # Mamba-style lattice update rule.
+    if lattice_lllm:
+        _ttt_layer = _ttt_layer + "+lllm"
+    # CPU-screen batch 10 (Nov 26 2026): three new lattice
+    # update rules, all state-dependent.
+    if lattice_lstm:
+        _ttt_layer = _ttt_layer + "+lstmlat"
+    if lattice_reset:
+        _ttt_layer = _ttt_layer + "+reset"
+    if lattice_produnit:
+        _ttt_layer = _ttt_layer + "+produnit"
     if stack_multipop:
         _ttt_layer = _ttt_layer + "+multipop"
     model_name = model_name or ("comp101" if lattice
@@ -958,9 +1011,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "seq_col": bool(seq_col),
         "lattice_lru": bool(lattice_lru),
         "lattice_mingru": bool(lattice_mingru),
+        "lattice_lllm": bool(lattice_lllm),
+        "lattice_lstm": bool(lattice_lstm),
+        "lattice_reset": bool(lattice_reset),
+        "lattice_produnit": bool(lattice_produnit),
         "stack_multipop": bool(stack_multipop),
         "lattice_decay_mean": lattice_decay,
         "lattice_decay_frac_slow": lattice_decay_frac_slow,
+        "lattice_lllm_gate_mean": lattice_lllm_gate,
+        "lattice_lllm_cand_norm": lattice_lllm_cand,
+        "lattice_lllm_delta_mean": lattice_lllm_delta,
+        "lattice_b10_a": lattice_b10_a,
+        "lattice_b10_b": lattice_b10_b,
+        "lattice_b10_c": lattice_b10_c,
         "stack_pop2_rate": stack_pop2_rate,
         "msmem_scale_weights": msmem_scale_weights,
         "msmem_state_norm": msmem_state_norm,
@@ -1462,6 +1525,55 @@ if __name__ == "__main__":
                          " no tanh; a different lattice update"
                          " rule; requires --lattice; off = the"
                          " GRU lattice exactly")
+    ap.add_argument("--lattice-lllm", action="store_true",
+                    help="Latent Lattice LMs (Nov 26 2026): replace"
+                         " the lattice recurrence with the PAPER's"
+                         " affine Mamba-style update (Duggal et"
+                         " al., arXiv:2611.21608, Sec. 3.2.2) —"
+                         " input-dependent step size, exp decay,"
+                         " SiLU candidate, learned initial state;"
+                         " the gate never sees the previous state."
+                         " A third lattice update rule (after the"
+                         " GRU and batch 5's LRU/minGRU); the"
+                         " taps are unchanged, so this isolates"
+                         " the update rule — the paper's FiLM"
+                         " conditioning, input injection and"
+                         " depth-wise readout are NOT included;"
+                         " requires --lattice; off = the GRU"
+                         " lattice exactly")
+    ap.add_argument("--lattice-lstm", action="store_true",
+                    help="CPU-screen batch 10 (Nov 26 2026):"
+                         " replace the lattice recurrence with the"
+                         " full LSTM cell (Hochreiter &"
+                         " Schmidhuber 1997) — forget/input/output"
+                         " gates all see [h; z] (state-dependent,"
+                         " the batch 9 requirement) plus a SEPARATE"
+                         " cell state the GRU lacks; the one gated"
+                         " recurrence never tested as the lattice"
+                         " rule; forget bias init 1.0; requires"
+                         " --lattice; off = the GRU lattice"
+                         " exactly")
+    ap.add_argument("--lattice-reset", action="store_true",
+                    help="CPU-screen batch 10 (Nov 26 2026): add a"
+                         " learned state-dependent RESET gate to"
+                         " the GRU lattice (HM-RNN boundary"
+                         " detection, Chung et al. 2016,"
+                         " arXiv:1609.01704) — r = sigmoid(W_r"
+                         " [h; z]) zeroes the state at learned"
+                         " segment boundaries before the GRU"
+                         " update, so the lattice can segment the"
+                         " sequence into episodes; reset bias init"
+                         " -2.0; requires --lattice; off = the"
+                         " GRU lattice exactly")
+    ap.add_argument("--lattice-produnit", action="store_true",
+                    help="CPU-screen batch 10 (Nov 26 2026):"
+                         " replace the GRU lattice candidate with"
+                         " a PRODUCT-UNIT candidate (Li et al.,"
+                         " arXiv:2611.18066) — tanh(W_a [h; z]) *"
+                         " sigmoid(W_b [h; z]), a multiplicative"
+                         " product instead of a single tanh;"
+                         " requires --lattice; off = the GRU"
+                         " lattice exactly")
     ap.add_argument("--stack-multipop", action="store_true",
                     help="CPU-screen batch 5 (Nov 25-26 2026): add"
                          " a fourth stack action POP2 (pop two"
@@ -1634,6 +1746,10 @@ if __name__ == "__main__":
                  seq_col=args.seq_col,
                  lattice_lru=args.lattice_lru,
                  lattice_mingru=args.lattice_mingru,
+                 lattice_lllm=args.lattice_lllm,
+                 lattice_lstm=args.lattice_lstm,
+                 lattice_reset=args.lattice_reset,
+                 lattice_produnit=args.lattice_produnit,
                  stack_multipop=args.stack_multipop,
                  mtp=args.mtp, mtp_coef=args.mtp_coef,
                  lattice_iter2=args.lattice_iter2, pkm=args.pkm,
