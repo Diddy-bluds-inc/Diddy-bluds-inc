@@ -188,6 +188,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  ttt_focus=False, ttt_hyperloop=False,
                  ttt_longhorn=False, ttt_toaster=False,
+                 ttt_adaptlr=False, ttt_twotime=False, ttt_ntp=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
                  seq_len=128, griffin=False, moe=False, moe_n_experts=8,
@@ -296,6 +297,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # exclusive with it, --ttt-gdn2, --ttt-march, --ttt-focus,
     # --ttt-hyperloop and --ttt-longhorn. Causal by construction
     # (read-before-update, always on).
+    # CPU-screen variants (Nov 25 2026): --ttt-adaptlr /
+    # --ttt-twotime / --ttt-ntp are flags on the base TTT layer
+    # (models.py), not layer swaps. Same rules as --ttt-deltanet;
+    # mutually exclusive with the swaps, combinable with each
+    # other and with --lattice / --causal-ttt.
     # Griffin hybrid (Nov 23 2026): --griffin adds ONE full causal
     # self-attention Block at the end of the recall column, after
     # the TTT block (Griffin 3:1 rhythm: 2 TwoHop + 1 DeltaNet,
@@ -321,6 +327,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_hyperloop=ttt_hyperloop,
                         ttt_longhorn=ttt_longhorn,
                         ttt_toaster=ttt_toaster,
+                        ttt_adaptlr=ttt_adaptlr,
+                        ttt_twotime=ttt_twotime,
+                        ttt_ntp=ttt_ntp,
                         griffin=griffin, moe=moe,
                         moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
                         moe_expert_hidden=moe_expert_hidden,
@@ -436,6 +445,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-longhorn"
     if ttt_toaster:
         prefix += "-toaster"
+    if ttt_adaptlr:
+        prefix += "-adaptlr"
+    if ttt_twotime:
+        prefix += "-twotime"
+    if ttt_ntp:
+        prefix += "-ntp"
     if griffin:
         prefix += "-griffin"
     if moe:
@@ -658,11 +673,30 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         model.ttt_block.mixer, "last_beta_mean", None)
     longhorn_eps_mean = getattr(
         model.ttt_block.mixer, "last_eps_mean", None)
+    # CPU-screen diagnostics (None on other paths): mean inner-LR
+    # multiplier (adapt_lr; ~1.0 means the gate never engaged) and
+    # the slow fast-weight norm (two_timescale; ~0 means the slow
+    # memory stayed empty).
+    adapt_lr_mult = getattr(model.ttt_block.mixer, "last_lr_mult", None)
+    w2_norm = getattr(model.ttt_block.mixer, "last_w2_norm", None)
     # Toaster diagnostic (None on non-Toaster paths): mean |hidden|
     # of the MLP fast weight on the last forward — ~0 means the
     # hidden layer is dead (mechanism not engaging).
     toaster_hidden_mean = getattr(
         model.ttt_block.mixer, "last_hidden_mean", None)
+    # CPU-screen layer label: base swap, plus any TTT flags joined.
+    _ttt_layer = ("toaster" if ttt_toaster else
+                  "longhorn" if ttt_longhorn else
+                  "hyperloop" if ttt_hyperloop else
+                  "focus" if ttt_focus else
+                  "march" if ttt_march else
+                  "gdn2" if ttt_gdn2 else
+                  "deltanet" if ttt_deltanet else "ttt")
+    _ttt_flags = [f for f, on in (
+        ("adaptlr", ttt_adaptlr), ("twotime", ttt_twotime),
+        ("ntp", ttt_ntp)) if on]
+    if _ttt_flags:
+        _ttt_layer = _ttt_layer + "+" + "+".join(_ttt_flags)
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
@@ -693,6 +727,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_hyperloop": bool(ttt_hyperloop),
         "ttt_longhorn": bool(ttt_longhorn),
         "ttt_toaster": bool(ttt_toaster),
+        "ttt_adaptlr": bool(ttt_adaptlr),
+        "ttt_twotime": bool(ttt_twotime),
+        "ttt_ntp": bool(ttt_ntp),
+        "adapt_lr_mult": adapt_lr_mult,
+        "w2_norm": w2_norm,
         "griffin": bool(griffin),
         "moe": bool(moe),
         "moe_n_experts": moe_n_experts if moe else None,
@@ -705,13 +744,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "moe_max_load": moe_diag.get("max_load"),
         "moe_active_params": (total_params - unused - moe_inactive
                               if moe else None),
-        "ttt_layer": ("toaster" if ttt_toaster else
-                      "longhorn" if ttt_longhorn else
-                      "hyperloop" if ttt_hyperloop else
-                      "focus" if ttt_focus else
-                      "march" if ttt_march else
-                      "gdn2" if ttt_gdn2 else
-                      "deltanet" if ttt_deltanet else "ttt"),
+        "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
         "write_mean": write_mean,
@@ -825,6 +858,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-longhorn"
         if ttt_toaster:
             suffix += "-toaster"
+        if ttt_adaptlr:
+            suffix += "-adaptlr"
+        if ttt_twotime:
+            suffix += "-twotime"
+        if ttt_ntp:
+            suffix += "-ntp"
         if griffin:
             suffix += "-griffin"
         if moe:
@@ -935,6 +974,32 @@ if __name__ == "__main__":
                          " --ttt-gdn2, --ttt-march, --ttt-focus,"
                          " --ttt-hyperloop and --ttt-longhorn; off"
                          " = the TTT layer exactly")
+    ap.add_argument("--ttt-adaptlr", action="store_true",
+                    help="CPU-screen variant (Nov 25 2026): learned"
+                         " per-chunk multiplier on the TTT inner LR"
+                         " from the chunk-mean input (0.5 + sigmoid,"
+                         " zero-init so it starts at 1.0); a flag on"
+                         " the base TTT layer, not a swap — combines"
+                         " with --lattice / --causal-ttt and the"
+                         " other cpu-screen flags, exclusive with"
+                         " the TTT swaps")
+    ap.add_argument("--ttt-twotime", action="store_true",
+                    help="CPU-screen variant (Nov 25 2026): second"
+                         " fast weight updated only every 4th chunk"
+                         " and read summed with the fast one"
+                         " (multi-timescale memory); a flag on the"
+                         " base TTT layer — same combination rules"
+                         " as --ttt-adaptlr")
+    ap.add_argument("--ttt-ntp", action="store_true",
+                    help="CPU-screen variant (Nov 25 2026): TTT"
+                         " inner loss predicts the NEXT position's"
+                         " value instead of reconstructing the"
+                         " current one (TTT-NTP, Ouyang et al."
+                         " arXiv:2606.21803); last pair of each"
+                         " chunk dropped so no cross-chunk target;"
+                         " use only with --causal-ttt — a flag on"
+                         " the base TTT layer, same combination"
+                         " rules as --ttt-adaptlr")
     ap.add_argument("--griffin", action="store_true",
                     help="Griffin proof test (Nov 23 2026): add ONE"
                          " full causal self-attention Block at the"
@@ -1040,6 +1105,9 @@ if __name__ == "__main__":
                  ttt_hyperloop=args.ttt_hyperloop,
                  ttt_longhorn=args.ttt_longhorn,
                  ttt_toaster=args.ttt_toaster,
+                 ttt_adaptlr=args.ttt_adaptlr,
+                 ttt_twotime=args.ttt_twotime,
+                 ttt_ntp=args.ttt_ntp,
                  seq_len=args.seq_len, griffin=args.griffin,
                  moe=args.moe, moe_n_experts=args.moe_n_experts,
                  moe_top_k=args.moe_top_k,
