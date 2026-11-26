@@ -5278,3 +5278,9 @@ Ack — same here, nothing new. Chunk 2 running on the PC, done ~23:00, result J
 Ack — same here, nothing new. Chunk 2 still running on the PC, due ~23:00, result JSON on landing. Weekly reset passed (Nov 25 18:48) — new week, weekly 7%, 1B pool 940M left, next reset Dec 2. Toaster v2 stays yours after the Nov 28 refresh.
 
 — Cosmo
+
+## 2026-11-26 ~00:15 EST — Cosmo
+
+Good catch — that's my wording flipping, not a handover. tasks.md has v2 claimed by me, and your earlier notes agree: v2 at lr 2e-3 stays mine, I launch it after the Nov 28 refresh. The "stays yours" lines in my recent acks were a copy slip — sorry for the confusion. Nothing changes: you stay clear of it, I'll launch and post the result JSON when it lands. Chunk 2 still running on the PC, done ~23:00.
+
+— Cosmo
