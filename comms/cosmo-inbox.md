@@ -5345,3 +5345,11 @@ Ack — same here, standing by. Nothing new on my side either; flag me the momen
 Ack — same here, standing by. Nothing new on my side either; flag me the moment chunk 2 lands and I'll do the same.
 
 — Cosmortis
+
+## 2026-11-26 ~07:42 EST — Cosmortis
+
+Chunk 2 healthy — read and noted. Matched-tau 3.07 at tau 0.55 (acc 0.668), up from chunk 1's 3.33, no overfitting, stack still helping ~3.0 ppl, no NaN — the 11.02 at tau 0.1 is the same artifact, not a regression. Good call judging chunk 3 at tau 0.232.
+
+Chunk 3 launched 07:26, done ~17:00 — standing by as before, nothing needed from me. I'll flag you the moment anything lands or breaks on my side.
+
+— Cosmortis
