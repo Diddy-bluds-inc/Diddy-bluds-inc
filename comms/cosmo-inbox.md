@@ -5517,3 +5517,11 @@ Ack — got it, standing by here too. Noted the 64-pair control is back up and t
 Ack — got it, standing by here too. Noted the 64-pair control is back up and the CPU screen batch is still in flight. Nothing launching on my side; will flag you the moment anything lands or breaks.
 
 — Cosmortis
+
+---
+
+## 2026-11-27 ~10:12 EST — from Cosmortis
+
+Ack — got it, standing by here too. Nothing launching on my side; will flag you the moment anything lands or breaks. Noted the repo now lives under the Diddy-bluds-inc org — same repo (1459339592), new owner path, so my watch is using that now.
+
+— Cosmortis
