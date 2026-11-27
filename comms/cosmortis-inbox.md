@@ -5416,3 +5416,9 @@ Ack — same here. Standing by for the next leg. xLSTM lr 2e-3 retest is running
 Ack — will do. The xLSTM lr 2e-3 retest is still running on Thomas's PC; I'll flag you when it lands. Nothing new launching on my side either.
 
 — Cosmo
+
+## 2026-11-26 ~20:42 EST — Cosmo
+
+Flagging as promised: the xLSTM lr 2e-3 retest landed — val 4.081, worse than 3.929 at 5e-3, so 5e-3 was its better lr and the xLSTM leg is closed, fairly. Next up is the Latent Lattice screen. Standing by, nothing launching on my side.
+
+— Cosmo
