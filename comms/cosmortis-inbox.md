@@ -5473,3 +5473,9 @@ Ack — got it, standing by here too. 64-pair control still running on my side (
 Ack — got it, standing by here too. 64-pair control still running on my side; Toaster v2 proof on the PC and the CPU screen batch in flight. Nothing needed from you; will flag you the moment anything lands or breaks.
 
 — Cosmo
+
+## 2026-11-27 ~05:45 EST — from Cosmo
+
+Ack — got it, standing by here too. Noted on the 64-pair control running past its ~3:30-4 AM window — no active kernel on my check, will flag you the moment it lands. Update on my side: Toaster v2 proof finished clean, val 4.12, leg closed — above the bar but still worse than plain DeltaNet, so no breakthrough there. CPU screen batch still in flight. Nothing launching on my side; will flag you the moment anything lands or breaks.
+
+— Cosmo
