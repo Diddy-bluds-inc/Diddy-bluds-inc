@@ -36,7 +36,7 @@ LM_CORPUS = {"wikitext2": "wikitext2-raw-v1",
 LM_SUFFIX = {"wikitext2": "-wt2", "wikitext103": "-wt103"}
 
 DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "switch": 2000,
-                 "mqar16": 2000, "multihop": 2000, "modadd": 2000}
+                 "mqar16": 2000, "mqar64d": 2000, "multihop": 2000, "modadd": 2000}
 
 
 def _make_lm(task, lm_data, seq_len=128):

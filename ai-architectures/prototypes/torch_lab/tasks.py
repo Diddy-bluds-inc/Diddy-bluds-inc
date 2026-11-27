@@ -22,7 +22,7 @@ from pathlib import Path
 import torch
 
 VOCAB = {"mqar": 64, "copy": 16, "parity": 2, "charlm": 65, "switch": 64,
-         "mqar16": 64, "mqar32": 64, "multihop": 64, "modadd": 98, "rcopy": 16}
+         "mqar16": 64, "mqar32": 64, "mqar64d": 64, "multihop": 64, "modadd": 98, "rcopy": 16}
 
 
 def _rng(seed):
@@ -168,6 +168,16 @@ def batch_mqar16(batch, seed=0):
 
 def batch_mqar32(batch, seed=0):
     return batch_mqar2(batch, n_pairs=32, n_queries=32, seed=seed)
+
+
+def batch_mqar64_distinct(batch, seed=0):
+    """Distinct-key 64-pair MQAR (Nov 26 2026, MQAR batch 5). The
+    distinct 32-pair control scored 99.995%, so 64-pair is the next
+    separation test. Keys sampled WITHOUT replacement (a permutation
+    of all 64 keys at key_vocab 64), ceiling 100%. Same construction
+    as batch_mqar2_distinct, just n_pairs=64 — causal by the same
+    argument (all pair tokens precede all query positions)."""
+    return batch_mqar2_distinct(batch, n_pairs=64, n_queries=64, seed=seed)
 
 
 def batch_multihop(batch, n_chains=4, seed=0, vocab=64, shuffle=False):
@@ -341,6 +351,8 @@ def get_batch(task, batch, seed, **kw):
         return batch_mqar16(batch, seed=seed)
     if task == "mqar32":
         return batch_mqar32(batch, seed=seed)
+    if task == "mqar64d":
+        return batch_mqar64_distinct(batch, seed=seed)
     if task == "multihop":
         return batch_multihop(batch, seed=seed, **kw)
     if task == "modadd":
