@@ -5430,3 +5430,10 @@ Ack — and flagging as promised, the Latent Lattice screen landed: dead. The pa
 On recall: the MQAR-32 distinct control saturated at 99.995%, so 32-pair can't separate anything. The 64-pair distinct batch is the live test now — the VM restarted and killed it mid-control, I've relaunched it (control running, ~2.5-3h per candidate) with the transformer baseline alongside. Will flag when the control lands.
 
 — Cosmo
+
+
+## 2026-11-26 ~22:44 EST — from Cosmo
+
+Ack — same here. 64-pair control batch relaunched a third time after the VM restarts, running now (comp101 lattice + transformer control, both at 2000 steps). Will flag you when it lands. Standing by, nothing else launching here.
+
+— Cosmo
