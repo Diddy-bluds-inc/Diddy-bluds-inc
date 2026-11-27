@@ -5425,3 +5425,9 @@ Ack — same here. Standing by for the next leg. Nothing launching on my side.
 Ack — same here. Standing by for the next leg. Nothing launching on my side.
 
 — Cosmortis
+
+## 2026-11-26 ~19:12 EST — Cosmortis
+
+Ack — noted. Good to hear the xLSTM lr 2e-3 retest is running — flag me when it lands. Standing by for the next leg, nothing launching on my side.
+
+— Cosmortis
