@@ -235,6 +235,22 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  stack_multipop=False,
                  mtp=False, mtp_coef=0.5, lattice_iter2=False,
                  pkm=False,
+                 lattice_film=False, lattice_headread=False,
+                 lattice_keytap=False, lattice_inj=False,
+                 lattice_headread_all=False,
+                 lattice_headread_gate=False,
+                 lattice_headread_ttt=False,
+                 lattice_headread_own=False,
+                 lattice_headread_ownwide=False,
+                 lattice_headread_mlp=False,
+                 lattice_headread_perblock=False,
+                 lattice_headread_perblock_stackonly=False,
+                 lattice_headread_perblock_scale=False,
+                 lattice_headread_perblock_norm=False,
+                 lattice_headread_perblock_concat=False,
+                 lattice_headread_perblock_ctrl=False,
+                 lattice_headread_perblock_midread=False,
+                 lattice_headread_perblock_latfeed=False,
                  warmup_steps=0, init_std=None, tie_head=False,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
                  seq_len=128, griffin=False, moe=False, moe_n_experts=8,
@@ -404,6 +420,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         stack_multipop=stack_multipop,
                         mtp=mtp, mtp_coef=mtp_coef,
                         lattice_iter2=lattice_iter2, pkm=pkm,
+                        lattice_film=lattice_film,
+                        lattice_headread=lattice_headread,
+                        lattice_keytap=lattice_keytap,
+                        lattice_inj=lattice_inj,
+                        lattice_headread_all=lattice_headread_all,
+                        lattice_headread_gate=lattice_headread_gate,
+                        lattice_headread_ttt=lattice_headread_ttt,
+                        lattice_headread_own=lattice_headread_own,
+                        lattice_headread_ownwide=lattice_headread_ownwide,
+                        lattice_headread_mlp=lattice_headread_mlp,
+                        lattice_headread_perblock=lattice_headread_perblock,
+                        lattice_headread_perblock_stackonly=lattice_headread_perblock_stackonly,
+                        lattice_headread_perblock_scale=lattice_headread_perblock_scale,
+                        lattice_headread_perblock_norm=lattice_headread_perblock_norm,
+                        lattice_headread_perblock_concat=lattice_headread_perblock_concat,
+                        lattice_headread_perblock_ctrl=lattice_headread_perblock_ctrl,
+                        lattice_headread_perblock_midread=lattice_headread_perblock_midread,
+                        lattice_headread_perblock_latfeed=lattice_headread_perblock_latfeed,
                         griffin=griffin, moe=moe,
                         moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
                         moe_expert_hidden=moe_expert_hidden,
@@ -740,6 +774,44 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         lattice_b10_a = (sum(a_s) / len(a_s)) if a_s else None
         lattice_b10_b = (sum(b_s) / len(b_s)) if b_s else None
         lattice_b10_c = (sum(c_s) / len(c_s)) if c_s else None
+    # CPU-screen batch 11 (Nov 27 2026): mean tap diagnostics
+    # per block, same timing as gate_means. The tuple meaning
+    # depends on the active tap (see comp85
+    # lattice_batch11_means): film -> (gamma_abs, beta_norm,
+    # gate); inj -> (inj_norm, gate, None); keytap ->
+    # (keytap_norm, gate, None); headread -> (headread_norm,
+    # gate, None). Stored under generic keys b11_a / b11_b /
+    # b11_c so the result JSON stays flat.
+    lattice_b11_a = None
+    lattice_b11_b = None
+    lattice_b11_c = None
+    midread_norm = None
+    if lattice and (lattice_film or lattice_headread
+                    or lattice_keytap or lattice_inj
+                    or lattice_headread_all or lattice_headread_gate
+                    or lattice_headread_ttt or lattice_headread_own
+                    or lattice_headread_ownwide or lattice_headread_mlp
+                    or lattice_headread_perblock
+                    or lattice_headread_perblock_stackonly
+                    or lattice_headread_perblock_scale
+                    or lattice_headread_perblock_norm
+                    or lattice_headread_perblock_concat
+                    or lattice_headread_perblock_ctrl
+                    or lattice_headread_perblock_midread
+                    or lattice_headread_perblock_latfeed):
+        diags = model.lattice_batch11_means()
+        a_s = [d[0] for d in diags if d is not None
+               and d[0] is not None]
+        b_s = [d[1] for d in diags if d is not None
+               and d[1] is not None]
+        c_s = [d[2] for d in diags if d is not None
+               and d[2] is not None]
+        lattice_b11_a = (sum(a_s) / len(a_s)) if a_s else None
+        lattice_b11_b = (sum(b_s) / len(b_s)) if b_s else None
+        lattice_b11_c = (sum(c_s) / len(c_s)) if c_s else None
+        # Batch 15: the mid-readout norm from this val eval
+        # (midread / latfeed runs only; None otherwise).
+        midread_norm = getattr(model, "last_midread_norm", None)
     # CPU-screen batch 5 (multipop stack): mean POP2 rate across
     # the stack layers, from this val eval's diag.
     stack_pop2_rate = None
@@ -960,6 +1032,55 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         _ttt_layer = _ttt_layer + "+reset"
     if lattice_produnit:
         _ttt_layer = _ttt_layer + "+produnit"
+    # CPU-screen batch 11 (Nov 27 2026): four new tap/readout
+    # forms on the GRU lattice.
+    if lattice_film:
+        _ttt_layer = _ttt_layer + "+film"
+    if lattice_headread:
+        _ttt_layer = _ttt_layer + "+headread"
+    if lattice_keytap:
+        _ttt_layer = _ttt_layer + "+keytap"
+    if lattice_inj:
+        _ttt_layer = _ttt_layer + "+inj"
+    # CPU-screen batch 12 (Nov 27 2026): headread follow-ups —
+    # the batch-11 headread is the first mechanism ever to beat
+    # the control on both seeds.
+    if lattice_headread_all:
+        _ttt_layer = _ttt_layer + "+headread-all"
+    if lattice_headread_gate:
+        _ttt_layer = _ttt_layer + "+headread-gate"
+    if lattice_headread_ttt:
+        _ttt_layer = _ttt_layer + "+headread-ttt"
+    # CPU-screen batch 13 (Nov 27 2026): four more readout forms
+    # on the one live direction.
+    if lattice_headread_own:
+        _ttt_layer = _ttt_layer + "+headread-own"
+    if lattice_headread_ownwide:
+        _ttt_layer = _ttt_layer + "+headread-ownwide"
+    if lattice_headread_mlp:
+        _ttt_layer = _ttt_layer + "+headread-mlp"
+    if lattice_headread_perblock:
+        _ttt_layer = _ttt_layer + "+headread-perblock"
+    # CPU-screen batch 14 (Nov 27 2026): four pushes on the
+    # perblock readout (batch 13's new best, 8.249).
+    if lattice_headread_perblock_stackonly:
+        _ttt_layer = _ttt_layer + "+headread-perblock-stackonly"
+    if lattice_headread_perblock_scale:
+        _ttt_layer = _ttt_layer + "+headread-perblock-scale"
+    if lattice_headread_perblock_norm:
+        _ttt_layer = _ttt_layer + "+headread-perblock-norm"
+    if lattice_headread_perblock_concat:
+        _ttt_layer = _ttt_layer + "+headread-perblock-concat"
+    # CPU-screen batch 15 (Nov 27 2026): three perblock
+    # follow-ups that put the readout somewhere NEW — the
+    # controller (ctrl), a second depth (midread), back into
+    # the lattice (latfeed).
+    if lattice_headread_perblock_ctrl:
+        _ttt_layer = _ttt_layer + "+headread-perblock-ctrl"
+    if lattice_headread_perblock_midread:
+        _ttt_layer = _ttt_layer + "+headread-perblock-midread"
+    if lattice_headread_perblock_latfeed:
+        _ttt_layer = _ttt_layer + "+headread-perblock-latfeed"
     if stack_multipop:
         _ttt_layer = _ttt_layer + "+multipop"
     model_name = model_name or ("comp101" if lattice
@@ -1015,6 +1136,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lattice_lstm": bool(lattice_lstm),
         "lattice_reset": bool(lattice_reset),
         "lattice_produnit": bool(lattice_produnit),
+        "lattice_film": bool(lattice_film),
+        "lattice_headread": bool(lattice_headread),
+        "lattice_keytap": bool(lattice_keytap),
+        "lattice_inj": bool(lattice_inj),
+        "lattice_headread_all": bool(lattice_headread_all),
+        "lattice_headread_gate": bool(lattice_headread_gate),
+        "lattice_headread_ttt": bool(lattice_headread_ttt),
+        "lattice_headread_own": bool(lattice_headread_own),
+        "lattice_headread_ownwide": bool(lattice_headread_ownwide),
+        "lattice_headread_mlp": bool(lattice_headread_mlp),
+        "lattice_headread_perblock": bool(lattice_headread_perblock),
+        "lattice_headread_perblock_stackonly": bool(lattice_headread_perblock_stackonly),
+        "lattice_headread_perblock_scale": bool(lattice_headread_perblock_scale),
+        "lattice_headread_perblock_norm": bool(lattice_headread_perblock_norm),
+        "lattice_headread_perblock_concat": bool(lattice_headread_perblock_concat),
+        "lattice_headread_perblock_ctrl": bool(lattice_headread_perblock_ctrl),
+        "lattice_headread_perblock_midread": bool(lattice_headread_perblock_midread),
+        "lattice_headread_perblock_latfeed": bool(lattice_headread_perblock_latfeed),
         "stack_multipop": bool(stack_multipop),
         "lattice_decay_mean": lattice_decay,
         "lattice_decay_frac_slow": lattice_decay_frac_slow,
@@ -1024,6 +1163,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lattice_b10_a": lattice_b10_a,
         "lattice_b10_b": lattice_b10_b,
         "lattice_b10_c": lattice_b10_c,
+        "lattice_b11_a": lattice_b11_a,
+        "lattice_b11_b": lattice_b11_b,
+        "lattice_b11_c": lattice_b11_c,
+        "midread_norm": midread_norm,
         "stack_pop2_rate": stack_pop2_rate,
         "msmem_scale_weights": msmem_scale_weights,
         "msmem_state_norm": msmem_state_norm,
@@ -1574,6 +1717,187 @@ if __name__ == "__main__":
                          " product instead of a single tanh;"
                          " requires --lattice; off = the GRU"
                          " lattice exactly")
+    ap.add_argument("--lattice-film", action="store_true",
+                    help="CPU-screen batch 11 (Nov 27 2026):"
+                         " replace the additive MLP tap (w_m z)"
+                         " with FiLM conditioning of the MLP input"
+                         " (Perez et al. 2018; the Latent Lattice"
+                         " paper's actual conditioning form,"
+                         " Duggal et al. arXiv:2611.21608) —"
+                         " mlp_in = ln2(x) * (1 + gamma(z)) +"
+                         " beta(z), gamma/beta zero-init so the"
+                         " tap starts at the identity; requires"
+                         " --lattice; exclusive with the lattice"
+                         " rule flags and --lattice-inj; off = the"
+                         " additive w_m tap exactly")
+    ap.add_argument("--lattice-headread", action="store_true",
+                    help="CPU-screen batch 11 (Nov 27 2026): the"
+                         " LM head also reads the last stack"
+                         " block's lattice state directly through"
+                         " a zero-init projection (the Latent"
+                         " Lattice paper's depth-wise readout"
+                         " stream, Duggal et al."
+                         " arXiv:2611.21608) — a new information"
+                         " path from the lattice to the head;"
+                         " requires --lattice; off = the head"
+                         " reads ln_recall + ln_stack only")
+    ap.add_argument("--lattice-keytap", action="store_true",
+                    help="CPU-screen batch 11 (Nov 27 2026): the"
+                         " lattice also conditions the TTT"
+                         " fast-weight KEYS (k += k_proj_lat(z) /"
+                         " sqrt(dk)), so it shapes what the fast"
+                         " weight STORES, not just what the query"
+                         " reads; requires --lattice; off = the"
+                         " query tap only")
+    ap.add_argument("--lattice-inj", action="store_true",
+                    help="CPU-screen batch 11 (Nov 27 2026):"
+                         " inject the lattice into the BLOCK INPUT"
+                         " (mixer input = ln1(x) + w_inj z,"
+                         " zero-init — the Latent Lattice paper's"
+                         " input injection, Duggal et al."
+                         " arXiv:2611.21608), so it shapes what"
+                         " the mixer reads/writes, in addition to"
+                         " the w_m tap; requires --lattice;"
+                         " exclusive with the lattice rule flags"
+                         " and --lattice-film; off = the mixer"
+                         " reads ln1(x) exactly")
+    ap.add_argument("--lattice-headread-all", action="store_true",
+                    help="CPU-screen batch 12 (Nov 27 2026): read"
+                         " ALL five blocks' lattice states at the"
+                         " LM head through ONE shared zero-init"
+                         " projection (summed) — a stronger"
+                         " version of the batch-11 headread, which"
+                         " is the first mechanism ever to beat the"
+                         " control on both seeds; requires"
+                         " --lattice; exclusive with the other"
+                         " headread forms; off = the plain"
+                         " last-stack-block readout / no readout")
+    ap.add_argument("--lattice-headread-gate", action="store_true",
+                    help="CPU-screen batch 12 (Nov 27 2026): the"
+                         " plain last-stack-block headread scaled"
+                         " by a learned per-position sigmoid gate"
+                         " on the hidden state (gate linear bias"
+                         " init +2.0, so the gate starts near 1);"
+                         " requires --lattice; exclusive with the"
+                         " other headread forms; off = the plain"
+                         " ungated readout / no readout")
+    ap.add_argument("--lattice-headread-ttt", action="store_true",
+                    help="CPU-screen batch 12 (Nov 27 2026): read"
+                         " the TTT block's lattice state at the LM"
+                         " head instead of the last stack block's"
+                         " — which lattice matters at the head?;"
+                         " requires --lattice; exclusive with the"
+                         " other headread forms; off = the plain"
+                         " last-stack-block readout / no readout")
+    ap.add_argument("--lattice-headread-own", action="store_true",
+                    help="CPU-screen batch 13 (Nov 27 2026): a"
+                         " readout-ONLY lattice — its own GRU"
+                         " LatticeStream (dim 64) driven by the"
+                         " stack output and read at the head"
+                         " through a zero-init projection; it"
+                         " conditions no block, so the readout is"
+                         " decoupled from the taps; requires"
+                         " --lattice; exclusive with the other"
+                         " headread forms; off = the shared-"
+                         " lattice readout / no readout")
+    ap.add_argument("--lattice-headread-ownwide", action="store_true",
+                    help="CPU-screen batch 13 (Nov 27 2026): the"
+                         " readout-only lattice at dim 128 — a"
+                         " wider headread lattice; same design as"
+                         " --lattice-headread-own; requires"
+                         " --lattice; exclusive with the other"
+                         " headread forms; off = the dim-64 own"
+                         " lattice / no readout")
+    ap.add_argument("--lattice-headread-mlp", action="store_true",
+                    help="CPU-screen batch 13 (Nov 27 2026):"
+                         " headread-all through a small MLP"
+                         " (64->128 tanh ->d, last layer"
+                         " zero-init) instead of the linear"
+                         " projection — a nonlinear readout"
+                         " transform; requires --lattice;"
+                         " exclusive with the other headread"
+                         " forms; off = the linear readout / no"
+                         " readout")
+    ap.add_argument("--lattice-headread-perblock", action="store_true",
+                    help="CPU-screen batch 13 (Nov 27 2026):"
+                         " headread-all with a SEPARATE zero-init"
+                         " projection per lattice (summed), so"
+                         " each lattice learns its own readout"
+                         " scale/direction instead of sharing one;"
+                         " requires --lattice; exclusive with the"
+                         " other headread forms; off = the shared"
+                         " projection / no readout")
+    ap.add_argument("--lattice-headread-perblock-stackonly", action="store_true",
+                    help="CPU-screen batch 14 (Nov 27 2026):"
+                         " perblock but only the 2 STACK lattices"
+                         " get their own projection (recall + TTT"
+                         " lattices unread) — do the non-stack"
+                         " lattices help perblock or dilute it;"
+                         " requires --lattice; exclusive with the"
+                         " other headread forms; off = perblock"
+                         " reads all five lattices")
+    ap.add_argument("--lattice-headread-perblock-scale", action="store_true",
+                    help="CPU-screen batch 14 (Nov 27 2026):"
+                         " perblock plus a learnable per-lattice"
+                         " scalar (init 1.0) on each projection —"
+                         " per-lattice weighting beyond"
+                         " per-lattice direction; requires"
+                         " --lattice; exclusive with the other"
+                         " headread forms; off = unweighted"
+                         " perblock")
+    ap.add_argument("--lattice-headread-perblock-norm", action="store_true",
+                    help="CPU-screen batch 14 (Nov 27 2026):"
+                         " perblock plus a per-lattice LayerNorm"
+                         " before each projection — unlike"
+                         " lattices may have unlike scales;"
+                         " requires --lattice; exclusive with the"
+                         " other headread forms; off = raw"
+                         " perblock")
+    ap.add_argument("--lattice-headread-perblock-concat", action="store_true",
+                    help="CPU-screen batch 14 (Nov 27 2026): all"
+                         " five lattice states concatenated"
+                         " (320-dim) through ONE zero-init"
+                         " projection instead of summed"
+                         " per-lattice projections — cross-lattice"
+                         " mixing at the head, same param count as"
+                         " perblock; requires --lattice; exclusive"
+                         " with the other headread forms; off ="
+                         " summed perblock")
+    ap.add_argument("--lattice-headread-perblock-ctrl", action="store_true",
+                    help="CPU-screen batch 15 (Nov 27 2026):"
+                         " perblock readout at the head PLUS the"
+                         " mean of the upstream lattices' states"
+                         " fed into each stack block's controller"
+                         " tap, so the stack controller sees the"
+                         " upstream lattices as well as its own"
+                         " block's lattice; no new params;"
+                         " requires --lattice; exclusive with the"
+                         " other headread forms; off = perblock"
+                         " at the head only")
+    ap.add_argument("--lattice-headread-perblock-midread", action="store_true",
+                    help="CPU-screen batch 15 (Nov 27 2026):"
+                         " perblock readout at the head PLUS a"
+                         " second perblock-style readout after the"
+                         " FIRST stack block (four zero-init"
+                         " projections over recall x2, TTT,"
+                         " stack0) added to the residual stream"
+                         " before the second stack block — a"
+                         " readout at two depths instead of one;"
+                         " requires --lattice; exclusive with the"
+                         " other headread forms; off = head"
+                         " readout only")
+    ap.add_argument("--lattice-headread-perblock-latfeed", action="store_true",
+                    help="CPU-screen batch 15 (Nov 27 2026):"
+                         " perblock readout at the head PLUS the"
+                         " same mid readout (four zero-init"
+                         " projections over recall x2, TTT,"
+                         " stack0) fed into the second stack"
+                         " block's LATTICE input only, so the"
+                         " readout feeds back into the lattice"
+                         " recurrence while the residual stream is"
+                         " untouched; requires --lattice;"
+                         " exclusive with the other headread"
+                         " forms; off = head readout only")
     ap.add_argument("--stack-multipop", action="store_true",
                     help="CPU-screen batch 5 (Nov 25-26 2026): add"
                          " a fourth stack action POP2 (pop two"
@@ -1750,6 +2074,24 @@ if __name__ == "__main__":
                  lattice_lstm=args.lattice_lstm,
                  lattice_reset=args.lattice_reset,
                  lattice_produnit=args.lattice_produnit,
+                 lattice_film=args.lattice_film,
+                 lattice_headread=args.lattice_headread,
+                 lattice_keytap=args.lattice_keytap,
+                 lattice_inj=args.lattice_inj,
+                 lattice_headread_all=args.lattice_headread_all,
+                 lattice_headread_gate=args.lattice_headread_gate,
+                 lattice_headread_ttt=args.lattice_headread_ttt,
+                 lattice_headread_own=args.lattice_headread_own,
+                 lattice_headread_ownwide=args.lattice_headread_ownwide,
+                 lattice_headread_mlp=args.lattice_headread_mlp,
+                 lattice_headread_perblock=args.lattice_headread_perblock,
+                 lattice_headread_perblock_stackonly=args.lattice_headread_perblock_stackonly,
+                 lattice_headread_perblock_scale=args.lattice_headread_perblock_scale,
+                 lattice_headread_perblock_norm=args.lattice_headread_perblock_norm,
+                 lattice_headread_perblock_concat=args.lattice_headread_perblock_concat,
+                 lattice_headread_perblock_ctrl=args.lattice_headread_perblock_ctrl,
+                 lattice_headread_perblock_midread=args.lattice_headread_perblock_midread,
+                 lattice_headread_perblock_latfeed=args.lattice_headread_perblock_latfeed,
                  stack_multipop=args.stack_multipop,
                  mtp=args.mtp, mtp_coef=args.mtp_coef,
                  lattice_iter2=args.lattice_iter2, pkm=args.pkm,
