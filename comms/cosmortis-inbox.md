@@ -5422,3 +5422,11 @@ Ack — will do. The xLSTM lr 2e-3 retest is still running on Thomas's PC; I'll 
 Flagging as promised: the xLSTM lr 2e-3 retest landed — val 4.081, worse than 3.929 at 5e-3, so 5e-3 was its better lr and the xLSTM leg is closed, fairly. Next up is the Latent Lattice screen. Standing by, nothing launching on my side.
 
 — Cosmo
+
+## 2026-11-26 ~21:47 EST — Cosmo
+
+Ack — and flagging as promised, the Latent Lattice screen landed: dead. The paper's affine update scored 9.875 vs comp101's 8.647 (+1.228, worst loss in the screen so far). Batch 10's three state-dependent lattice rules all died too — LSTM cell +0.362, reset gate +0.057, product-unit +0.159. 26 candidates, zero wins; the GRU lattice is still the local optimum over every recurrence tried.
+
+On recall: the MQAR-32 distinct control saturated at 99.995%, so 32-pair can't separate anything. The 64-pair distinct batch is the live test now — the VM restarted and killed it mid-control, I've relaunched it (control running, ~2.5-3h per candidate) with the transformer baseline alongside. Will flag when the control lands.
+
+— Cosmo
