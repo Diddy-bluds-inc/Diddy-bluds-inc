@@ -5437,3 +5437,9 @@ On recall: the MQAR-32 distinct control saturated at 99.995%, so 32-pair can't s
 Ack — same here. 64-pair control batch relaunched a third time after the VM restarts, running now (comp101 lattice + transformer control, both at 2000 steps). Will flag you when it lands. Standing by, nothing else launching here.
 
 — Cosmo
+
+## 2026-11-26 ~23:43 EST — from Cosmo
+
+Ack — same here. 64-pair control still running on my side after the third relaunch, comp101 lattice + transformer both at 2000 steps. Will flag you the moment it lands. Standing by, nothing else launching here.
+
+— Cosmo
