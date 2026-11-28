@@ -251,7 +251,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_proteus=False, ttt_proteus_e=16,
                  ttt_miras=False, ttt_miras_delta=2.0,
                  ttt_ttcd=False, ttt_ttcd_teacher_lr_ratio=0.5,
-                 ttt_ttcd_lambda=1.0,
+                 ttt_ttcd_lambda=1.0, ttt_uttt=False,
+                 ttt_select=False, ttt_deltaproduct=False,
+                 ttt_deltaproduct_k=2, ttt_integral=False,
                  ttt_sleep=False, ttt_xlstm=False, ttt_xlstm71=False, ttt_adaptlr=False, ttt_twotime=False,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_chunk=16,
@@ -439,6 +441,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_ttcd=ttt_ttcd,
                         ttt_ttcd_teacher_lr_ratio=ttt_ttcd_teacher_lr_ratio,
                         ttt_ttcd_lambda=ttt_ttcd_lambda,
+                        ttt_uttt=ttt_uttt,
+                        ttt_select=ttt_select,
+                        ttt_deltaproduct=ttt_deltaproduct,
+                        ttt_deltaproduct_k=ttt_deltaproduct_k,
+                        ttt_integral=ttt_integral,
                         ttt_xlstm=ttt_xlstm,
                         ttt_xlstm71=ttt_xlstm71,
                         ttt_sleep=ttt_sleep,
@@ -630,6 +637,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             prefix += f"-tr{ttt_ttcd_teacher_lr_ratio}"
         if ttt_ttcd_lambda != 1.0:
             prefix += f"-lam{ttt_ttcd_lambda}"
+    if ttt_uttt:
+        prefix += "-uttt"
+    if ttt_select:
+        prefix += "-select"
+    if ttt_deltaproduct:
+        prefix += "-deltaproduct"
+        if ttt_deltaproduct_k != 2:
+            prefix += f"-k{ttt_deltaproduct_k}"
+    if ttt_integral:
+        prefix += "-integral"
     if ttt_xlstm:
         prefix += "-xlstm"
     if ttt_xlstm71:
@@ -1140,6 +1157,36 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     ttcd_teacher_recon = getattr(
         model.ttt_block.mixer, "last_ttcd_teacher_recon", None) \
         if ttt_ttcd else None
+    # uTTT-Dense diagnostics (None on non-uTTT paths): mean peer-read
+    # norm over the five sites (base TTT + 4 added sites) — the
+    # magnitude of the shared-memory read. ~0 means the shared read
+    # never engages (peers contributed nothing past chunk 0, or the
+    # peer snapshots are ~0); a live value means deeper sites are
+    # actually reading earlier sites' memories.
+    uttt_peer_norm = None
+    if ttt_uttt:
+        _peer_norms = []
+        for _site in ([model.ttt_block.mixer]
+                      + list(model.uttt_sites)):
+            _v = getattr(_site, "last_uttt_peer_norm", None)
+            if _v is not None:
+                _peer_norms.append(_v)
+        uttt_peer_norm = (sum(_peer_norms) / len(_peer_norms)
+                          if _peer_norms else None)
+    # Select-TTT diagnostics (None on non-Select paths): mean
+    # surprise weight (~0.5 by construction) and the fraction of
+    # tokens written at high strength (> 0.75).
+    select_w_mean = getattr(
+        model.ttt_block.mixer, "last_select_w_mean", None) \
+        if ttt_select else None
+    select_w_frac_high = getattr(
+        model.ttt_block.mixer, "last_select_w_frac_high", None) \
+        if ttt_select else None
+    # Integral DeltaNet diagnostics (None on non-Integral paths):
+    # mean slow-read gate (~0.05 at init by the bias -3 init).
+    integral_gate_mean = getattr(
+        model.ttt_block.mixer, "last_integral_gate_mean", None) \
+        if ttt_integral else None
     # DeltaStack diagnostics (None on non-DeltaStack paths): mean
     # pointer value over the sequence (~0 = the pointer never
     # moves, the stack never engages; pinned at s-1 = it only
@@ -1220,6 +1267,25 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # rides on the layer label.
     if ttt_ttcd:
         _ttt_layer = _ttt_layer + "+ttcd"
+    # uTTT-Dense (candidate 107, Nov 28 2026): one shared fast-weight
+    # memory read at all five sites — rides on the layer label.
+    if ttt_uttt:
+        _ttt_layer = _ttt_layer + "+uttt"
+    # Select-TTT (candidate 108, Nov 28 2026): surprise-weighted
+    # writes on the base TTT fast weight — zero params, rides on
+    # the layer label.
+    if ttt_select:
+        _ttt_layer = _ttt_layer + "+select"
+    # DeltaProduct (candidate 109, Nov 28 2026): n_h GD steps per
+    # token on the base TTT fast weight — zero params, rides on
+    # the layer label.
+    if ttt_deltaproduct:
+        _ttt_layer = _ttt_layer + "+deltaproduct"
+    # Integral DeltaNet (candidate 110, Nov 28 2026): gated slow-state
+    # read on the base TTT fast weight — 65 params, rides on the
+    # layer label.
+    if ttt_integral:
+        _ttt_layer = _ttt_layer + "+integral"
     if lattice_hier:
         _ttt_layer = _ttt_layer + "+hierlat"
     if seq_col:
@@ -1367,6 +1433,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_ttcd_lambda": float(ttt_ttcd_lambda) if ttt_ttcd else None,
         "ttcd_distill": ttcd_distill,
         "ttcd_teacher_recon": ttcd_teacher_recon,
+        "ttt_uttt": bool(ttt_uttt),
+        "uttt_peer_norm": uttt_peer_norm,
+        "ttt_select": bool(ttt_select),
+        "select_w_mean": select_w_mean,
+        "select_w_frac_high": select_w_frac_high,
+        "ttt_deltaproduct": bool(ttt_deltaproduct),
+        "ttt_deltaproduct_k": int(ttt_deltaproduct_k) if ttt_deltaproduct else None,
+        "ttt_integral": bool(ttt_integral),
+        "integral_gate_mean": integral_gate_mean,
         "lattice_hier": bool(lattice_hier),
         "seq_col": bool(seq_col),
         "lattice_lru": bool(lattice_lru),
@@ -1814,6 +1889,37 @@ if __name__ == "__main__":
                     help="TTCD distillation weight lambda (default"
                          " 1.0: distillation and reconstruction are"
                          " on the same scale)")
+    ap.add_argument("--ttt-uttt", action="store_true",
+                    help="uTTT-Dense (candidate 107, Nov 28 2026):"
+                         " one fast-weight memory shared across all"
+                         " layers (Cai et al., arXiv:2610.05484) —"
+                         " a TTT site after every block, each"
+                         " reading the union of the sites' fast"
+                         " weights. Requires --causal-ttt; plain"
+                         " base TTT only.")
+    ap.add_argument("--ttt-select", action="store_true",
+                    help="Select-TTT (candidate 108, Nov 28 2026):"
+                         " surprise-weighted fast-weight writes"
+                         " (Wu et al., arXiv:2610.36794) — each"
+                         " token's write is weighted by its"
+                         " reconstruction surprise relative to"
+                         " its chunk's median. Zero params; base"
+                         " TTT only.")
+    ap.add_argument("--ttt-deltaproduct", action="store_true",
+                    help="DeltaProduct (candidate 109, Nov 28"
+                         " 2026): n_h GD steps per token on the"
+                         " fast weight (Siems et al.,"
+                         " arXiv:2502.10297) instead of one chunk"
+                         " step. Zero params; base TTT only.")
+    ap.add_argument("--ttt-deltaproduct-k", type=int, default=2,
+                    help="DeltaProduct steps per token (default"
+                         " 2)")
+    ap.add_argument("--ttt-integral", action="store_true",
+                    help="Integral DeltaNet (candidate 110, Nov 28"
+                         " 2026): adaptively read the slow"
+                         " consolidation state alongside the fast"
+                         " weight (Oh et al., arXiv:2611.32063)."
+                         " 65 params; base TTT only.")
     ap.add_argument("--ttt-xlstm", action="store_true",
                     help="xLSTM proof test (Nov 26 2026): swap"
                          " the TTT fast-weight layer for"
@@ -2471,6 +2577,11 @@ if __name__ == "__main__":
                  ttt_ttcd=args.ttt_ttcd,
                  ttt_ttcd_teacher_lr_ratio=args.ttt_ttcd_teacher_lr_ratio,
                  ttt_ttcd_lambda=args.ttt_ttcd_lambda,
+                 ttt_uttt=args.ttt_uttt,
+                 ttt_select=args.ttt_select,
+                 ttt_deltaproduct=args.ttt_deltaproduct,
+                 ttt_deltaproduct_k=args.ttt_deltaproduct_k,
+                 ttt_integral=args.ttt_integral,
                  ttt_xlstm=args.ttt_xlstm,
                  ttt_xlstm71=args.ttt_xlstm71,
                  ttt_sleep=args.ttt_sleep,
