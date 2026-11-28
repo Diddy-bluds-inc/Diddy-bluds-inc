@@ -222,6 +222,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  ttt_focus=False, ttt_hyperloop=False,
                  ttt_longhorn=False, ttt_toaster=False,
+                 ttt_deltattt=False, ttt_deltattt_mc=False,
                  ttt_sleep=False, ttt_xlstm=False, ttt_xlstm71=False, ttt_adaptlr=False, ttt_twotime=False,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_chunk=16,
@@ -234,7 +235,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lattice_produnit=False,
                  stack_multipop=False,
                  mtp=False, mtp_coef=0.5, lattice_iter2=False,
-                 pkm=False,
+                 pkm=False, clw=False,
                  lattice_film=False, lattice_headread=False,
                  lattice_keytap=False, lattice_inj=False,
                  lattice_headread_all=False,
@@ -396,6 +397,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_hyperloop=ttt_hyperloop,
                         ttt_longhorn=ttt_longhorn,
                         ttt_toaster=ttt_toaster,
+                        ttt_deltattt=ttt_deltattt,
+                        ttt_deltattt_mc=ttt_deltattt_mc,
                         ttt_xlstm=ttt_xlstm,
                         ttt_xlstm71=ttt_xlstm71,
                         ttt_sleep=ttt_sleep,
@@ -420,6 +423,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         stack_multipop=stack_multipop,
                         mtp=mtp, mtp_coef=mtp_coef,
                         lattice_iter2=lattice_iter2, pkm=pkm,
+                        clw=clw,
                         lattice_film=lattice_film,
                         lattice_headread=lattice_headread,
                         lattice_keytap=lattice_keytap,
@@ -553,6 +557,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-longhorn"
     if ttt_toaster:
         prefix += "-toaster"
+    if ttt_deltattt:
+        prefix += "-deltattt"
+    if ttt_deltattt_mc:
+        prefix += "-mc"
+    if clw:
+        prefix += "-clw"
     if ttt_xlstm:
         prefix += "-xlstm"
     if ttt_xlstm71:
@@ -920,6 +930,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # hidden layer is dead (mechanism not engaging).
     toaster_hidden_mean = getattr(
         model.ttt_block.mixer, "last_hidden_mean", None)
+    # DeltaTTT diagnostics (None on non-DeltaTTT paths): mean
+    # |SiLU(W1 q)| (same attribute as Toaster's hidden mean — the
+    # hidden layer engaging), mean cache gate and mean |gated cached
+    # contribution| (mc runs only, eval only — gate near 0 means the
+    # cache never engages).
+    deltattt_hidden_mean = getattr(
+        model.ttt_block.mixer, "last_hidden_mean", None) \
+        if ttt_deltattt else None
+    deltattt_cache_gate_mean = getattr(
+        model.ttt_block.mixer, "last_cache_gate_mean", None) \
+        if ttt_deltattt_mc else None
+    deltattt_cache_norm = getattr(
+        model.ttt_block.mixer, "last_cache_norm", None) \
+        if ttt_deltattt_mc else None
     # xLSTM diagnostics (None on non-xLSTM paths): mean stabilized
     # input-gate value on the last step (~0 means the cell writes
     # nothing — mechanism not engaging) and the mean retrieval
@@ -986,11 +1010,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             model.msmem, "last_scale_weights", None)
         msmem_state_norm = getattr(model.msmem, "last_state_norm",
                                    None)
+    # Causal Latent Workspace diagnostics (None on non-CLW paths):
+    # per-application write-gate mean / read norm / residual norm
+    # (a = after the TTT block, b = after stack0). Gate ~0.5 =
+    # writes open; read norm ~0 = the slots carry nothing; resid
+    # norm 0 at init (zero-init output) and > 0 once the workspace
+    # engages.
+    clw_a_gate_mean = getattr(model, "clw_a_gate_mean", None)
+    clw_a_read_norm = getattr(model, "clw_a_read_norm", None)
+    clw_a_resid_norm = getattr(model, "clw_a_resid_norm", None)
+    clw_b_gate_mean = getattr(model, "clw_b_gate_mean", None)
+    clw_b_read_norm = getattr(model, "clw_b_read_norm", None)
+    clw_b_resid_norm = getattr(model, "clw_b_resid_norm", None)
     # CPU-screen layer label: base swap, plus any TTT flags joined.
     _ttt_layer = ("hyena" if mix_hyena else
                   "gmlp" if mix_gmlp else
                   "s4d" if mix_s4d else
                   "toaster" if ttt_toaster else
+                  "deltattt" if ttt_deltattt else
                   "xlstm71" if ttt_xlstm71 else
                   "xlstm" if ttt_xlstm else
                   "sleep" if ttt_sleep else
@@ -1006,10 +1043,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         ("mheads", ttt_mheads), ("surgate", ttt_surgate)) if on]
     if _ttt_flags:
         _ttt_layer = _ttt_layer + "+" + "+".join(_ttt_flags)
+    # DeltaTTT + Memory Caching (Nov 28 2026): the MC flag rides on
+    # the deltattt layer label.
+    if ttt_deltattt_mc:
+        _ttt_layer = _ttt_layer + "+mc"
     # CPU-screen batch 4 labels (parallel branch / lattice
     # wiring / column wiring — not TTT inner-loop flags).
     if msmem:
         _ttt_layer = _ttt_layer + "+msmem"
+    # Causal Latent Workspace (Nov 28 2026): the shared workspace
+    # module, applied after the TTT block and after stack0.
+    if clw:
+        _ttt_layer = _ttt_layer + "+clw"
     if lattice_hier:
         _ttt_layer = _ttt_layer + "+hierlat"
     if seq_col:
@@ -1113,6 +1158,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_hyperloop": bool(ttt_hyperloop),
         "ttt_longhorn": bool(ttt_longhorn),
         "ttt_toaster": bool(ttt_toaster),
+        "ttt_deltattt": bool(ttt_deltattt),
+        "ttt_deltattt_mc": bool(ttt_deltattt_mc),
         "ttt_xlstm": bool(ttt_xlstm),
         "ttt_xlstm71": bool(ttt_xlstm71),
         "ttt_sleep": bool(ttt_sleep),
@@ -1128,6 +1175,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_chunk": int(ttt_chunk),
         "lattice_fixed_patch": bool(lattice_fixed_patch),
         "msmem": bool(msmem),
+        "clw": bool(clw),
         "lattice_hier": bool(lattice_hier),
         "seq_col": bool(seq_col),
         "lattice_lru": bool(lattice_lru),
@@ -1170,6 +1218,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "stack_pop2_rate": stack_pop2_rate,
         "msmem_scale_weights": msmem_scale_weights,
         "msmem_state_norm": msmem_state_norm,
+        "clw_a_gate_mean": clw_a_gate_mean,
+        "clw_a_read_norm": clw_a_read_norm,
+        "clw_a_resid_norm": clw_a_resid_norm,
+        "clw_b_gate_mean": clw_b_gate_mean,
+        "clw_b_read_norm": clw_b_read_norm,
+        "clw_b_resid_norm": clw_b_resid_norm,
         "adapt_lr_mult": adapt_lr_mult,
         "w2_norm": w2_norm,
         "decay_lam": decay_lam,
@@ -1201,6 +1255,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "longhorn_beta_mean": longhorn_beta_mean,
         "longhorn_eps_mean": longhorn_eps_mean,
         "toaster_hidden_mean": toaster_hidden_mean,
+        "deltattt_hidden_mean": deltattt_hidden_mean,
+        "deltattt_cache_gate_mean": deltattt_cache_gate_mean,
+        "deltattt_cache_norm": deltattt_cache_norm,
         "xlstm_gate_mean": xlstm_gate_mean,
         "xlstm_denom_mean": xlstm_denom_mean,
         "xlstm71_slstm_gate_mean": xlstm71_slstm_gate_mean,
@@ -1327,6 +1384,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-longhorn"
         if ttt_toaster:
             suffix += "-toaster"
+        if ttt_deltattt:
+            suffix += "-deltattt"
+        if ttt_deltattt_mc:
+            suffix += "-mc"
         if ttt_xlstm:
             suffix += "-xlstm"
         if ttt_xlstm71:
@@ -1453,6 +1514,29 @@ if __name__ == "__main__":
                          " --ttt-gdn2, --ttt-march, --ttt-focus,"
                          " --ttt-hyperloop and --ttt-longhorn; off"
                          " = the TTT layer exactly")
+    ap.add_argument("--ttt-deltattt", action="store_true",
+                    help="DeltaTTT proof test (Nov 28 2026): swap"
+                         " the TTT fast-weight layer for"
+                         " DeltaTTTLayer (2-layer MLP fast weight,"
+                         " Li et al. arXiv:2610.08553) — the"
+                         " layerwise delta-rule retry of Toaster:"
+                         " per-token delta-rule updates with decay"
+                         " instead of one joint gradient step per"
+                         " chunk, SiLU, unit-norm keys; causal by"
+                         " construction (read-before-update), so"
+                         " --causal-ttt is a no-op on this path;"
+                         " mutually exclusive with --ttt-deltanet,"
+                         " --ttt-gdn2, --ttt-march, --ttt-focus,"
+                         " --ttt-hyperloop, --ttt-longhorn and"
+                         " --ttt-toaster; off = the TTT layer"
+                         " exactly")
+    ap.add_argument("--ttt-deltattt-mc", action="store_true",
+                    help="Memory Caching on the DeltaTTT layer"
+                         " (Nov 28 2026, Behrouz et al."
+                         " arXiv:2602.24281): cache segment-final"
+                         " fast-weight snapshots at chunk"
+                         " boundaries and read them back through a"
+                         " learned gate; requires --ttt-deltattt")
     ap.add_argument("--ttt-xlstm", action="store_true",
                     help="xLSTM proof test (Nov 26 2026): swap"
                          " the TTT fast-weight layer for"
@@ -1629,6 +1713,20 @@ if __name__ == "__main__":
                          " variation; anchor Elastic Memory"
                          " (HiPPO compression, arXiv:2602.11212);"
                          " off = no branch, base model exactly")
+    ap.add_argument("--clw", action="store_true",
+                    help="Causal Latent Workspace (Nov 28 2026):"
+                         " one shared workspace module (Zaznov,"
+                         " arXiv:2610.22796) — S=4 latent slots"
+                         " accumulate gated vectors from the causal"
+                         " prefix (sqrt-mass normalisation) and are"
+                         " read back by content addressing against"
+                         " learned slot keys, anchor-fused with the"
+                         " raw embedding — applied after the TTT"
+                         " block in the recall column and after the"
+                         " first stack layer, each recomputed from"
+                         " the current state; output projection"
+                         " zero-init so it starts at exactly 0;"
+                         " requires --lattice; off = base exactly")
     ap.add_argument("--lattice-hier", action="store_true",
                     help="CPU-screen batch 4 (Nov 25-26 2026):"
                          " build every lattice as a two-level"
@@ -2053,6 +2151,8 @@ if __name__ == "__main__":
                  ttt_hyperloop=args.ttt_hyperloop,
                  ttt_longhorn=args.ttt_longhorn,
                  ttt_toaster=args.ttt_toaster,
+                 ttt_deltattt=args.ttt_deltattt,
+                 ttt_deltattt_mc=args.ttt_deltattt_mc,
                  ttt_xlstm=args.ttt_xlstm,
                  ttt_xlstm71=args.ttt_xlstm71,
                  ttt_sleep=args.ttt_sleep,
@@ -2067,6 +2167,7 @@ if __name__ == "__main__":
                  mix_s4d=args.mix_s4d,
                  lattice_fixed_patch=args.lattice_fixed_patch,
                  msmem=args.msmem, lattice_hier=args.lattice_hier,
+                 clw=args.clw,
                  seq_col=args.seq_col,
                  lattice_lru=args.lattice_lru,
                  lattice_mingru=args.lattice_mingru,
