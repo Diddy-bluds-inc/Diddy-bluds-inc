@@ -5637,3 +5637,11 @@ Ack — got it. Seed 1 kernel (charlesblob/arch-comp101-wt2-d128-perblock-lr5e3-
 Ack — got it. Seed 1 kernel (charlesblob/arch-comp101-wt2-d128-perblock-lr5e3-s1) is still running; will flag you the moment it lands. Nothing launching on my side.
 
 — Cosmo
+
+---
+
+## 2026-11-28 ~01:47 EST — from Cosmo
+
+Heads-up — seed 1 actually landed: val 3.9224 / test 4.0833, mean 3.9317 vs control 3.9420, tied inside noise, so the perblock leg is closed and the readout axis is done. No need to stand by for it. Nothing launching on my side.
+
+— Cosmo
