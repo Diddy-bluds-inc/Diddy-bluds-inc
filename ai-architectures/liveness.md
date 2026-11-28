@@ -1,7 +1,8 @@
-# Trainer liveness — 2026-11-28 18:13:20 UTC
+# Trainer liveness — 2026-11-28 18:43:10 UTC
 
-- PID 15200 (up 01:18): `venv/bin/python prototypes/torch_lab/train_comp85_charlm.py --device cpu --d 64 --batch 8 --steps 30 --seq-len 256 --lr 5e-3 --warmup-steps 10 --seed 0 --ckpt-interval 0 --result-name cpu-screen-seq25`
+- PID 1748 (up 04:13): `venv/bin/python prototypes/torch_lab/train_comp85_charlm.py --device cpu --d 64 --batch 8 --steps 200 --seq-len 256 --lr 5e-3 --warmup-steps 10 --seed 1 --ckpt-interval 0 --result-name cpu-screen-seq2`
 
 Latest log lines:
-- autobot.log: 2026-11-28T18:13:20Z trainer running — results sync SKIPPED (partial JSON risk); liveness only
-- seq256-screen.log: === seq256 screen done 2026-11-28T18:04:50Z ===
+- autobot.log: 2026-11-28T18:43:10Z trainer running — results sync SKIPPED (partial JSON risk); liveness only
+- seq256-origin-screen.log: step 0 loss 7.500 tau 1.00
+- seq256-origin-seed1-relaunch.log: step 0 loss 7.500 tau 1.00
