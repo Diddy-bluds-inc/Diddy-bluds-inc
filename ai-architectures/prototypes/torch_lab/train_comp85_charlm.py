@@ -254,6 +254,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_ttcd_lambda=1.0, ttt_uttt=False,
                  ttt_select=False, ttt_deltaproduct=False,
                  ttt_deltaproduct_k=2, ttt_integral=False,
+                 ttt_swgdn=False, ttt_swgdn_window=4,
+                 ttt_muir=False, ttt_kra=False, ttt_kra_lambda=16.0,
+                 ttt_origin=False, ttt_e2mom=False,
                  ttt_sleep=False, ttt_xlstm=False, ttt_xlstm71=False, ttt_adaptlr=False, ttt_twotime=False,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_chunk=16,
@@ -446,6 +449,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_deltaproduct=ttt_deltaproduct,
                         ttt_deltaproduct_k=ttt_deltaproduct_k,
                         ttt_integral=ttt_integral,
+                        ttt_swgdn=ttt_swgdn,
+                        ttt_swgdn_window=ttt_swgdn_window,
+                        ttt_muir=ttt_muir,
+                        ttt_kra=ttt_kra,
+                        ttt_kra_lambda=ttt_kra_lambda,
+                        ttt_origin=ttt_origin,
+                        ttt_e2mom=ttt_e2mom,
                         ttt_xlstm=ttt_xlstm,
                         ttt_xlstm71=ttt_xlstm71,
                         ttt_sleep=ttt_sleep,
@@ -647,6 +657,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             prefix += f"-k{ttt_deltaproduct_k}"
     if ttt_integral:
         prefix += "-integral"
+    if ttt_swgdn:
+        prefix += "-swgdn"
+    if ttt_muir:
+        prefix += "-muir"
+    if ttt_kra:
+        prefix += "-kra"
+    if ttt_origin:
+        prefix += "-origin"
+    if ttt_e2mom:
+        prefix += "-e2mom"
     if ttt_xlstm:
         prefix += "-xlstm"
     if ttt_xlstm71:
@@ -1187,6 +1207,46 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     integral_gate_mean = getattr(
         model.ttt_block.mixer, "last_integral_gate_mean", None) \
         if ttt_integral else None
+    # SWGDN diagnostics (None on non-SWGDN paths): mean weight
+    # the window attention puts on the current token (~0.25-1.0
+    # at init, near-uniform over the valid window; ~1.0 means
+    # the mixing collapsed to the identity).
+    swgdn_self_weight = getattr(
+        model.ttt_block.mixer, "last_swgdn_self_weight", None) \
+        if ttt_swgdn else None
+    # Muir diagnostics (None on non-Muir paths): mean row scale
+    # applied at the read (~1.0 = rows are small, the reweighting
+    # did nothing; well below 1.0 = large rows were capped).
+    muir_row_scale = getattr(
+        model.ttt_block.mixer, "last_muir_row_scale", None) \
+        if ttt_muir else None
+    # KRA diagnostics (None on non-KRA paths): mean Frobenius
+    # norm of the ridge step per chunk (~0 = the solve does
+    # nothing; well above 0 the update is live).
+    kra_step_norm = getattr(
+        model.ttt_block.mixer, "last_kra_step_norm", None) \
+        if ttt_kra else None
+    # Origin diagnostics (None on non-origin paths): the learned
+    # scalar gates (init 1.0 main / 0.5 origin — the origin gate
+    # near 0 means the model voted against the mechanism) and the
+    # origin state's Frobenius norm (~0 = the origin update never
+    # moved).
+    origin_gate = getattr(
+        model.ttt_block.mixer, "last_origin_gate", None) \
+        if ttt_origin else None
+    origin_gate_main = getattr(
+        model.ttt_block.mixer, "last_origin_gate_main", None) \
+        if ttt_origin else None
+    origin_norm = getattr(
+        model.ttt_block.mixer, "last_origin_norm", None) \
+        if ttt_origin else None
+    # E2-TTT momentum diagnostics (None on non-e2mom paths):
+    # the momentum buffer's Frobenius norm at eval (~0 = the
+    # buffer never accumulated; well above 0 the direction
+    # memory is live).
+    e2mom_m_norm = getattr(
+        model.ttt_block.mixer, "last_e2mom_m_norm", None) \
+        if ttt_e2mom else None
     # DeltaStack diagnostics (None on non-DeltaStack paths): mean
     # pointer value over the sequence (~0 = the pointer never
     # moves, the stack never engages; pinned at s-1 = it only
@@ -1286,6 +1346,31 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # layer label.
     if ttt_integral:
         _ttt_layer = _ttt_layer + "+integral"
+    # SWGDN (candidate 111, Nov 28 2026): sliding-window
+    # attention over q/k/v on the base TTT fast weight — zero
+    # params, rides on the layer label.
+    if ttt_swgdn:
+        _ttt_layer = _ttt_layer + "+swgdn"
+    # Muir (candidate 112, Nov 28 2026): matched-filter readout
+    # on the base TTT fast weight — zero params, rides on the
+    # layer label.
+    if ttt_muir:
+        _ttt_layer = _ttt_layer + "+muir"
+    # KRA (candidate 113, Nov 28 2026): proximal ridge solve as
+    # the chunk update on the base TTT fast weight — zero params,
+    # rides on the layer label.
+    if ttt_kra:
+        _ttt_layer = _ttt_layer + "+kra"
+    # Origin (candidate 114, Nov 28 2026): origin-anchored second
+    # fast weight on the base TTT layer — two scalar gate params,
+    # rides on the layer label.
+    if ttt_origin:
+        _ttt_layer = _ttt_layer + "+origin"
+    # E2-TTT momentum (candidate 115, Nov 28 2026): momentum
+    # token-wise chunk update on the base TTT layer — zero params,
+    # rides on the layer label.
+    if ttt_e2mom:
+        _ttt_layer = _ttt_layer + "+e2mom"
     if lattice_hier:
         _ttt_layer = _ttt_layer + "+hierlat"
     if seq_col:
@@ -1442,6 +1527,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_deltaproduct_k": int(ttt_deltaproduct_k) if ttt_deltaproduct else None,
         "ttt_integral": bool(ttt_integral),
         "integral_gate_mean": integral_gate_mean,
+        "ttt_swgdn": bool(ttt_swgdn),
+        "swgdn_window": int(ttt_swgdn_window) if ttt_swgdn else None,
+        "swgdn_self_weight": swgdn_self_weight,
+        "ttt_muir": bool(ttt_muir),
+        "muir_row_scale": muir_row_scale,
+        "ttt_kra": bool(ttt_kra),
+        "kra_lambda": float(ttt_kra_lambda) if ttt_kra else None,
+        "kra_step_norm": kra_step_norm,
+        "ttt_origin": bool(ttt_origin),
+        "origin_gate": origin_gate,
+        "origin_gate_main": origin_gate_main,
+        "origin_norm": origin_norm,
+        "ttt_e2mom": bool(ttt_e2mom),
+        "e2mom_m_norm": e2mom_m_norm,
         "lattice_hier": bool(lattice_hier),
         "seq_col": bool(seq_col),
         "lattice_lru": bool(lattice_lru),
@@ -1920,6 +2019,45 @@ if __name__ == "__main__":
                          " consolidation state alongside the fast"
                          " weight (Oh et al., arXiv:2611.32063)."
                          " 65 params; base TTT only.")
+    ap.add_argument("--ttt-swgdn", action="store_true",
+                    help="SWGDN (candidate 111, Nov 28 2026):"
+                         " sliding-window attention over the"
+                         " projected q/k/v before the delta-rule"
+                         " updates (Song & Chen,"
+                         " arXiv:2611.33257). Zero params; base"
+                         " TTT only.")
+    ap.add_argument("--ttt-swgdn-window", type=int, default=4,
+                    help="SWGDN sliding-window size (default 4,"
+                         " matching GDN's short-conv kernel)")
+    ap.add_argument("--ttt-muir", action="store_true",
+                    help="Muir (candidate 112, Nov 28 2026):"
+                         " matched-filter readout of the fast"
+                         " weight — saturating row reweighting so"
+                         " large-norm rows cannot dominate the"
+                         " read (arXiv:2611.08376). Zero params;"
+                         " base TTT only.")
+    ap.add_argument("--ttt-kra", action="store_true",
+                    help="KRA (candidate 113, Nov 28 2026):"
+                         " proximal ridge solve as the chunk"
+                         " update instead of one gradient step"
+                         " (arXiv:2611.23896). Zero params; base"
+                         " TTT only.")
+    ap.add_argument("--ttt-kra-lambda", type=float, default=16.0,
+                    help="KRA ridge prior weight (default 16.0,"
+                         " the chunk size)")
+    ap.add_argument("--ttt-origin", action="store_true",
+                    help="Origin anchor (candidate 114, Nov 28"
+                         " 2026): second fast weight updated on"
+                         " the first chunk only, frozen thereafter,"
+                         " read summed with W through learned"
+                         " scalar gates (arXiv:2611.18974). Two"
+                         " scalar params; base TTT only.")
+    ap.add_argument("--ttt-e2mom", action="store_true",
+                    help="E2-TTT momentum (candidate 115, Nov 28"
+                         " 2026): token-wise chunk update with a"
+                         " momentum buffer carried across chunks"
+                         " (arXiv:2608.21308). Zero params; base"
+                         " TTT only.")
     ap.add_argument("--ttt-xlstm", action="store_true",
                     help="xLSTM proof test (Nov 26 2026): swap"
                          " the TTT fast-weight layer for"
@@ -2582,6 +2720,13 @@ if __name__ == "__main__":
                  ttt_deltaproduct=args.ttt_deltaproduct,
                  ttt_deltaproduct_k=args.ttt_deltaproduct_k,
                  ttt_integral=args.ttt_integral,
+                 ttt_swgdn=args.ttt_swgdn,
+                 ttt_swgdn_window=args.ttt_swgdn_window,
+                 ttt_muir=args.ttt_muir,
+                 ttt_kra=args.ttt_kra,
+                 ttt_kra_lambda=args.ttt_kra_lambda,
+                 ttt_origin=args.ttt_origin,
+                 ttt_e2mom=args.ttt_e2mom,
                  ttt_xlstm=args.ttt_xlstm,
                  ttt_xlstm71=args.ttt_xlstm71,
                  ttt_sleep=args.ttt_sleep,

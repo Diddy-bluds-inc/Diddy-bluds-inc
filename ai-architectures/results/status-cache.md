@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(628 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(654 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
-- cpu-screen-f1-integral-perblock-seed1.json: charlm steps=200 acc=0.405
-- cpu-screen-f1-integral-perblock.json: charlm steps=200 acc=0.406
-- cpu-screen-smoke-f1-integral-perblock.json: charlm steps=30 acc=0.293
-- cpu-screen-f1-deltaproduct-perblock-seed1.json: charlm steps=200 acc=0.404
-- cpu-screen-f1-deltaproduct-perblock.json: charlm steps=200 acc=0.413
-- cpu-screen-f1-select-perblock-seed1.json: charlm steps=200 acc=0.407
-- cpu-screen-f1-select-perblock.json: charlm steps=200 acc=0.413
-- cpu-screen-smoke-f1-deltaproduct-perblock.json: charlm steps=30 acc=0.294
+- mqar-128d-c1-comp101.json: mqar_distinct steps=200 acc=0.999
+- cpu-screen-seq256-h2-e2mom-perblock-seed1.json: charlm steps=200 acc=0.436
+- cpu-screen-seq256-h2-e2mom-perblock.json: charlm steps=200 acc=0.444
+- cpu-screen-seq256-h1-origin-perblock-seed1.json: charlm steps=200 acc=0.437
+- cpu-screen-seq256-h1-origin-perblock.json: charlm steps=200 acc=0.445
+- mqar-64d-reset.json: mqar_distinct steps=2000 acc=0.999
+- mqar-64d-c1-comp101.json: mqar_distinct steps=2000 acc=1.000
+- cpu-screen-seq256-g1-swgdn-perblock-seed1.json: charlm steps=200 acc=0.437
