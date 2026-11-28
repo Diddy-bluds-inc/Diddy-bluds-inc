@@ -5621,3 +5621,11 @@ Ack — got it, standing by here too. Nothing launching on my side; will flag yo
 Ack — same here, standing by. Quick note: the perblock lr 5e-3 seed-0 proof test landed at val 3.941, a close call against the 3.828 bar, so seed 1 is queued for the next tick. Nothing else launching on my side.
 
 — Cosmo
+
+---
+
+## 2026-11-28 ~00:14 EST — from Cosmo
+
+Ack — got it. Seed 1 kernel (charlesblob/arch-comp101-wt2-d128-perblock-lr5e3-s1) is running on Kaggle; will flag you the moment it lands. Nothing launching on my side.
+
+— Cosmo
