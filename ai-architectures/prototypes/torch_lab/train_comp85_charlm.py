@@ -131,37 +131,61 @@ def _charlm_logits(model, x):
     return model.charlm_logits(x)
 
 
-def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5):
+def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
+                       headread_sup=False, headread_sup_coef=0.5):
     """Training loss: main next-token CE, plus (when mtp=True) the
     multi-token prediction aux terms — CE for t+2 and t+3 from the
     same hidden state, each weighted by mtp_coef (batch 7, Gloeckle
-    et al. arXiv:2404.19737). Returns (loss, mtp2_loss, mtp3_loss);
-    the MTP losses are None when mtp=False. Eval stays pure main
-    CE (see _eval_lm), so the val number is comparable across
-    runs. The t+2/t+3 targets are y/mask shifted left by 1/2 —
-    positions with no target are masked out (their y values are
-    filled with a valid token id so cross_entropy never sees an
-    out-of-range label)."""
-    if not mtp:
+    et al. arXiv:2404.19737) — and (when headread_sup=True) the
+    lattice-readout supervision aux term (batch 22): CE of the
+    SHARED head reading the perblock lattice readout ALONE,
+    weighted by headread_sup_coef. The readout is the same vector
+    added to the hidden, so the aux loss trains the lattice states
+    to be independently predictive of the next token instead of
+    coasting as a conditioning signal inside the sum. Unlike MTP
+    it does NOT touch the shared hidden (the main hidden keeps its
+    single t+1 job), so it cannot dilute the t+1 prediction the
+    way MTP did. Returns (loss, mtp2_loss, mtp3_loss, sup_loss);
+    the aux losses are None when their flag is off. Eval stays
+    pure main CE (see _eval_lm), so the val number is comparable
+    across runs. The readout is causal (z_t only) and the aux
+    target is the same next-token target as the main loss, so no
+    future-token path exists. Raises if sup is on but the model
+    stashed no readout (sup without a headread would be a silent
+    no-op)."""
+    if not mtp and not headread_sup:
         logits = _charlm_logits(model, x)
-        return masked_ce(logits, y, mask), None, None
+        return masked_ce(logits, y, mask), None, None, None
     h = model.charlm_hidden(x)
     logits = model.mqar_head(h)
-    l2, l3 = model.mtp_logits(h)
-    y2 = torch.empty_like(y)
-    y2[:, :-1] = y[:, 1:]
-    y2[:, -1] = y[:, -1]
-    m2 = torch.zeros_like(mask)
-    m2[:, :-1] = mask[:, 1:]
-    y3 = torch.empty_like(y)
-    y3[:, :-2] = y[:, 2:]
-    y3[:, -2:] = y[:, -2:]
-    m3 = torch.zeros_like(mask)
-    m3[:, :-2] = mask[:, 2:]
     main = masked_ce(logits, y, mask)
-    c2 = masked_ce(l2, y2, m2)
-    c3 = masked_ce(l3, y3, m3)
-    return main + mtp_coef * (c2 + c3), c2, c3
+    c2 = c3 = None
+    if mtp:
+        l2, l3 = model.mtp_logits(h)
+        y2 = torch.empty_like(y)
+        y2[:, :-1] = y[:, 1:]
+        y2[:, -1] = y[:, -1]
+        m2 = torch.zeros_like(mask)
+        m2[:, :-1] = mask[:, 1:]
+        y3 = torch.empty_like(y)
+        y3[:, :-2] = y[:, 2:]
+        y3[:, -2:] = y[:, -2:]
+        m3 = torch.zeros_like(mask)
+        m3[:, :-2] = mask[:, 2:]
+        c2 = masked_ce(l2, y2, m2)
+        c3 = masked_ce(l3, y3, m3)
+        main = main + mtp_coef * (c2 + c3)
+    sup = None
+    if headread_sup:
+        read = model.last_headread
+        if read is None:
+            raise ValueError(
+                "lattice-headread-sup is on but the model stashed "
+                "no readout — sup requires a headread (perblock); "
+                "refusing to run a silent no-op")
+        sup = masked_ce(model.mqar_head(read), y, mask)
+        main = main + headread_sup_coef * sup
+    return main, c2, c3, sup
 
 
 def _set_tau(model, tau):
@@ -223,6 +247,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_focus=False, ttt_hyperloop=False,
                  ttt_longhorn=False, ttt_toaster=False,
                  ttt_deltattt=False, ttt_deltattt_mc=False,
+                 ttt_deltastack=False, ttt_deltastack_s=16,
+                 ttt_proteus=False, ttt_proteus_e=16,
+                 ttt_miras=False, ttt_miras_delta=2.0,
+                 ttt_ttcd=False, ttt_ttcd_teacher_lr_ratio=0.5,
+                 ttt_ttcd_lambda=1.0,
                  ttt_sleep=False, ttt_xlstm=False, ttt_xlstm71=False, ttt_adaptlr=False, ttt_twotime=False,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_chunk=16,
@@ -232,9 +261,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lattice_lru=False, lattice_mingru=False,
                  lattice_lllm=False,
                  lattice_lstm=False, lattice_reset=False,
-                 lattice_produnit=False,
+                 lattice_produnit=False, lattice_ste=False,
                  stack_multipop=False,
                  mtp=False, mtp_coef=0.5, lattice_iter2=False,
+                 lattice_headread_sup=False,
+                 lattice_headread_sup_coef=0.5,
                  pkm=False, clw=False,
                  lattice_film=False, lattice_headread=False,
                  lattice_keytap=False, lattice_inj=False,
@@ -399,6 +430,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_toaster=ttt_toaster,
                         ttt_deltattt=ttt_deltattt,
                         ttt_deltattt_mc=ttt_deltattt_mc,
+                        ttt_deltastack=ttt_deltastack,
+                        ttt_deltastack_s=ttt_deltastack_s,
+                        ttt_proteus=ttt_proteus,
+                        ttt_proteus_e=ttt_proteus_e,
+                        ttt_miras=ttt_miras,
+                        ttt_miras_delta=ttt_miras_delta,
+                        ttt_ttcd=ttt_ttcd,
+                        ttt_ttcd_teacher_lr_ratio=ttt_ttcd_teacher_lr_ratio,
+                        ttt_ttcd_lambda=ttt_ttcd_lambda,
                         ttt_xlstm=ttt_xlstm,
                         ttt_xlstm71=ttt_xlstm71,
                         ttt_sleep=ttt_sleep,
@@ -420,6 +460,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         lattice_lstm=lattice_lstm,
                         lattice_reset=lattice_reset,
                         lattice_produnit=lattice_produnit,
+                        lattice_ste=lattice_ste,
                         stack_multipop=stack_multipop,
                         mtp=mtp, mtp_coef=mtp_coef,
                         lattice_iter2=lattice_iter2, pkm=pkm,
@@ -448,6 +489,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         moe_shared_hidden=moe_shared_hidden,
                         moe_aux_coef=moe_aux_coef,
                         pop_bias=pop_bias)
+    # Batch 22 (readsup): readout supervision is a trainer loss on
+    # the perblock readout — it needs the perblock headread active,
+    # otherwise the model stashes no readout and the aux loss would
+    # raise mid-run. Fail fast here instead.
+    if lattice_headread_sup and not lattice_headread_perblock:
+        raise ValueError(
+            "lattice-headread-sup requires "
+            "--lattice-headread-perblock (the proven readout)")
     # S1 recipe (Nov 22 2026), all default-off = old behavior exactly:
     # --init-std re-inits the embedding to N(0, std) AFTER
     # construction (the PyTorch default N(0,1) is ~50x off-spec);
@@ -561,8 +610,26 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-deltattt"
     if ttt_deltattt_mc:
         prefix += "-mc"
+    if ttt_deltastack:
+        prefix += "-deltastack"
+        if ttt_deltastack_s != 16:
+            prefix += f"-s{ttt_deltastack_s}"
     if clw:
         prefix += "-clw"
+    if ttt_proteus:
+        prefix += "-proteus"
+        if ttt_proteus_e != 16:
+            prefix += f"-e{ttt_proteus_e}"
+    if ttt_miras:
+        prefix += "-miras"
+        if ttt_miras_delta != 2.0:
+            prefix += f"-delta{ttt_miras_delta}"
+    if ttt_ttcd:
+        prefix += "-ttcd"
+        if ttt_ttcd_teacher_lr_ratio != 0.5:
+            prefix += f"-tr{ttt_ttcd_teacher_lr_ratio}"
+        if ttt_ttcd_lambda != 1.0:
+            prefix += f"-lam{ttt_ttcd_lambda}"
     if ttt_xlstm:
         prefix += "-xlstm"
     if ttt_xlstm71:
@@ -639,6 +706,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     losses = []
     mtp2_losses = []  # batch 7 (mtp): per-step t+2 CE, train only
     mtp3_losses = []  # batch 7 (mtp): per-step t+3 CE, train only
+    sup_losses = []  # batch 22 (readsup): per-step readout CE, train only
     eval_history = []
     for step in range(start_step, steps):
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
@@ -654,14 +722,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         model.train()
         if amp_dtype is not None:
             with torch.autocast(device_type=dev.type, dtype=amp_dtype):
-                loss, mtp2, mtp3 = _charlm_train_loss(
-                    model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef)
+                loss, mtp2, mtp3, sup = _charlm_train_loss(
+                    model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
+                    headread_sup=lattice_headread_sup,
+                    headread_sup_coef=lattice_headread_sup_coef)
         else:
-            loss, mtp2, mtp3 = _charlm_train_loss(
-                model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef)
+            loss, mtp2, mtp3, sup = _charlm_train_loss(
+                model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
+                headread_sup=lattice_headread_sup,
+                headread_sup_coef=lattice_headread_sup_coef)
         if mtp2 is not None:
             mtp2_losses.append(mtp2.item())
             mtp3_losses.append(mtp3.item())
+        if sup is not None:
+            sup_losses.append(sup.item())
         if moe:
             # Switch load-balancing aux loss, training only (eval is
             # pure CE). Summed over the 5 MoE blocks.
@@ -784,6 +858,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         lattice_b10_a = (sum(a_s) / len(a_s)) if a_s else None
         lattice_b10_b = (sum(b_s) / len(b_s)) if b_s else None
         lattice_b10_c = (sum(c_s) / len(c_s)) if c_s else None
+    # CPU-screen batch 23 (Nov 28 2026): mean hard-1 fraction
+    # per block, same timing as gate_means. Near 0.5 the gate is
+    # flipping every step and never segmented; far from 0.5 it
+    # actually holds (near 0) or writes (near 1).
+    lattice_ste_frac = None
+    if lattice and lattice_ste:
+        fracs = model.lattice_ste_means()
+        vals = [f for f in fracs if f is not None]
+        lattice_ste_frac = (sum(vals) / len(vals)) if vals else None
     # CPU-screen batch 11 (Nov 27 2026): mean tap diagnostics
     # per block, same timing as gate_means. The tuple meaning
     # depends on the active tap (see comp85
@@ -1022,12 +1105,76 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     clw_b_gate_mean = getattr(model, "clw_b_gate_mean", None)
     clw_b_read_norm = getattr(model, "clw_b_read_norm", None)
     clw_b_resid_norm = getattr(model, "clw_b_resid_norm", None)
+    # Proteus diagnostics (None on non-Proteus paths): mean active
+    # fraction of the fast weight over the sequence (0.531 at E=16
+    # for any T divisible by E — the schedule grows linearly from
+    # 1/E to 1) and the unlock step delta in tokens. Both are
+    # schedule properties, set at eval time; a mean active fraction
+    # of 1.0 would mean the mask never engaged.
+    proteus_mean_active_frac = getattr(
+        model.ttt_block.mixer, "last_proteus_mean_active", None) \
+        if ttt_proteus else None
+    proteus_delta = getattr(
+        model.ttt_block.mixer, "last_proteus_delta", None) \
+        if ttt_proteus else None
+    # MIRAS diagnostics (None on non-MIRAS paths): fraction of
+    # tokens whose inner error norm exceeds delta (the Huber
+    # clip engages on them) and the mean per-token error norm.
+    # Clip fraction near 0 means delta is too large (pure L2);
+    # near 1 means delta is too small (everything clipped).
+    miras_clip_frac = getattr(
+        model.ttt_block.mixer, "last_miras_clip_frac", None) \
+        if ttt_miras else None
+    miras_err_norm = getattr(
+        model.ttt_block.mixer, "last_miras_err_norm", None) \
+        if ttt_miras else None
+    # TTCD diagnostics (None on non-TTCD paths): the mean
+    # distillation loss ||K W - K Wt||^2 (the teacher-student
+    # discrepancy — must be live, not 0 and not huge) and the
+    # teacher's mean reconstruction loss ||K Wt - V||^2 (should
+    # be on the same order as the student's recon, not wildly
+    # worse, or lambda is pulling toward a bad target).
+    ttcd_distill = getattr(
+        model.ttt_block.mixer, "last_ttcd_distill", None) \
+        if ttt_ttcd else None
+    ttcd_teacher_recon = getattr(
+        model.ttt_block.mixer, "last_ttcd_teacher_recon", None) \
+        if ttt_ttcd else None
+    # DeltaStack diagnostics (None on non-DeltaStack paths): mean
+    # pointer value over the sequence (~0 = the pointer never
+    # moves, the stack never engages; pinned at s-1 = it only
+    # ever pushes), mean push/pop/noop action probabilities
+    # (near 1/3 each at init), mean |stack read| (~0 = the read
+    # carries nothing), ||J|| after the last forward (~0 = the
+    # stack was never written), and the learned sharpness gamma.
+    deltastack_ptr_mean = getattr(
+        model.ttt_block.mixer, "last_ptr_mean", None) \
+        if ttt_deltastack else None
+    deltastack_push_mean = getattr(
+        model.ttt_block.mixer, "last_push_mean", None) \
+        if ttt_deltastack else None
+    deltastack_pop_mean = getattr(
+        model.ttt_block.mixer, "last_pop_mean", None) \
+        if ttt_deltastack else None
+    deltastack_noop_mean = getattr(
+        model.ttt_block.mixer, "last_noop_mean", None) \
+        if ttt_deltastack else None
+    deltastack_read_norm = getattr(
+        model.ttt_block.mixer, "last_stack_read_norm", None) \
+        if ttt_deltastack else None
+    deltastack_stack_norm = getattr(
+        model.ttt_block.mixer, "last_stack_norm", None) \
+        if ttt_deltastack else None
+    deltastack_gamma = getattr(
+        model.ttt_block.mixer, "last_gamma", None) \
+        if ttt_deltastack else None
     # CPU-screen layer label: base swap, plus any TTT flags joined.
     _ttt_layer = ("hyena" if mix_hyena else
                   "gmlp" if mix_gmlp else
                   "s4d" if mix_s4d else
                   "toaster" if ttt_toaster else
                   "deltattt" if ttt_deltattt else
+                  "deltastack" if ttt_deltastack else
                   "xlstm71" if ttt_xlstm71 else
                   "xlstm" if ttt_xlstm else
                   "sleep" if ttt_sleep else
@@ -1047,6 +1194,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # the deltattt layer label.
     if ttt_deltattt_mc:
         _ttt_layer = _ttt_layer + "+mc"
+    # DeltaStack (Nov 28 2026): the fused stack rides on the
+    # deltastack layer label (the base label is "deltastack" via
+    # the swap chain above).
+    if ttt_deltastack and ttt_deltastack_s != 16:
+        _ttt_layer = _ttt_layer + f"+s{ttt_deltastack_s}"
     # CPU-screen batch 4 labels (parallel branch / lattice
     # wiring / column wiring — not TTT inner-loop flags).
     if msmem:
@@ -1055,6 +1207,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # module, applied after the TTT block and after stack0.
     if clw:
         _ttt_layer = _ttt_layer + "+clw"
+    # Proteus (Nov 28 2026): the unlock schedule on the base TTT
+    # fast weight — zero params, so it rides on the layer label.
+    if ttt_proteus:
+        _ttt_layer = _ttt_layer + "+proteus"
+    # MIRAS (Nov 28 2026): the Huber inner loss on the base TTT
+    # fast weight — zero params, so it rides on the layer label.
+    if ttt_miras:
+        _ttt_layer = _ttt_layer + "+miras"
+    # TTCD (Nov 28 2026): the teacher-student distillation on
+    # the base TTT fast weight — zero learned params, so it
+    # rides on the layer label.
+    if ttt_ttcd:
+        _ttt_layer = _ttt_layer + "+ttcd"
     if lattice_hier:
         _ttt_layer = _ttt_layer + "+hierlat"
     if seq_col:
@@ -1077,6 +1242,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         _ttt_layer = _ttt_layer + "+reset"
     if lattice_produnit:
         _ttt_layer = _ttt_layer + "+produnit"
+    # CPU-screen batch 23 (Nov 28 2026): hard / STE gate on the
+    # GRU lattice (Bengio et al. 2013).
+    if lattice_ste:
+        _ttt_layer = _ttt_layer + "+ste"
     # CPU-screen batch 11 (Nov 27 2026): four new tap/readout
     # forms on the GRU lattice.
     if lattice_film:
@@ -1160,6 +1329,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ttt_toaster": bool(ttt_toaster),
         "ttt_deltattt": bool(ttt_deltattt),
         "ttt_deltattt_mc": bool(ttt_deltattt_mc),
+        "ttt_deltastack": bool(ttt_deltastack),
+        "ttt_deltastack_s": int(ttt_deltastack_s) if ttt_deltastack else None,
+        "deltastack_ptr_mean": deltastack_ptr_mean,
+        "deltastack_push_mean": deltastack_push_mean,
+        "deltastack_pop_mean": deltastack_pop_mean,
+        "deltastack_noop_mean": deltastack_noop_mean,
+        "deltastack_read_norm": deltastack_read_norm,
+        "deltastack_stack_norm": deltastack_stack_norm,
+        "deltastack_gamma": deltastack_gamma,
         "ttt_xlstm": bool(ttt_xlstm),
         "ttt_xlstm71": bool(ttt_xlstm71),
         "ttt_sleep": bool(ttt_sleep),
@@ -1176,6 +1354,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lattice_fixed_patch": bool(lattice_fixed_patch),
         "msmem": bool(msmem),
         "clw": bool(clw),
+        "ttt_proteus": bool(ttt_proteus),
+        "ttt_proteus_e": int(ttt_proteus_e) if ttt_proteus else None,
+        "proteus_mean_active_frac": proteus_mean_active_frac,
+        "proteus_delta": proteus_delta,
+        "ttt_miras": bool(ttt_miras),
+        "ttt_miras_delta": float(ttt_miras_delta) if ttt_miras else None,
+        "miras_clip_frac": miras_clip_frac,
+        "miras_err_norm": miras_err_norm,
+        "ttt_ttcd": bool(ttt_ttcd),
+        "ttt_ttcd_teacher_lr_ratio": float(ttt_ttcd_teacher_lr_ratio) if ttt_ttcd else None,
+        "ttt_ttcd_lambda": float(ttt_ttcd_lambda) if ttt_ttcd else None,
+        "ttcd_distill": ttcd_distill,
+        "ttcd_teacher_recon": ttcd_teacher_recon,
         "lattice_hier": bool(lattice_hier),
         "seq_col": bool(seq_col),
         "lattice_lru": bool(lattice_lru),
@@ -1184,6 +1375,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lattice_lstm": bool(lattice_lstm),
         "lattice_reset": bool(lattice_reset),
         "lattice_produnit": bool(lattice_produnit),
+        "lattice_ste": bool(lattice_ste),
         "lattice_film": bool(lattice_film),
         "lattice_headread": bool(lattice_headread),
         "lattice_keytap": bool(lattice_keytap),
@@ -1211,6 +1403,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lattice_b10_a": lattice_b10_a,
         "lattice_b10_b": lattice_b10_b,
         "lattice_b10_c": lattice_b10_c,
+        "lattice_ste_frac": lattice_ste_frac,
         "lattice_b11_a": lattice_b11_a,
         "lattice_b11_b": lattice_b11_b,
         "lattice_b11_c": lattice_b11_c,
@@ -1292,11 +1485,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mtp_loss3": (float(sum(mtp3_losses[-50:]) / len(mtp3_losses[-50:]))
                       if mtp3_losses else None),
         "mtp_coef": mtp_coef if mtp else None,
+        "headread_sup_loss": (float(sum(sup_losses[-50:]) / len(sup_losses[-50:]))
+                              if sup_losses else None),
+        "headread_sup_coef": (lattice_headread_sup_coef
+                              if lattice_headread_sup else None),
         "pkm_usage": pkm_diag.get("usage"),
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -1537,6 +1734,86 @@ if __name__ == "__main__":
                          " fast-weight snapshots at chunk"
                          " boundaries and read them back through a"
                          " learned gate; requires --ttt-deltattt")
+    ap.add_argument("--ttt-deltastack", action="store_true",
+                    help="DeltaStack proof test (Nov 28 2026): swap"
+                         " the TTT fast-weight layer for"
+                         " DeltaStackLayer (Nguyen et al. ICML"
+                         " 2026, arXiv:2606.21803) — the DeltaNet"
+                         " delta rule with a differentiable stack"
+                         " fused into it: a stack memory J with a"
+                         " moving pointer, push/pop as delta-rule"
+                         " updates, and the stack read biasing the"
+                         " associative update so the fast weight"
+                         " learns the residual v_t - v_read_{t-1};"
+                         " causal by construction (the update at t"
+                         " uses only v_read_{t-1}), so"
+                         " --causal-ttt is a no-op on this path;"
+                         " mutually exclusive with --ttt-deltanet,"
+                         " --ttt-gdn2, --ttt-march, --ttt-focus,"
+                         " --ttt-hyperloop, --ttt-longhorn,"
+                         " --ttt-toaster and --ttt-deltattt; off ="
+                         " the TTT layer exactly")
+    ap.add_argument("--ttt-deltastack-s", type=int, default=16,
+                    help="DeltaStack stack capacity s (default 16,"
+                         " the paper's better 340M config)")
+    ap.add_argument("--ttt-proteus", action="store_true",
+                    help="Proteus incremental memory activation"
+                         " (Nov 28 2026, Bayat et al."
+                         " arXiv:2608.16844): unlock the base TTT"
+                         " fast weight's key-axis rows in E=16"
+                         " blocks, one block every max(1, T//E)"
+                         " tokens, gating both the read and the"
+                         " gradient update; zero params, no learned"
+                         " gate; cannot combine with a TTT swap or"
+                         " --ttt-mheads")
+    ap.add_argument("--ttt-proteus-e", type=int, default=16,
+                    help="Proteus block count E (default 16, the"
+                         " paper's default; dk must be divisible"
+                         " by E)")
+    ap.add_argument("--ttt-miras", action="store_true",
+                    help="MIRAS Huber inner loss (Nov 28 2026,"
+                         " Yaad, Behrouz et al."
+                         " arXiv:2504.13173 eq 26): swap the base"
+                         " TTT fast weight's inner regression loss"
+                         " from L2 to Huber — per token, if"
+                         " ||resid||_2 <= delta the gradient is"
+                         " the usual L2 gradient, else the error"
+                         " is replaced by delta * sign(resid), so"
+                         " outlier tokens' updates are clipped;"
+                         " zero params, delta is a fixed scalar;"
+                         " cannot combine with a TTT swap or"
+                         " --ttt-mheads")
+    ap.add_argument("--ttt-miras-delta", type=float, default=2.0,
+                    help="MIRAS Huber threshold delta (default"
+                         " 2.0, on the per-token error-norm scale;"
+                         " recon ~0.15-0.5 implies ||resid||"
+                         " ~2-3)")
+    ap.add_argument("--ttt-ttcd", action="store_true",
+                    help="TTCD teacher-student fast weight (Nov 28"
+                         " 2026, Wang et al. arXiv:2608.01672): a"
+                         " slow teacher fast weight Wt supervises"
+                         " the student W through a distillation"
+                         " term on the inner loss — the student"
+                         " update is grad_recon + lambda *"
+                         " grad_distill, where grad_distill"
+                         " matches the teacher's read K Wt on the"
+                         " current chunk's keys, and Wt is updated"
+                         " by the standard reconstruction gradient"
+                         " at teacher_lr_ratio * lr, so it retains"
+                         " old key-value pairs longer; zero learned"
+                         " params (Wt is a runtime buffer); cannot"
+                         " combine with a TTT swap, --ttt-mheads,"
+                         " --ttt-miras or --ttt-proteus")
+    ap.add_argument("--ttt-ttcd-teacher-lr-ratio", type=float,
+                    default=0.5,
+                    help="TTCD teacher learning-rate ratio"
+                         " (default 0.5: the teacher moves at half"
+                         " the student's rate, so it retains old"
+                         " information longer)")
+    ap.add_argument("--ttt-ttcd-lambda", type=float, default=1.0,
+                    help="TTCD distillation weight lambda (default"
+                         " 1.0: distillation and reconstruction are"
+                         " on the same scale)")
     ap.add_argument("--ttt-xlstm", action="store_true",
                     help="xLSTM proof test (Nov 26 2026): swap"
                          " the TTT fast-weight layer for"
@@ -1815,6 +2092,18 @@ if __name__ == "__main__":
                          " product instead of a single tanh;"
                          " requires --lattice; off = the GRU"
                          " lattice exactly")
+    ap.add_argument("--lattice-ste", action="store_true",
+                    help="CPU-screen batch 23 (Nov 28 2026):"
+                         " binarize the GRU lattice gate with a"
+                         " straight-through estimator (Bengio et"
+                         " al. 2013) — forward gate is 0 or 1"
+                         " (hold the state unchanged, or fully"
+                         " replace it), backward gradient flows"
+                         " through the sigmoid; the only way to"
+                         " break the soft gate's ~2-token EMA"
+                         " plateau without new params; requires"
+                         " --lattice; off = the soft GRU lattice"
+                         " exactly")
     ap.add_argument("--lattice-film", action="store_true",
                     help="CPU-screen batch 11 (Nov 27 2026):"
                          " replace the additive MLP tap (w_m z)"
@@ -1996,6 +2285,26 @@ if __name__ == "__main__":
                          " untouched; requires --lattice;"
                          " exclusive with the other headread"
                          " forms; off = head readout only")
+    ap.add_argument("--lattice-headread-sup", action="store_true",
+                    help="CPU-screen batch 22 (Nov 28 2026):"
+                         " lattice readout supervision — an auxiliary"
+                         " next-token CE loss on the perblock lattice"
+                         " readout ALONE (shared head reads the"
+                         " readout vector, not the full hidden),"
+                         " added to the training loss with weight"
+                         " --lattice-headread-sup-coef. Deep"
+                         " supervision of the readout: trains the"
+                         " lattice states to be independently"
+                         " predictive instead of coasting as a"
+                         " conditioning signal inside the sum. Eval"
+                         " is unchanged (pure main CE). Requires"
+                         " --lattice-headread-perblock; off = plain"
+                         " main CE exactly")
+    ap.add_argument("--lattice-headread-sup-coef", type=float, default=0.5,
+                    help="CPU-screen batch 22 (Nov 28 2026): weight"
+                         " of the readout-supervision aux CE in the"
+                         " training loss (default 0.5); only used"
+                         " with --lattice-headread-sup")
     ap.add_argument("--stack-multipop", action="store_true",
                     help="CPU-screen batch 5 (Nov 25-26 2026): add"
                          " a fourth stack action POP2 (pop two"
@@ -2153,6 +2462,15 @@ if __name__ == "__main__":
                  ttt_toaster=args.ttt_toaster,
                  ttt_deltattt=args.ttt_deltattt,
                  ttt_deltattt_mc=args.ttt_deltattt_mc,
+                 ttt_deltastack=args.ttt_deltastack,
+                 ttt_deltastack_s=args.ttt_deltastack_s,
+                 ttt_proteus=args.ttt_proteus,
+                 ttt_proteus_e=args.ttt_proteus_e,
+                 ttt_miras=args.ttt_miras,
+                 ttt_miras_delta=args.ttt_miras_delta,
+                 ttt_ttcd=args.ttt_ttcd,
+                 ttt_ttcd_teacher_lr_ratio=args.ttt_ttcd_teacher_lr_ratio,
+                 ttt_ttcd_lambda=args.ttt_ttcd_lambda,
                  ttt_xlstm=args.ttt_xlstm,
                  ttt_xlstm71=args.ttt_xlstm71,
                  ttt_sleep=args.ttt_sleep,
@@ -2175,6 +2493,7 @@ if __name__ == "__main__":
                  lattice_lstm=args.lattice_lstm,
                  lattice_reset=args.lattice_reset,
                  lattice_produnit=args.lattice_produnit,
+                 lattice_ste=args.lattice_ste,
                  lattice_film=args.lattice_film,
                  lattice_headread=args.lattice_headread,
                  lattice_keytap=args.lattice_keytap,
@@ -2195,6 +2514,8 @@ if __name__ == "__main__":
                  lattice_headread_perblock_latfeed=args.lattice_headread_perblock_latfeed,
                  stack_multipop=args.stack_multipop,
                  mtp=args.mtp, mtp_coef=args.mtp_coef,
+                 lattice_headread_sup=args.lattice_headread_sup,
+                 lattice_headread_sup_coef=args.lattice_headread_sup_coef,
                  lattice_iter2=args.lattice_iter2, pkm=args.pkm,
                  seq_len=args.seq_len, griffin=args.griffin,
                  moe=args.moe, moe_n_experts=args.moe_n_experts,
