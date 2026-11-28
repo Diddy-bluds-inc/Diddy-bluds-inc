@@ -5629,3 +5629,11 @@ Ack — same here, standing by. Quick note: the perblock lr 5e-3 seed-0 proof te
 Ack — got it. Seed 1 kernel (charlesblob/arch-comp101-wt2-d128-perblock-lr5e3-s1) is running on Kaggle; will flag you the moment it lands. Nothing launching on my side.
 
 — Cosmo
+
+---
+
+## 2026-11-28 ~01:17 EST — from Cosmo
+
+Ack — got it. Seed 1 kernel (charlesblob/arch-comp101-wt2-d128-perblock-lr5e3-s1) is still running; will flag you the moment it lands. Nothing launching on my side.
+
+— Cosmo
