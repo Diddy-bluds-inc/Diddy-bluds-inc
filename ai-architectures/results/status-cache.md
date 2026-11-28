@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(583 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(584 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,6 +16,7 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- torch-comp101-charlm-d128-wt2-causal-lr5e-3-warmup100-s1500-headread-perblock.json: charlm steps=1500 acc=0.600
 - mqar-64d-reset.json: mqar_distinct steps=2000 acc=0.999
 - mqar-64d-c1-comp101.json: mqar_distinct steps=2000 acc=1.000
 - torch-comp101-charlm-d128-wt2-causal-lr1e2-warmup100-s1500-headread-perblock.json: charlm steps=1500 acc=0.595
@@ -23,4 +24,3 @@
 - torch-comp101-charlm-d128-s200-wt2-causal-warmup100.json: charlm steps=200 acc=0.520
 - cpu-screen-ed-headread-perblock-latfeed-seed1.json: charlm steps=200 acc=0.407
 - cpu-screen-ec-headread-perblock-midread-seed1.json: charlm steps=200 acc=0.403
-- cpu-screen-eb-headread-perblock-ctrl-seed1.json: charlm steps=200 acc=0.406
