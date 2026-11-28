@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(580 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(583 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- torch-comp101-charlm-d128-wt2-causal-lr1e2-warmup100-s1500-headread-perblock.json: charlm steps=1500 acc=0.595
+- torch-comp101-charlm-d128-s30-wt2-causal-warmup100.json: charlm steps=30 acc=0.276
+- torch-comp101-charlm-d128-s200-wt2-causal-warmup100.json: charlm steps=200 acc=0.520
 - mqar-64d-reset.json: mqar_distinct steps=2000 acc=0.999
 - mqar-64d-c1-comp101.json: mqar_distinct steps=2000 acc=1.000
 - cpu-screen-ed-headread-perblock-latfeed-seed1.json: charlm steps=200 acc=0.407
 - cpu-screen-ec-headread-perblock-midread-seed1.json: charlm steps=200 acc=0.403
 - cpu-screen-eb-headread-perblock-ctrl-seed1.json: charlm steps=200 acc=0.406
-- cpu-screen-ea-headread-perblock-keytap-seed1.json: charlm steps=200 acc=0.411
-- cpu-screen-ed-headread-perblock-latfeed.json: charlm steps=200 acc=0.412
-- cpu-screen-ec-headread-perblock-midread.json: charlm steps=200 acc=0.405
