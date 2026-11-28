@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- mqar-64d-reset.json: mqar_distinct steps=2000 acc=0.999
+- mqar-64d-c1-comp101.json: mqar_distinct steps=2000 acc=1.000
 - torch-comp101-charlm-d128-wt2-causal-lr1e2-warmup100-s1500-headread-perblock.json: charlm steps=1500 acc=0.595
 - torch-comp101-charlm-d128-s30-wt2-causal-warmup100.json: charlm steps=30 acc=0.276
 - torch-comp101-charlm-d128-s200-wt2-causal-warmup100.json: charlm steps=200 acc=0.520
-- mqar-64d-reset.json: mqar_distinct steps=2000 acc=0.999
-- mqar-64d-c1-comp101.json: mqar_distinct steps=2000 acc=1.000
 - cpu-screen-ed-headread-perblock-latfeed-seed1.json: charlm steps=200 acc=0.407
 - cpu-screen-ec-headread-perblock-midread-seed1.json: charlm steps=200 acc=0.403
 - cpu-screen-eb-headread-perblock-ctrl-seed1.json: charlm steps=200 acc=0.406
