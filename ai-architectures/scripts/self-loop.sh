@@ -113,6 +113,12 @@ if [ -f "$LAB/logs/kaggle-active.txt" ]; then
     if [ "$KSTATUS" = "COMPLETE" ]; then
       KEY="$(echo "$SLUG" | cut -d/ -f2 | sed 's/^arch-//')"
       KDIR="$(ls -d "$LAB"/kaggle/kernel-* 2>/dev/null | grep -i "$KEY" | head -1)"
+      # Fallback (Nov 29): dir name need not contain the slug suffix
+      # (e.g. slug ...-s256 vs dir ...-seq256) — match by the id recorded
+      # in the local kernel-metadata.json instead.
+      if [ -z "${KDIR:-}" ]; then
+        KDIR="$(grep -l "\"id\": *\"$SLUG\"" "$LAB"/kaggle/kernel-*/kernel-metadata.json 2>/dev/null | head -1 | xargs -r dirname)"
+      fi
       if [ -n "${KDIR:-}" ]; then
         # Selective pull (Nov 20): only the kernel .log + lab/results/*.json.
         # The CLI lists the session output via the API and downloads just

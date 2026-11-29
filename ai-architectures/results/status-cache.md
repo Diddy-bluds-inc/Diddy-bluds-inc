@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(660 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(662 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- torch-comp101-charlm-d128-wt2-causal-lr5e3-warmup100-s1500-seq256-headread-perblock.json: charlm steps=1500 acc=0.603
+- torch-comp101-charlm-d128-s30-wt2-causal-warmup100-seq256.json: charlm steps=30 acc=0.276
 - torch-hnet-charlm-d128-wt2-causal-lr5e3-warmup100-s1500-seq256.json: charlm steps=1500 acc=0.614
 - mqar-64d-xlstm.json: mqar_distinct steps=2000 acc=1.000
 - mqar-64d-reset.json: mqar_distinct steps=2000 acc=0.999
 - mqar-64d-c1-comp101.json: mqar_distinct steps=2000 acc=1.000
 - hnet-fix-verify-d64-seq128-s150.json: charlm steps=150 acc=0.410
 - torch-hnet-charlm-d128-wt2-causal-lr0.005-warmup100-s30-seq256.json: charlm steps=30 acc=0.282
-- torch-comp101-joint-s200-kra.json: joint:mqar,rcopy,parity steps=200 acc=0.851
-- torch-comp101-joint-s200.json: joint:mqar,rcopy,parity steps=200 acc=0.847
