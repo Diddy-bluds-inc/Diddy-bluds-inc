@@ -27,13 +27,17 @@ RESULTS = ROOT / "results"
 DATA = ROOT / "data" / "tiny-shakespeare.txt"
 WT2_DIR = ROOT / "data" / "wikitext2-raw-v1"
 WT103_DIR = ROOT / "data" / "wikitext103-raw-v1"
+CODE_DIR = ROOT / "data" / "code-py"
 # Union-vocab asserts, computed from the corpora (Matrix 29 build):
 # WT2 union train+valid+test = 1153 chars; WT-103 union = 5008
 # (WT2's 1153 are a strict subset of WT-103's 5008).
-LM_VOCAB = {"wikitext2": 1153, "wikitext103": 5008}
+# Code corpus (Dec 1 2026): Python 3.12 stdlib .py files, file-level
+# 90/5/5 train/valid/test split, union train+valid+test = 224 chars.
+LM_VOCAB = {"wikitext2": 1153, "wikitext103": 5008, "code": 224}
 LM_CORPUS = {"wikitext2": "wikitext2-raw-v1",
-             "wikitext103": "wikitext103-raw-v1"}
-LM_SUFFIX = {"wikitext2": "-wt2", "wikitext103": "-wt103"}
+             "wikitext103": "wikitext103-raw-v1",
+             "code": "code-py"}
+LM_SUFFIX = {"wikitext2": "-wt2", "wikitext103": "-wt103", "code": "-code"}
 
 DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "switch": 2000,
                  "mqar16": 2000, "mqar64d": 2000, "multihop": 2000, "modadd": 2000}
@@ -57,6 +61,10 @@ def _make_lm(task, lm_data, seq_len=128):
         return CharLM(WT103_DIR / "train.txt",
                       val_path=WT103_DIR / "valid.txt",
                       test_path=WT103_DIR / "test.txt", seq_len=seq_len)
+    if lm_data == "code":
+        return CharLM(CODE_DIR / "train.txt",
+                      val_path=CODE_DIR / "valid.txt",
+                      test_path=CODE_DIR / "test.txt", seq_len=seq_len)
     return CharLM(DATA)
 
 

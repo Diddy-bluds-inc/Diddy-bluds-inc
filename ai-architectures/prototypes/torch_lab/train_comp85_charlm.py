@@ -1900,7 +1900,7 @@ if __name__ == "__main__":
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--d", type=int, default=128)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"],
+    ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103", "code"],
                     default="wikitext2")
     ap.add_argument("--seq-len", type=int, default=128,
                     help="charlm sequence length (default 128 = the old"
