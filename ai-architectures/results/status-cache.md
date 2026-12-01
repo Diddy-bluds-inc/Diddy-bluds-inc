@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(734 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(758 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
-- comp101-code-d128-s1500.json: charlm steps=1500 acc=0.752
-- hnet-code-d128-s1500.json: charlm steps=1500 acc=0.726
-- torch-grwm-mqar2hop.json: mixed steps=2000 acc=0.436
-- torch-load118-mqar-lam0.0-aux0.5-tp64.json: mqar steps=2000 acc=0.901
-- torch-grwm-mixed.json: mixed steps=2000 acc=0.436
-- torch-grwm-smoke200-mixed.json: mixed steps=200 acc=0.169
-- cpu-screen-smoke-mira-perblock.json: charlm steps=30 acc=0.291
-- cpu-screen-smoke-fsq-perblock.json: charlm steps=30 acc=0.271
+- cpu-screen-125-smoke.json: charlm steps=30 acc=0.295
+- cpu-screen-125-hyperconn-static-seq64-seed1.json: charlm steps=200 acc=0.408
+- cpu-screen-125-hyperconn-static-seq64-seed0.json: charlm steps=200 acc=0.411
+- cpu-screen-125-hyperconn-seq64-seed1.json: charlm steps=200 acc=0.409
+- cpu-screen-125-hyperconn-seq64-seed0.json: charlm steps=200 acc=0.411
+- cpu-screen-125-hyperconn-seq256-seed1.json: charlm steps=200 acc=0.441
+- cpu-screen-125-hyperconn-seq256-seed0.json: charlm steps=200 acc=0.447
+- cpu-screen-127-filler-seq256-seed1.json: charlm steps=200 acc=0.431
