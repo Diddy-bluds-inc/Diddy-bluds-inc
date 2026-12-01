@@ -301,18 +301,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_chunk=16,
                  mix_hyena=False, mix_gmlp=False, mix_s4d=False,
+                 mix_mira=False, mix_mira_real=False,
                  lattice_fixed_patch=False,
                  msmem=False, lattice_hier=False, seq_col=False,
                  lattice_lru=False, lattice_mingru=False,
                  lattice_lllm=False,
                  lattice_lstm=False, lattice_reset=False,
                  lattice_produnit=False, lattice_ste=False,
+                 lattice_fsq=False,
                  stack_multipop=False,
                  mtp=False, mtp_coef=0.5, lattice_iter2=False,
                  lattice_headread_sup=False,
                  lattice_headread_sup_coef=0.5,
                  copy_reweight=1.0,
                  pkm=False, clw=False,
+                 chunk_retrieval=False,
                  lattice_film=False, lattice_headread=False,
                  lattice_keytap=False, lattice_inj=False,
                  lattice_headread_all=False,
@@ -509,6 +512,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_chunk=ttt_chunk,
                         mix_hyena=mix_hyena, mix_gmlp=mix_gmlp,
                         mix_s4d=mix_s4d,
+                        mix_mira=mix_mira, mix_mira_real=mix_mira_real,
                         lattice_fixed_patch=lattice_fixed_patch,
                         msmem=msmem, lattice_hier=lattice_hier,
                         seq_col=seq_col,
@@ -519,10 +523,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         lattice_reset=lattice_reset,
                         lattice_produnit=lattice_produnit,
                         lattice_ste=lattice_ste,
+                        lattice_fsq=lattice_fsq,
                         stack_multipop=stack_multipop,
                         mtp=mtp, mtp_coef=mtp_coef,
                         lattice_iter2=lattice_iter2, pkm=pkm,
                         clw=clw,
+                        chunk_retrieval=chunk_retrieval,
                         lattice_film=lattice_film,
                         lattice_headread=lattice_headread,
                         lattice_keytap=lattice_keytap,
@@ -1035,6 +1041,26 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             _, tap_loss, _ = _eval_lm(model, lm, batch, dev, "val")
             lattice_diag[f"{tap}_val_perplexity"] = float(math.exp(tap_loss))
         model.set_lattice_ablate(None)
+    # Candidate 120 FSQ bypass ablation (same trained weights):
+    # the lattice state passes through unquantized. If the number
+    # barely moves, the model routed around the bottleneck.
+    fsq_ab_loss = None
+    fsq_diag_vals = {}
+    if lattice_fsq:
+        model.set_fsq_bypass(True)
+        _, fsq_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        model.set_fsq_bypass(False)
+        fsq_diag_vals = model.fsq_diag()
+    # Candidate 121 retrieval-off ablation (same trained
+    # weights): the chunk retriever returns zeros. If the
+    # number barely moves, the retriever is decoration.
+    chunkret_ab_loss = None
+    chunkret_diag_vals = {}
+    if chunk_retrieval:
+        model.set_chunkret_bypass(True)
+        _, chunkret_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        model.set_chunkret_bypass(False)
+        chunkret_diag_vals = model.chunkret_diag()
     total_params = model.n_params()
     unused = sum(p.numel() for n, p in model.named_parameters()
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
@@ -1165,6 +1191,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                              "last_state_norm", None)
     s4d_a_mean = getattr(model.ttt_block.mixer,
                          "last_a_mean", None)
+    mira_pole_radius = getattr(model.ttt_block.mixer,
+                               "last_pole_radius", None)
+    mira_pole_angle = getattr(model.ttt_block.mixer,
+                              "last_pole_angle", None)
+    mira_pole_complex_frac = getattr(model.ttt_block.mixer,
+                                     "last_pole_complex_frac", None)
+    mira_state_norm = getattr(model.ttt_block.mixer,
+                              "last_state_norm", None)
     # CPU-screen batch 4 diagnostics (None on other paths):
     # msmem scale weights (softmax over the 6 half-life scales —
     # all mass on the shortest scale means the compression buys
@@ -1325,6 +1359,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     _ttt_layer = ("hyena" if mix_hyena else
                   "gmlp" if mix_gmlp else
                   "s4d" if mix_s4d else
+                  "mira" if mix_mira else
                   "toaster" if ttt_toaster else
                   "deltattt" if ttt_deltattt else
                   "deltastack" if ttt_deltastack else
@@ -1541,6 +1576,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mix_hyena": bool(mix_hyena),
         "mix_gmlp": bool(mix_gmlp),
         "mix_s4d": bool(mix_s4d),
+        "mix_mira": bool(mix_mira),
+        "mix_mira_real": bool(mix_mira_real),
         "ttt_adaptlr": bool(ttt_adaptlr),
         "ttt_twotime": bool(ttt_twotime),
         "ttt_ntp": bool(ttt_ntp),
@@ -1596,6 +1633,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lattice_reset": bool(lattice_reset),
         "lattice_produnit": bool(lattice_produnit),
         "lattice_ste": bool(lattice_ste),
+        "lattice_fsq": bool(lattice_fsq),
+        "fsq_min_levels_used": fsq_diag_vals.get("min_levels_used"),
+        "fsq_unique_codes": fsq_diag_vals.get("unique_codes"),
+        "fsq_top_code_share": fsq_diag_vals.get("top_code_share"),
+        "fsq_bypass_val_perplexity": (
+            float(math.exp(fsq_ab_loss))
+            if fsq_ab_loss is not None else None),
+        "chunk_retrieval": bool(chunk_retrieval),
+        "chunkret_retrieval_distance": chunkret_diag_vals.get(
+            "retrieval_distance"),
+        "chunkret_top1_rare_overlap": chunkret_diag_vals.get(
+            "top1_rare_overlap"),
+        "chunkret_off_val_perplexity": (
+            float(math.exp(chunkret_ab_loss))
+            if chunkret_ab_loss is not None else None),
         "lattice_film": bool(lattice_film),
         "lattice_headread": bool(lattice_headread),
         "lattice_keytap": bool(lattice_keytap),
@@ -1688,6 +1740,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "s4d_delta_mean": s4d_delta_mean,
         "s4d_state_norm": s4d_state_norm,
         "s4d_a_mean": s4d_a_mean,
+        "mira_pole_radius": mira_pole_radius,
+        "mira_pole_angle": mira_pole_angle,
+        "mira_pole_complex_frac": mira_pole_complex_frac,
+        "mira_state_norm": mira_state_norm,
         "warmup_steps": warmup_steps,
         "init_std": init_std,
         "tie_head": bool(tie_head),
@@ -2252,6 +2308,26 @@ if __name__ == "__main__":
                          " past only); mutually exclusive with the"
                          " other TTT swaps and with --mix-hyena /"
                          " --mix-gmlp; off = the TTT layer exactly")
+    ap.add_argument("--mix-mira", action="store_true",
+                    help="Candidate 119 (Dec 1 2026): swap the TTT"
+                         " fast-weight layer for MiraLayer (MIRA-"
+                         " style resonant-pole complex IIR, Luo et"
+                         " al. arXiv:2611.09412) — static learned"
+                         " complex-conjugate pole pairs in cascaded"
+                         " 2nd-order lattice-ladder sections, state"
+                         " never reset mid-sequence; causal by"
+                         " construction (per-token recurrence over"
+                         " past only); mutually exclusive with the"
+                         " other TTT swaps and with --mix-hyena /"
+                         " --mix-gmlp / --mix-s4d; off = the TTT"
+                         " layer exactly")
+    ap.add_argument("--mix-mira-real", action="store_true",
+                    help="Candidate 119 ablation (Dec 1 2026): same"
+                         " build as --mix-mira but the pole angles"
+                         " are clamped to 0, so every pole sits on"
+                         " the real axis — the real-pole ablation"
+                         " the candidate's falsifier requires;"
+                         " implies --mix-mira; same parameter count")
     ap.add_argument("--ttt-chunk", type=int, default=16,
                     help="CPU-screen batch 2 (Nov 25 2026): the base"
                          " TTT layer's chunk size (default 16); a"
@@ -2297,6 +2373,19 @@ if __name__ == "__main__":
                          " the current state; output projection"
                          " zero-init so it starts at exactly 0;"
                          " requires --lattice; off = base exactly")
+    ap.add_argument("--chunk-retrieval", action="store_true",
+                    help="Candidate 121 (Dec 1 2026): chunk-level"
+                         " learned dense retrieval over the"
+                         " sequence's own past (in-model RETRO-"
+                         " style, Borgeaud et al. arXiv:2112.04426)"
+                         " — 16-token chunk summaries in a 64-chunk"
+                         " FIFO, top-2 retrieved by cosine of"
+                         " learned keys, cross-attended into the"
+                         " trunk hidden, trained end-to-end;"
+                         " applied after the TTT block in the recall"
+                         " column; out-projection zero-init so it"
+                         " starts at exactly 0; requires --lattice;"
+                         " off = base exactly")
     ap.add_argument("--lattice-hier", action="store_true",
                     help="CPU-screen batch 4 (Nov 25-26 2026):"
                          " build every lattice as a two-level"
@@ -2397,6 +2486,18 @@ if __name__ == "__main__":
                          " plateau without new params; requires"
                          " --lattice; off = the soft GRU lattice"
                          " exactly")
+    ap.add_argument("--lattice-fsq", action="store_true",
+                    help="Candidate 120 (Dec 1 2026): put a finite"
+                         " scalar quantization bottleneck on the"
+                         " carried lattice state (Mentzer et al."
+                         " arXiv:2309.15505) — project the state"
+                         " to 8 dims, round each dim to one of 5"
+                         " fixed levels with a straight-through"
+                         " estimator, project back; the state the"
+                         " next step sees is always an exact"
+                         " discrete code, not a smeared continuous"
+                         " vector; requires --lattice; off = the"
+                         " continuous lattice exactly")
     ap.add_argument("--lattice-film", action="store_true",
                     help="CPU-screen batch 11 (Nov 27 2026):"
                          " replace the additive MLP tap (w_m z)"
@@ -2798,9 +2899,12 @@ if __name__ == "__main__":
                  ttt_chunk=args.ttt_chunk,
                  mix_hyena=args.mix_hyena, mix_gmlp=args.mix_gmlp,
                  mix_s4d=args.mix_s4d,
+                 mix_mira=args.mix_mira,
+                 mix_mira_real=args.mix_mira_real,
                  lattice_fixed_patch=args.lattice_fixed_patch,
                  msmem=args.msmem, lattice_hier=args.lattice_hier,
                  clw=args.clw,
+                 chunk_retrieval=args.chunk_retrieval,
                  seq_col=args.seq_col,
                  lattice_lru=args.lattice_lru,
                  lattice_mingru=args.lattice_mingru,
@@ -2809,6 +2913,7 @@ if __name__ == "__main__":
                  lattice_reset=args.lattice_reset,
                  lattice_produnit=args.lattice_produnit,
                  lattice_ste=args.lattice_ste,
+                 lattice_fsq=args.lattice_fsq,
                  lattice_film=args.lattice_film,
                  lattice_headread=args.lattice_headread,
                  lattice_keytap=args.lattice_keytap,
