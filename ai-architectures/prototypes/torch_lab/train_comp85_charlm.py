@@ -46,6 +46,7 @@ import time
 from pathlib import Path
 
 import torch
+import torch.nn.functional as F
 
 import checkpoint
 from comp85 import Comp85Model
@@ -131,8 +132,41 @@ def _charlm_logits(model, x):
     return model.charlm_logits(x)
 
 
+def _copy_mask(x, y, window=64):
+    """Candidate 116 (b): copy[b,t] = target y[b,t] appeared among
+    the input tokens x[b, max(0,t-window+1):t+1] — i.e. among the
+    context the model can see when predicting it (causal by
+    construction: only input positions <= t are consulted)."""
+    copy = torch.zeros_like(y, dtype=torch.bool)
+    for k in range(window):
+        if k == 0:
+            shifted = x
+        else:
+            shifted = torch.full_like(x, -1)
+            shifted[:, k:] = x[:, :-k]
+        copy |= (y == shifted)
+    return copy
+
+
+def _copy_weighted_ce(logits, y, mask, x, w, window=64):
+    """Candidate 116 (b): per-token CE with positions whose target
+    already appeared in the last `window` context tokens upweighted
+    by `w`. Normalised by the weighted mask sum, so the loss scale
+    stays comparable to plain CE. Records the copy-token fraction
+    (over masked positions) on the function for the result JSON."""
+    ce = F.cross_entropy(logits.reshape(-1, logits.size(-1)),
+                         y.reshape(-1), reduction="none").reshape(y.shape)
+    copy = _copy_mask(x, y, window)
+    wgt = torch.where(copy, torch.full_like(ce, float(w)),
+                      torch.ones_like(ce))
+    _copy_weighted_ce.last_copy_frac = float(
+        ((copy & (mask > 0)).sum() / mask.sum().clamp(min=1)))
+    return (ce * mask * wgt).sum() / (mask * wgt).sum().clamp(min=1)
+
+
 def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
-                       headread_sup=False, headread_sup_coef=0.5):
+                       headread_sup=False, headread_sup_coef=0.5,
+                       copy_reweight=1.0, copy_window=64):
     """Training loss: main next-token CE, plus (when mtp=True) the
     multi-token prediction aux terms — CE for t+2 and t+3 from the
     same hidden state, each weighted by mtp_coef (batch 7, Gloeckle
@@ -155,10 +189,16 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
     no-op)."""
     if not mtp and not headread_sup:
         logits = _charlm_logits(model, x)
+        if copy_reweight != 1.0:
+            return _copy_weighted_ce(logits, y, mask, x, copy_reweight,
+                                     copy_window), None, None, None
         return masked_ce(logits, y, mask), None, None, None
     h = model.charlm_hidden(x)
     logits = model.mqar_head(h)
     main = masked_ce(logits, y, mask)
+    if copy_reweight != 1.0:
+        main = _copy_weighted_ce(logits, y, mask, x, copy_reweight,
+                                 copy_window)
     c2 = c3 = None
     if mtp:
         l2, l3 = model.mtp_logits(h)
@@ -271,6 +311,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  mtp=False, mtp_coef=0.5, lattice_iter2=False,
                  lattice_headread_sup=False,
                  lattice_headread_sup_coef=0.5,
+                 copy_reweight=1.0,
                  pkm=False, clw=False,
                  lattice_film=False, lattice_headread=False,
                  lattice_keytap=False, lattice_inj=False,
@@ -744,6 +785,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     mtp2_losses = []  # batch 7 (mtp): per-step t+2 CE, train only
     mtp3_losses = []  # batch 7 (mtp): per-step t+3 CE, train only
     sup_losses = []  # batch 22 (readsup): per-step readout CE, train only
+    copy_fracs = []  # candidate 116 (b): per-step copy-token fraction
     eval_history = []
     for step in range(start_step, steps):
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
@@ -762,12 +804,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 loss, mtp2, mtp3, sup = _charlm_train_loss(
                     model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
                     headread_sup=lattice_headread_sup,
-                    headread_sup_coef=lattice_headread_sup_coef)
+                    headread_sup_coef=lattice_headread_sup_coef,
+                    copy_reweight=copy_reweight)
         else:
             loss, mtp2, mtp3, sup = _charlm_train_loss(
                 model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
                 headread_sup=lattice_headread_sup,
-                headread_sup_coef=lattice_headread_sup_coef)
+                headread_sup_coef=lattice_headread_sup_coef,
+                copy_reweight=copy_reweight)
+        if copy_reweight != 1.0:
+            copy_fracs.append(_copy_weighted_ce.last_copy_frac)
         if mtp2 is not None:
             mtp2_losses.append(mtp2.item())
             mtp3_losses.append(mtp3.item())
@@ -1659,6 +1705,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mtp_loss3": (float(sum(mtp3_losses[-50:]) / len(mtp3_losses[-50:]))
                       if mtp3_losses else None),
         "mtp_coef": mtp_coef if mtp else None,
+        "copy_reweight": copy_reweight if copy_reweight != 1.0 else None,
+        "copy_frac": (float(sum(copy_fracs) / len(copy_fracs))
+                      if copy_fracs else None),
         "headread_sup_loss": (float(sum(sup_losses[-50:]) / len(sup_losses[-50:]))
                               if sup_losses else None),
         "headread_sup_coef": (lattice_headread_sup_coef
@@ -1667,7 +1716,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -2575,6 +2624,16 @@ if __name__ == "__main__":
     ap.add_argument("--mtp-coef", type=float, default=0.5,
                     help="CPU-screen batch 7: weight of each MTP"
                          " aux CE term (default 0.5)")
+    ap.add_argument("--copy-reweight", type=float, default=1.0,
+                    help="Candidate 116 (b) (Dec 1 2026): upweight"
+                         " the training CE on copy tokens — target"
+                         " chars that already appeared in the last"
+                         " 64 context tokens — by this factor, to"
+                         " elicit the recall capacity the model"
+                         " already has (Lindqvist & Orvieto,"
+                         " arXiv:2611.32969); training only, eval"
+                         " stays pure next-token CE; 1.0 = off"
+                         " (plain CE exactly)")
     ap.add_argument("--lattice-iter2", action="store_true",
                     help="CPU-screen batch 7 (Nov 26 2026): run"
                          " the lattice GRU update TWICE per token"
@@ -2770,6 +2829,7 @@ if __name__ == "__main__":
                  lattice_headread_perblock_latfeed=args.lattice_headread_perblock_latfeed,
                  stack_multipop=args.stack_multipop,
                  mtp=args.mtp, mtp_coef=args.mtp_coef,
+                 copy_reweight=args.copy_reweight,
                  lattice_headread_sup=args.lattice_headread_sup,
                  lattice_headread_sup_coef=args.lattice_headread_sup_coef,
                  lattice_iter2=args.lattice_iter2, pkm=args.pkm,
