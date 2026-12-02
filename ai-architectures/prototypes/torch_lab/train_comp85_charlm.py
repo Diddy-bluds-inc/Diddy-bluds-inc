@@ -52,6 +52,9 @@ import checkpoint
 from comp85 import Comp85Model
 from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, LM_VOCAB, RESULTS,
                    _make_lm, masked_acc, masked_ce)
+from filler_tokens import (parse_filler_tokens, insert_filler_tokens,
+                           build_bottleneck_mask, filler_read_mass,
+                           filler_layout, extend_embedding_for_filler)
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -233,17 +236,43 @@ def _set_tau(model, tau):
         blk.mixer.set_tau(tau)
 
 
-def _eval_lm(model, lm, batch, dev, split):
-    """(acc, loss) over 10 fresh batches, plus stack diagnostics."""
+def _eval_lm(model, lm, batch, dev, split, filler=None):
+    """(acc, loss) over 10 fresh batches, plus stack diagnostics.
+
+    filler (candidate 127/129): None = old path exactly; otherwise
+    a (k, m, filler_id) tuple — every batch gets the filler
+    insertion (same deterministic layout as training) and the diag
+    gains filler_attn_mass / filler_attn_mass_chance, the mean
+    TwoHop read weight from real positions onto filler positions
+    in the first recall block over the 10 batches, against its
+    chance level. The bottleneck read mask itself lives on the
+    recall mixers (set once per run by run_charlm85)."""
     model.eval()
     accs, losses = [], []
+    filler_mass, filler_chance = None, None
+    if filler is not None:
+        fk, fm, filler_id = filler
+        _, is_filler = filler_layout(lm.seq_len, fk, fm)
+        mass_sum, chance_sum, mass_n = 0.0, 0.0, 0
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
+            if filler is not None:
+                x, y, mask, _ = insert_filler_tokens(
+                    x, y, mask, fk, fm, filler_id)
             x, y, mask = x.to(dev), y.to(dev), mask.to(dev)
             logits = _charlm_logits(model, x)
             losses.append(masked_ce(logits, y, mask).item())
             accs.append(masked_acc(logits, y, mask))
+            if filler is not None:
+                mixer = model.recall_layers[0].mixer
+                m, c = filler_read_mass(mixer._scores, is_filler)
+                mass_sum += m
+                chance_sum += c
+                mass_n += 1
+    if filler is not None and mass_n:
+        filler_mass = mass_sum / mass_n
+        filler_chance = chance_sum / mass_n
     diag = {}
     for j, blk in enumerate(model.stack_layers):
         m = blk.mixer
@@ -253,6 +282,9 @@ def _eval_lm(model, lm, batch, dev, split):
         diag[f"layer{j}_noop_rate"] = round(m.last_noop_rate, 4)
         diag[f"layer{j}_pop2_rate"] = round(m.last_pop2_rate, 4)
         diag[f"layer{j}_action_entropy"] = round(m.last_action_entropy, 4)
+    if filler is not None:
+        diag["filler_attn_mass"] = filler_mass
+        diag["filler_attn_mass_chance"] = filler_chance
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -336,7 +368,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  beta2=0.999, max_depth=32, push_dim=16, pop_bias=0.0,
                  seq_len=128, griffin=False, moe=False, moe_n_experts=8,
                  moe_top_k=2, moe_expert_hidden=None,
-                 moe_shared_hidden=None, moe_aux_coef=0.01):
+                 moe_shared_hidden=None, moe_aux_coef=0.01,
+                 filler_tokens=None, filler_bottleneck=0):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
     # reads the fast weight before the within-chunk update. Default
     # False = the old (leaky) behavior exactly; opt in with
@@ -575,6 +608,37 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         model.mqar_head.weight = model.emb.weight
         print(f"TIE: lm head tied to embedding "
               f"(params now {model.n_params()})", flush=True)
+    # Candidate 127/129 filler tokens: parse the flag, grow the
+    # embedding by one zero-init row (id == vocab; the LM head is
+    # NOT extended — fillers are never targets, so the param delta
+    # is exactly +d). The bottleneck mask (129) is built from the
+    # position layout only and set on the recall mixers after the
+    # model moves to dev. filler_bottleneck without --filler-tokens
+    # is a configuration error — fail fast.
+    filler_cfg = None
+    filler_id = None
+    filler_bneck_mask = None
+    if filler_tokens is not None:
+        fk, fm = parse_filler_tokens(filler_tokens)
+        if tie_head:
+            raise ValueError(
+                "--filler-tokens is incompatible with --tie-head "
+                "(the filler row cannot be added to a tied embedding)")
+        filler_id = extend_embedding_for_filler(model, vocab, d)
+        filler_cfg = (fk, fm, filler_id)
+        ext_len, _is_f = filler_layout(seq_len, fk, fm)
+        print(f"FILLER: k={fk} per m={fm} reals, id={filler_id}, "
+              f"seq {seq_len} -> ext {ext_len}, "
+              f"params now {model.n_params()}", flush=True)
+        if filler_bottleneck:
+            is_f_t = torch.tensor(_is_f, dtype=torch.bool)
+            filler_bneck_mask = build_bottleneck_mask(
+                is_f_t, int(filler_bottleneck))
+            print(f"FILLER-BOTTLENECK: r={filler_bottleneck} on the "
+                  f"TwoHop recall reads", flush=True)
+    elif filler_bottleneck:
+        raise ValueError(
+            "--filler-bottleneck needs --filler-tokens")
     model.to(dev)
     pdev = next(model.parameters()).device
     print(f"MODEL DEVICE: {pdev} (requested {dev}) params={model.n_params()} "
@@ -584,6 +648,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     assert pdev.type == dev.type and (dev.index is None
                                       or pdev.index == dev.index), \
         f"model not on {dev} (got {pdev}) — CPU fallback, abort"
+    if filler_bneck_mask is not None:
+        # The mask depends only on positions (same for every batch),
+        # so it is set once here on the recall mixers. The TTT and
+        # stack recurrences are NOT masked (see filler_tokens.py) —
+        # this is a recall-read bottleneck by design.
+        for _mix in model.recall_mixers():
+            _mix.read_mask = filler_bneck_mask.to(dev)
     opt = None
     muon_opt_trunk = muon_opt_mech = adamw_opt = None
     scheds = []
@@ -742,6 +813,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-moe"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
+    if filler_tokens is not None:
+        prefix += "-filler"
+        if filler_bottleneck:
+            prefix += f"-bneck{filler_bottleneck}"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -788,6 +863,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     start_step = (resumed_from + 1) if resumed_from is not None else 0
     t0 = time.time()
     losses = []
+    filler_grad_norm = None  # candidate 127/129: step-0 filler-row
+    # grad norm, set in the loop; None when fillers are off.
     mtp2_losses = []  # batch 7 (mtp): per-step t+2 CE, train only
     mtp3_losses = []  # batch 7 (mtp): per-step t+3 CE, train only
     sup_losses = []  # batch 22 (readsup): per-step readout CE, train only
@@ -798,6 +875,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         tau = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
         _set_tau(model, tau)
         x, y, mask = lm.batch(batch, seed=1000 + step)
+        if filler_cfg is not None:
+            x, y, mask, _ = insert_filler_tokens(
+                x, y, mask, filler_cfg[0], filler_cfg[1], filler_cfg[2])
         x, y, mask = x.to(dev), y.to(dev), mask.to(dev)
         if step == 0:
             print(f"BATCH DEVICE: {x.device} (requested {dev})", flush=True)
@@ -851,6 +931,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
+        if filler_cfg is not None and step == 0:
+            # Candidate 128 lesson: check the mechanism is alive on
+            # the FIRST step, not after the screen. A zero-gradient
+            # filler embedding is a dead mechanism — stop and fix
+            # the wiring instead of burning the screen on it.
+            _fg = model.emb.weight.grad[filler_cfg[2]]
+            filler_grad_norm = float(_fg.norm())
+            print(f"FILLER-GRAD: step-0 filler-row grad norm "
+                  f"{filler_grad_norm:.3e}", flush=True)
+            if filler_grad_norm == 0.0:
+                raise RuntimeError(
+                    "filler embedding row has exactly zero gradient "
+                    "after step 0 — dead mechanism, refusing to run "
+                    "the screen")
         for s in scheds:
             s.step()
         if optim == "adamw":
@@ -867,7 +961,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if eval_every and (step + 1) % eval_every == 0 \
                 and step + 1 < steps:
             _set_tau(model, 0.1)  # eval tau, as at the end
-            vacc, vloss, vdiag = _eval_lm(model, lm, batch, dev, "val")
+            vacc, vloss, vdiag = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
             _set_tau(model, tau)
             eval_history.append({
                 "step": step + 1,
@@ -896,7 +990,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if stop_after is not None and step >= stop_after:
             break
     _set_tau(model, 0.1)  # eval tau, as in the joint runs
-    val_acc, val_loss, diag = _eval_lm(model, lm, batch, dev, "val")
+    val_acc, val_loss, diag = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
     # Candidate 101: gate means from this val eval (last batch).
     gate_means = model.lattice_gate_means() if lattice else None
     # CPU-screen batch 4 (hierlat): coarse gate means from this
@@ -1001,7 +1095,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         p2 = [diag[f"layer{j}_pop2_rate"]
               for j in range(len(model.stack_layers))]
         stack_pop2_rate = sum(p2) / len(p2) if p2 else None
-    test_acc, test_loss, _ = _eval_lm(model, lm, batch, dev, "test")
+    test_acc, test_loss, _ = _eval_lm(model, lm, batch, dev, "test", filler=filler_cfg)
     # MoE router diagnostics (last eval forward, before the ablation
     # evals overwrite them): mean router entropy, fraction of experts
     # used, max expert load. ~0 usage or a max load near 1.0 means
@@ -1011,7 +1105,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # read (set_ablate(stack=True)) and re-eval valid.
     for blk in model.stack_layers:
         blk.mixer.set_ablate(stack=True)
-    ab_acc, ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+    ab_acc, ab_loss, _ = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
     for blk in model.stack_layers:
         blk.mixer.set_ablate(stack=False)
     # Griffin ablation (same trained weights, griffin runs only):
@@ -1021,7 +1115,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     griffin_ab_loss = None
     if griffin:
         model.set_griffin_ablate(True)
-        _, griffin_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        _, griffin_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
         model.set_griffin_ablate(False)
     # Candidate 101 lattice ablations (same trained weights): the
     # lattice zeroed, then each tap zeroed in turn, re-eval valid.
@@ -1034,11 +1128,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if lattice_hier:
             lattice_diag["coarse_gate_means"] = coarse_gate_means
         model.set_lattice_ablate("all")
-        _, lat_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        _, lat_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
         lattice_diag["zero_val_perplexity"] = float(math.exp(lat_ab_loss))
         for tap in ("ttt", "mlp", "ctrl"):
             model.set_lattice_ablate(tap)
-            _, tap_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+            _, tap_loss, _ = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
             lattice_diag[f"{tap}_val_perplexity"] = float(math.exp(tap_loss))
         model.set_lattice_ablate(None)
     # Candidate 120 FSQ bypass ablation (same trained weights):
@@ -1048,7 +1142,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     fsq_diag_vals = {}
     if lattice_fsq:
         model.set_fsq_bypass(True)
-        _, fsq_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        _, fsq_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
         model.set_fsq_bypass(False)
         fsq_diag_vals = model.fsq_diag()
     # Candidate 121 retrieval-off ablation (same trained
@@ -1058,9 +1152,27 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     chunkret_diag_vals = {}
     if chunk_retrieval:
         model.set_chunkret_bypass(True)
-        _, chunkret_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val")
+        _, chunkret_ab_loss, _ = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
         model.set_chunkret_bypass(False)
         chunkret_diag_vals = model.chunkret_diag()
+    # Candidate 127/129 zero-filler ablation (same trained weights):
+    # the filler embedding row is zeroed and valid is re-evaluated.
+    # The gap (zeroed val minus full val) must exceed 0.2 ppl or the
+    # model does not depend on the fillers — for 129 that kills the
+    # bottleneck claim even if a screen passes. The row is restored
+    # immediately after, so later code sees the trained weights.
+    zero_filler_ab_loss = None
+    if filler_cfg is not None:
+        _saved_row = model.emb.weight.data[filler_cfg[2]].clone()
+        with torch.no_grad():
+            model.emb.weight.data[filler_cfg[2]].zero_()
+        _, zero_filler_ab_loss, _ = _eval_lm(
+            model, lm, batch, dev, "val", filler=filler_cfg)
+        with torch.no_grad():
+            model.emb.weight.data[filler_cfg[2]].copy_(_saved_row)
+        print(f"ZERO-FILLER: val ppl "
+              f"{math.exp(zero_filler_ab_loss):.4f} vs full "
+              f"{math.exp(val_loss):.4f}", flush=True)
     total_params = model.n_params()
     unused = sum(p.numel() for n, p in model.named_parameters()
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
@@ -1792,6 +1904,33 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "ablation_griffin_val_perplexity": (
             float(math.exp(griffin_ab_loss))
             if griffin_ab_loss is not None else None),
+        # Candidate 127/129 filler tokens (None when fillers are off,
+        # so old result files keep their shape exactly).
+        "filler_tokens": filler_tokens,
+        "filler_k": filler_cfg[0] if filler_cfg is not None else None,
+        "filler_m": filler_cfg[1] if filler_cfg is not None else None,
+        "filler_id": filler_cfg[2] if filler_cfg is not None else None,
+        "filler_params": d if filler_cfg is not None else 0,
+        "filler_ext_seq_len": (
+            filler_layout(seq_len, filler_cfg[0], filler_cfg[1])[0]
+            if filler_cfg is not None else None),
+        "filler_bottleneck": (
+            int(filler_bottleneck)
+            if filler_cfg is not None and filler_bottleneck else None),
+        "filler_attn_mass": diag.get("filler_attn_mass"),
+        "filler_attn_mass_chance": diag.get("filler_attn_mass_chance"),
+        "filler_attn_mass_vs_chance": (
+            (diag.get("filler_attn_mass")
+             - diag.get("filler_attn_mass_chance"))
+            if diag.get("filler_attn_mass") is not None else None),
+        "filler_grad_norm_step0": filler_grad_norm,
+        "zero_filler_val_perplexity": (
+            float(math.exp(zero_filler_ab_loss))
+            if zero_filler_ab_loss is not None else None),
+        "zero_filler_ablation_gap": (
+            (float(math.exp(zero_filler_ab_loss))
+             - float(math.exp(val_loss)))
+            if zero_filler_ab_loss is not None else None),
         "stack_diag_val": diag,
         "lm_corpus": LM_CORPUS[lm_data],
         "lm_vocab": lm.vocab,
@@ -2842,6 +2981,21 @@ if __name__ == "__main__":
                     help="chunked long runs: stop after loop step N"
                          " (step-N checkpoint is written; chunk 2"
                          " resumes with --resume)")
+    ap.add_argument("--filler-tokens", type=str, default=None,
+                    help="candidate 127: insert K filler tokens after"
+                         " every M real tokens, 'K:M' (e.g. '2:8')."
+                         " One extra embedding row (id == vocab,"
+                         " zero-init, +d params); no loss on filler"
+                         " positions; fillers are never targets."
+                         " Default off = old behaviour exactly")
+    ap.add_argument("--filler-bottleneck", type=int, default=0,
+                    help="candidate 129: bottleneck-mask the TwoHop"
+                         " recall reads — a real-token query may read"
+                         " only filler entries, the R real tokens"
+                         " immediately before it, and itself; filler"
+                         " queries keep the ordinary causal mask."
+                         " 0 = off (the 127 config). Requires"
+                         " --filler-tokens")
     args = ap.parse_args()
     run_charlm85(steps=args.steps, batch=args.batch, lr=args.lr,
                  d=args.d, seed=args.seed, lm_data=args.lm_data,
@@ -2943,4 +3097,6 @@ if __name__ == "__main__":
                  moe_top_k=args.moe_top_k,
                  moe_expert_hidden=args.moe_expert_hidden,
                  moe_shared_hidden=args.moe_shared_hidden,
-                 moe_aux_coef=args.moe_aux_coef)
+                 moe_aux_coef=args.moe_aux_coef,
+                 filler_tokens=args.filler_tokens,
+                 filler_bottleneck=args.filler_bottleneck)
