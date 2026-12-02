@@ -168,6 +168,7 @@ def _copy_weighted_ce(logits, y, mask, x, w, window=64):
 
 
 def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
+                       mtp_lambda=None, mtp_horizon4=False,
                        headread_sup=False, headread_sup_coef=0.5,
                        copy_reweight=1.0, copy_window=64):
     """Training loss: main next-token CE, plus (when mtp=True) the
@@ -183,7 +184,11 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
     it does NOT touch the shared hidden (the main hidden keeps its
     single t+1 job), so it cannot dilute the t+1 prediction the
     way MTP did. Returns (loss, mtp2_loss, mtp3_loss, sup_loss);
-    the aux losses are None when their flag is off. Eval stays
+    the aux losses are None when their flag is off. Candidate 134
+    (mtp_lambda=(L2, L4), mtp_horizon4=True): the second offset is
+    t+4 instead of t+3, the third return value is the t+4 CE, and
+    the aux terms are weighted by L2 and L4 separately instead of
+    one shared mtp_coef. Eval stays
     pure main CE (see _eval_lm), so the val number is comparable
     across runs. The readout is causal (z_t only) and the aux
     target is the same next-token target as the main loss, so no
@@ -210,14 +215,29 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
         y2[:, -1] = y[:, -1]
         m2 = torch.zeros_like(mask)
         m2[:, :-1] = mask[:, 1:]
-        y3 = torch.empty_like(y)
-        y3[:, :-2] = y[:, 2:]
-        y3[:, -2:] = y[:, -2:]
-        m3 = torch.zeros_like(mask)
-        m3[:, :-2] = mask[:, 2:]
         c2 = masked_ce(l2, y2, m2)
-        c3 = masked_ce(l3, y3, m3)
-        main = main + mtp_coef * (c2 + c3)
+        if mtp_horizon4:
+            # Candidate 134: second offset is t+4 — target at
+            # position t is the token at t+4, i.e. y[:, t+3];
+            # the last three positions have no t+4 target
+            # (mask 0, same fill convention as y2/y3 above).
+            y4 = torch.empty_like(y)
+            y4[:, :-3] = y[:, 3:]
+            y4[:, -3:] = y[:, -3:]
+            m4 = torch.zeros_like(mask)
+            m4[:, :-3] = mask[:, 3:]
+            c3 = masked_ce(l3, y4, m4)
+            lam2, lam4 = mtp_lambda if mtp_lambda is not None \
+                else (mtp_coef, mtp_coef)
+            main = main + lam2 * c2 + lam4 * c3
+        else:
+            y3 = torch.empty_like(y)
+            y3[:, :-2] = y[:, 2:]
+            y3[:, -2:] = y[:, -2:]
+            m3 = torch.zeros_like(mask)
+            m3[:, :-2] = mask[:, 2:]
+            c3 = masked_ce(l3, y3, m3)
+            main = main + mtp_coef * (c2 + c3)
     sup = None
     if headread_sup:
         read = model.last_headread
@@ -271,6 +291,16 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
                      "unigram_rare": float(_rare_counts.max())
                      / max(int(_rare_counts.sum()), 1),
                      "top10": _top10}
+    # Candidate 134 MTP diagnostics (None unless mtp_horizon4):
+    # t+2 / t+4 head accuracy on the eval split, against the
+    # unigram baseline (accuracy of always predicting the most
+    # frequent TRAIN char). Same shifted targets as training.
+    mtp_diag = None
+    if getattr(model, "mtp_horizon4", False):
+        _counts = torch.bincount(lm.train, minlength=lm.vocab)
+        mtp_diag = {"correct2": 0, "correct4": 0, "n2": 0, "n4": 0,
+                    "n_unigram": 0, "n_tot": 0,
+                    "top1": int(_counts.argmax())}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -281,6 +311,32 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
             logits = _charlm_logits(model, x)
             losses.append(masked_ce(logits, y, mask).item())
             accs.append(masked_acc(logits, y, mask))
+            if mtp_diag is not None:
+                # Second forward for the hidden state (eval only,
+                # no_grad — cheap vs the training loop); the aux
+                # heads read h_t and predict t+2 / t+4.
+                _h = model.charlm_hidden(x)
+                _l2, _l4 = model.mtp_logits(_h)
+                _y2 = torch.empty_like(y)
+                _y2[:, :-1] = y[:, 1:]
+                _y2[:, -1] = y[:, -1]
+                _m2 = torch.zeros_like(mask)
+                _m2[:, :-1] = mask[:, 1:]
+                _y4 = torch.empty_like(y)
+                _y4[:, :-3] = y[:, 3:]
+                _y4[:, -3:] = y[:, -3:]
+                _m4 = torch.zeros_like(mask)
+                _m4[:, :-3] = mask[:, 3:]
+                _c2 = (_l2.argmax(-1) == _y2) & (_m2 > 0)
+                _c4 = (_l4.argmax(-1) == _y4) & (_m4 > 0)
+                mtp_diag["correct2"] += int(_c2.sum())
+                mtp_diag["correct4"] += int(_c4.sum())
+                mtp_diag["n2"] += int((_m2 > 0).sum())
+                mtp_diag["n4"] += int((_m4 > 0).sum())
+                _m = mask > 0
+                mtp_diag["n_unigram"] += int(
+                    ((y == mtp_diag["top1"]) & _m).sum())
+                mtp_diag["n_tot"] += int(_m.sum())
             if copy_diag is not None \
                     and model.last_p_copy is not None:
                 # Copy accuracy: fraction of positions where the
@@ -339,6 +395,16 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
                                  if copy_diag["n_rare"] else None)
         diag["copy_acc_unigram_rare"] = round(
             copy_diag["unigram_rare"], 4)
+    if mtp_diag is not None:
+        diag["mtp_acc2"] = (round(mtp_diag["correct2"]
+                                  / max(mtp_diag["n2"], 1), 4)
+                            if mtp_diag["n2"] else None)
+        diag["mtp_acc4"] = (round(mtp_diag["correct4"]
+                                  / max(mtp_diag["n4"], 1), 4)
+                            if mtp_diag["n4"] else None)
+        diag["mtp_unigram"] = (round(mtp_diag["n_unigram"]
+                                      / max(mtp_diag["n_tot"], 1), 4)
+                                if mtp_diag["n_tot"] else None)
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -400,7 +466,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lattice_produnit=False, lattice_ste=False,
                  lattice_fsq=False,
                  stack_multipop=False,
-                 mtp=False, mtp_coef=0.5, lattice_iter2=False,
+                 mtp=False, mtp_coef=0.5, mtp_lambda=None,
+                 lattice_iter2=False,
                  lattice_headread_sup=False,
                  lattice_headread_sup_coef=0.5,
                  copy_reweight=1.0,
@@ -565,6 +632,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # checkpoint prefix and the result JSON all agree.
     if mixer_hyena_nogate or mixer_hyena_shortk:
         mixer_hyena = True
+    # Candidate 134: --mtp-lambda implies mtp mode with the t+4
+    # second head; --mtp alone keeps the batch-7 t+2/t+3 mode.
+    mtp_horizon4 = mtp_lambda is not None
+    if mtp_horizon4:
+        mtp = True
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
@@ -630,6 +702,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         lattice_fsq=lattice_fsq,
                         stack_multipop=stack_multipop,
                         mtp=mtp, mtp_coef=mtp_coef,
+                        mtp_horizon4=mtp_horizon4,
                         lattice_iter2=lattice_iter2, pkm=pkm,
                         clw=clw,
                         chunk_retrieval=chunk_retrieval,
@@ -965,6 +1038,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # grad norm, set in the loop; None when fillers are off.
     mtp2_losses = []  # batch 7 (mtp): per-step t+2 CE, train only
     mtp3_losses = []  # batch 7 (mtp): per-step t+3 CE, train only
+    mtp4_losses = []  # candidate 134: per-step t+4 CE, train only
     sup_losses = []  # batch 22 (readsup): per-step readout CE, train only
     copy_fracs = []  # candidate 116 (b): per-step copy-token fraction
     eval_history = []
@@ -987,12 +1061,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             with torch.autocast(device_type=dev.type, dtype=amp_dtype):
                 loss, mtp2, mtp3, sup = _charlm_train_loss(
                     model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
+                    mtp_lambda=mtp_lambda,
+                    mtp_horizon4=mtp_horizon4,
                     headread_sup=lattice_headread_sup,
                     headread_sup_coef=lattice_headread_sup_coef,
                     copy_reweight=copy_reweight)
         else:
             loss, mtp2, mtp3, sup = _charlm_train_loss(
                 model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
+                mtp_lambda=mtp_lambda,
+                mtp_horizon4=mtp_horizon4,
                 headread_sup=lattice_headread_sup,
                 headread_sup_coef=lattice_headread_sup_coef,
                 copy_reweight=copy_reweight)
@@ -1000,7 +1078,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             copy_fracs.append(_copy_weighted_ce.last_copy_frac)
         if mtp2 is not None:
             mtp2_losses.append(mtp2.item())
-            mtp3_losses.append(mtp3.item())
+            # Candidate 134: the third return value is the t+4 CE.
+            if mtp_horizon4:
+                mtp4_losses.append(mtp3.item())
+            else:
+                mtp3_losses.append(mtp3.item())
         if sup is not None:
             sup_losses.append(sup.item())
         if moe:
@@ -1941,6 +2023,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "copy_acc_freq": diag.get("copy_acc_freq"),
         "copy_acc_rare": diag.get("copy_acc_rare"),
         "copy_acc_unigram_rare": diag.get("copy_acc_unigram_rare"),
+        "mtp_acc2": diag.get("mtp_acc2"),
+        "mtp_acc4": diag.get("mtp_acc4"),
+        "mtp_unigram": diag.get("mtp_unigram"),
         "copy_off_val_perplexity": (
             float(math.exp(copy_off_ab_loss))
             if copy_off_ab_loss is not None else None),
@@ -2084,7 +2169,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                       if mtp2_losses else None),
         "mtp_loss3": (float(sum(mtp3_losses[-50:]) / len(mtp3_losses[-50:]))
                       if mtp3_losses else None),
+        "mtp_loss4": (float(sum(mtp4_losses[-50:]) / len(mtp4_losses[-50:]))
+                      if mtp4_losses else None),
         "mtp_coef": mtp_coef if mtp else None,
+        "mtp_lambda2": (mtp_lambda[0] if mtp_lambda is not None
+                        else None),
+        "mtp_lambda4": (mtp_lambda[1] if mtp_lambda is not None
+                        else None),
         "copy_reweight": copy_reweight if copy_reweight != 1.0 else None,
         "copy_frac": (float(sum(copy_fracs) / len(copy_fracs))
                       if copy_fracs else None),
@@ -2096,7 +2187,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3120,6 +3211,18 @@ if __name__ == "__main__":
     ap.add_argument("--mtp-coef", type=float, default=0.5,
                     help="CPU-screen batch 7: weight of each MTP"
                          " aux CE term (default 0.5)")
+    ap.add_argument("--mtp-lambda", type=float, nargs=2, default=None,
+                    metavar=("L2", "L4"),
+                    help="Candidate 134 (Dec 2 2026): multi-horizon"
+                         " auxiliary prediction — two weights for"
+                         " the t+2 and t+4 aux CE terms (loss = main"
+                         " CE + L2 * CE t+2 + L4 * CE t+4). Implies"
+                         " --mtp with the second offset head at t+4"
+                         " instead of t+3. 0 0 = the heads are built"
+                         " but the aux loss is zero-weighted (the"
+                         " aux-off ablation); eval stays pure"
+                         " next-token CE. Not given = batch-7"
+                         " behaviour (or plain CE without --mtp)")
     ap.add_argument("--copy-reweight", type=float, default=1.0,
                     help="Candidate 116 (b) (Dec 1 2026): upweight"
                          " the training CE on copy tokens — target"
@@ -3361,6 +3464,7 @@ if __name__ == "__main__":
                  lattice_headread_perblock_latfeed=args.lattice_headread_perblock_latfeed,
                  stack_multipop=args.stack_multipop,
                  mtp=args.mtp, mtp_coef=args.mtp_coef,
+                 mtp_lambda=args.mtp_lambda,
                  copy_reweight=args.copy_reweight,
                  lattice_headread_sup=args.lattice_headread_sup,
                  lattice_headread_sup_coef=args.lattice_headread_sup_coef,
