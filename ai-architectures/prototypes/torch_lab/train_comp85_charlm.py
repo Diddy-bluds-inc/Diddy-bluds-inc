@@ -204,7 +204,7 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
                        mtp_lambda=None, mtp_horizon4=False,
                        headread_sup=False, headread_sup_coef=0.5,
                        copy_reweight=1.0, copy_window=64,
-                       focal_gamma=0.0):
+                       focal_gamma=0.0, act_ponder=0.0):
     """Training loss: main next-token CE, plus (when mtp=True) the
     multi-token prediction aux terms — CE for t+2 and t+3 from the
     same hidden state, each weighted by mtp_coef (batch 7, Gloeckle
@@ -230,16 +230,33 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
     stashed no readout (sup without a headread would be a silent
     no-op). Candidate 136 (focal_gamma != 0.0): the main CE is
     focal-weighted (w_t = (1 - p_target)^gamma, detached,
-    mean-normalised to 1.0) — training only, eval stays pure CE."""
+    mean-normalised to 1.0) — training only, eval stays pure CE.
+    Candidate 137 (act_ponder != 0.0 with an ACT model): the
+    mean ponder cost the TTT layer stashed on its last forward
+    (extra micro-steps + ACT remainder, 0 for a 1-step position)
+    is added to the main CE, weighted by act_ponder — training
+    only, eval stays pure CE. The ponder tensor carries the
+    graph (its gradient reaches the halting unit through the
+    ACT remainder); when the model has no ACT layer the stash
+    is None and this is a no-op."""
+    def _add_act_ponder(main):
+        ponder = getattr(model.ttt_block.mixer, "last_act_ponder",
+                         None)
+        if ponder is not None and act_ponder:
+            return main + act_ponder * ponder
+        return main
     if not mtp and not headread_sup:
         logits = _charlm_logits(model, x)
         if copy_reweight != 1.0:
-            return _copy_weighted_ce(logits, y, mask, x, copy_reweight,
-                                     copy_window), None, None, None
+            return _add_act_ponder(_copy_weighted_ce(
+                logits, y, mask, x, copy_reweight,
+                copy_window)), None, None, None
         if focal_gamma != 0.0:
-            return _focal_weighted_ce(logits, y, mask, focal_gamma), \
+            return _add_act_ponder(_focal_weighted_ce(
+                logits, y, mask, focal_gamma)), \
                 None, None, None
-        return masked_ce(logits, y, mask), None, None, None
+        return _add_act_ponder(masked_ce(logits, y, mask)), \
+            None, None, None
     h = model.charlm_hidden(x)
     logits = model.mqar_head(h)
     main = masked_ce(logits, y, mask)
@@ -289,7 +306,7 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
                 "refusing to run a silent no-op")
         sup = masked_ce(model.mqar_head(read), y, mask)
         main = main + headread_sup_coef * sup
-    return main, c2, c3, sup
+    return _add_act_ponder(main), c2, c3, sup
 
 
 def _set_tau(model, tau):
@@ -298,7 +315,7 @@ def _set_tau(model, tau):
 
 
 def _eval_lm(model, lm, batch, dev, split, filler=None,
-             focal_diag=False):
+             focal_diag=False, act_diag=False):
     """(acc, loss) over 10 fresh batches, plus stack diagnostics.
 
     filler (candidate 127/129): None = old path exactly; otherwise
@@ -367,6 +384,29 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         focal_split = {"top10": _top10,
                        "rare_sum": 0.0, "rare_n": 0,
                        "common_sum": 0.0, "common_n": 0}
+    # Candidate 137 ACT diagnostics (None unless act_diag):
+    # mean micro-steps per position, split by position type.
+    # The split is attributed to the INPUT token at the
+    # position (the mechanism acts on the TTT update for
+    # that input): rare = input outside the top-10 most
+    # frequent train chars, common = inside it (the 133
+    # convention, same as focal); word-initial = the
+    # previous input token is a space, word-internal =
+    # anything else. Position 0 is excluded from the word
+    # split (its predecessor is outside the batch, unknown).
+    # If the model has no ACT layer the stash is None and the
+    # split stays empty (all None) instead of crashing.
+    act_split = None
+    if act_diag:
+        _counts = torch.bincount(lm.train, minlength=lm.vocab)
+        _top10 = torch.topk(_counts, 10).indices
+        _space_id = lm.stoi.get(" ") if hasattr(lm, "stoi") else None
+        act_split = {"top10": _top10, "space_id": _space_id,
+                     "sum": 0.0, "n": 0,
+                     "rare_sum": 0.0, "rare_n": 0,
+                     "common_sum": 0.0, "common_n": 0,
+                     "wordinit_sum": 0.0, "wordinit_n": 0,
+                     "wordinternal_sum": 0.0, "wordinternal_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -390,6 +430,36 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                 focal_split["rare_n"] += int(_r.sum())
                 focal_split["common_sum"] += float((_ce * _c).sum())
                 focal_split["common_n"] += int(_c.sum())
+            if act_split is not None:
+                _steps = getattr(model.ttt_block.mixer,
+                                 "last_act_steps", None)
+                if _steps is not None:
+                    _s = _steps.to(x.device)
+                    _m = mask > 0
+                    _is_common = torch.isin(
+                        x, act_split["top10"].to(x.device))
+                    _r = _m & ~_is_common
+                    _c = _m & _is_common
+                    act_split["sum"] += float((_s * _m).sum())
+                    act_split["n"] += int(_m.sum())
+                    act_split["rare_sum"] += float((_s * _r).sum())
+                    act_split["rare_n"] += int(_r.sum())
+                    act_split["common_sum"] += float((_s * _c).sum())
+                    act_split["common_n"] += int(_c.sum())
+                    if act_split["space_id"] is not None:
+                        _prev = torch.full_like(x, -1)
+                        _prev[:, 1:] = x[:, :-1]
+                        _pos = torch.arange(
+                            x.size(1), device=x.device).unsqueeze(0)
+                        _wi = _m & (_prev == act_split["space_id"])
+                        _wn = (_m & (_prev != act_split["space_id"])
+                               & (_pos > 0))
+                        act_split["wordinit_sum"] += float(
+                            (_s * _wi).sum())
+                        act_split["wordinit_n"] += int(_wi.sum())
+                        act_split["wordinternal_sum"] += float(
+                            (_s * _wn).sum())
+                        act_split["wordinternal_n"] += int(_wn.sum())
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -495,6 +565,25 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             if focal_split["common_n"] else None)
         diag["focal_rare_n"] = focal_split["rare_n"]
         diag["focal_common_n"] = focal_split["common_n"]
+    if act_split is not None:
+        def _act_mean(_sum, _n):
+            return (round(float(_sum / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_act_mean_steps"] = _act_mean(act_split["sum"],
+                                                act_split["n"])
+        diag["last_act_rare_steps"] = _act_mean(
+            act_split["rare_sum"], act_split["rare_n"])
+        diag["last_act_common_steps"] = _act_mean(
+            act_split["common_sum"], act_split["common_n"])
+        diag["last_act_wordinit_steps"] = _act_mean(
+            act_split["wordinit_sum"], act_split["wordinit_n"])
+        diag["last_act_wordinternal_steps"] = _act_mean(
+            act_split["wordinternal_sum"],
+            act_split["wordinternal_n"])
+        diag["last_act_rare_n"] = act_split["rare_n"]
+        diag["last_act_common_n"] = act_split["common_n"]
+        diag["last_act_wordinit_n"] = act_split["wordinit_n"]
+        diag["last_act_wordinternal_n"] = act_split["wordinternal_n"]
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -562,6 +651,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lattice_headread_sup_coef=0.5,
                  copy_reweight=1.0,
                  focal_gamma=0.0, focal_diag=False,
+                 act_max_steps=0, act_ponder=0.01, act_leaky=False,
+                 act_diag=False,
                  pkm=False, clw=False,
                  chunk_retrieval=False,
                  lattice_film=False, lattice_headread=False,
@@ -771,6 +862,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_surgate=ttt_surgate,
                         ttt_twolevel=ttt_twolevel,
                         ttt_twolevel_nogate=ttt_twolevel_nogate,
+                        act_max_steps=act_max_steps,
+                        act_leaky=act_leaky,
                         ttt_chunk=ttt_chunk,
                         copy_channel=copy_channel,
                         copy_channel_leaky=copy_channel_leaky,
@@ -1060,6 +1153,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += f"-copychan{copy_channel}"
         if copy_channel_leaky:
             prefix += "-leaky"
+    # Candidate 137: an ACT run must never resume from
+    # non-ACT weights (or vice versa) — its own namespace, with
+    # the leaky control namespaced separately too. The
+    # max-steps-1 ablation shares the namespace with the full
+    # ACT run (same build, same halt params) — it differs only
+    # in the step cap, and it never resumes from a full-ACT
+    # checkpoint at a different step count in the screen (all
+    # screen legs run fresh, ckpt-interval 0).
+    if act_max_steps:
+        prefix += f"-act{act_max_steps}"
+        if act_leaky:
+            prefix += "-leaky"
     if griffin:
         prefix += "-griffin"
     if moe:
@@ -1138,6 +1243,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # hard tokens (p_target < 0.1)
     focal_easy_ws = []  # candidate 136: per-step mean weight on
     # easy tokens (p_target >= 0.9)
+    act_ponder_costs = []  # candidate 137: per-step mean ponder
+    # cost (extra micro-steps + ACT remainder, 0 for a 1-step
+    # position), before the act_ponder coefficient
     eval_history = []
     for step in range(start_step, steps):
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
@@ -1163,7 +1271,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                     headread_sup=lattice_headread_sup,
                     headread_sup_coef=lattice_headread_sup_coef,
                     copy_reweight=copy_reweight,
-                    focal_gamma=focal_gamma)
+                    focal_gamma=focal_gamma,
+                    act_ponder=act_ponder)
         else:
             loss, mtp2, mtp3, sup = _charlm_train_loss(
                 model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
@@ -1172,7 +1281,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 headread_sup=lattice_headread_sup,
                 headread_sup_coef=lattice_headread_sup_coef,
                 copy_reweight=copy_reweight,
-                focal_gamma=focal_gamma)
+                focal_gamma=focal_gamma,
+                act_ponder=act_ponder)
         if copy_reweight != 1.0:
             copy_fracs.append(_copy_weighted_ce.last_copy_frac)
         if focal_gamma != 0.0:
@@ -1180,6 +1290,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 _focal_weighted_ce.last_hard_mass)
             focal_hard_ws.append(_focal_weighted_ce.last_hard_w)
             focal_easy_ws.append(_focal_weighted_ce.last_easy_w)
+        if act_max_steps:
+            _ap = getattr(model.ttt_block.mixer, "last_act_ponder",
+                          None)
+            if _ap is not None:
+                act_ponder_costs.append(float(_ap.detach()))
         if mtp2 is not None:
             mtp2_losses.append(mtp2.item())
             # Candidate 134: the third return value is the t+4 CE.
@@ -1247,6 +1362,29 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                     "Hyena filter MLP has exactly zero gradient "
                     "after step 0 — dead mechanism, refusing to run "
                     "the screen")
+        if act_max_steps > 1 and step == 0:
+            # Candidate 137 (from the 128 lesson): check the
+            # halting unit is alive on the FIRST step. A
+            # zero-gradient halting unit never moves — at init
+            # p = 0.5 everywhere the gradient flows through the
+            # ponder remainder and the soft-weighted extra
+            # update, so exactly zero here means the wiring is
+            # dead (e.g. the ponder was never added to the
+            # loss) — stop and fix it instead of burning the
+            # screen on it.
+            _hw = model.ttt_block.mixer.halt_w
+            _hb = model.ttt_block.mixer.halt_b
+            _hgn = float(_hw.grad.norm()) \
+                if _hw.grad is not None else 0.0
+            _hgb = float(_hb.grad.norm()) \
+                if _hb.grad is not None else 0.0
+            print(f"ACT-GRAD: step-0 halt-w grad norm {_hgn:.3e} "
+                  f"halt-b grad norm {_hgb:.3e}", flush=True)
+            if _hgn == 0.0 and _hgb == 0.0:
+                raise RuntimeError(
+                    "ACT halting unit has exactly zero gradient "
+                    "after step 0 — dead mechanism, refusing to "
+                    "run the screen")
         for s in scheds:
             s.step()
         if optim == "adamw":
@@ -1294,7 +1432,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     _set_tau(model, 0.1)  # eval tau, as in the joint runs
     val_acc, val_loss, diag = _eval_lm(model, lm, batch, dev, "val",
                                        filler=filler_cfg,
-                                       focal_diag=focal_diag)
+                                       focal_diag=focal_diag,
+                                       act_diag=act_diag)
     # Candidate 101: gate means from this val eval (last batch).
     gate_means = model.lattice_gate_means() if lattice else None
     # CPU-screen batch 4 (hierlat): coarse gate means from this
@@ -1933,6 +2072,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         _ttt_layer = _ttt_layer + f"+twolevel{ttt_twolevel}"
         if ttt_twolevel_nogate:
             _ttt_layer = _ttt_layer + "+nogate"
+    # ACT per-token compute (candidate 137, Dec 2 2026): extra
+    # TTT micro-updates allocated by a halting unit — rides on
+    # the layer label with the step cap.
+    if act_max_steps:
+        _ttt_layer = _ttt_layer + f"+act{act_max_steps}"
+        if act_leaky:
+            _ttt_layer = _ttt_layer + "+leaky"
     # Candidate 133 (Dec 2 2026): the dynamic copy channel —
     # a soft copy readout over the last W positions, mixed with
     # the LM head by a learned gate. Rides on the layer label.
@@ -2031,6 +2177,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         float(sum(_fhw) / len(_fhw)) if _fhw else None)
     last_focal_easy_w = (
         float(sum(_few) / len(_few)) if _few else None)
+    # Candidate 137: ACT ponder cost, mean over the last 50
+    # training steps (None when ACT is off — the ponder is only
+    # defined for act_max_steps != 0; 0.0 for the max-steps-1
+    # ablation, where no extra step is ever taken).
+    last_act_ponder_cost = (
+        float(sum(act_ponder_costs[-50:])
+              / len(act_ponder_costs[-50:]))
+        if act_ponder_costs else None)
     val_ppl_by_step = {str(e["step"]): e["val_ppl"] for e in eval_history}
     result = {
         "model": model_name,
@@ -2306,6 +2460,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "focal_common_val": diag.get("focal_common_val"),
         "focal_rare_n": diag.get("focal_rare_n"),
         "focal_common_n": diag.get("focal_common_n"),
+        "act_max_steps": int(act_max_steps) if act_max_steps else 0,
+        "act_ponder": float(act_ponder) if act_max_steps else None,
+        "act_leaky": bool(act_leaky),
+        "act_ponder_cost": last_act_ponder_cost,
+        "last_act_mean_steps": diag.get("last_act_mean_steps"),
+        "last_act_rare_steps": diag.get("last_act_rare_steps"),
+        "last_act_common_steps": diag.get("last_act_common_steps"),
+        "last_act_wordinit_steps": diag.get("last_act_wordinit_steps"),
+        "last_act_wordinternal_steps": diag.get(
+            "last_act_wordinternal_steps"),
+        "last_act_rare_n": diag.get("last_act_rare_n"),
+        "last_act_common_n": diag.get("last_act_common_n"),
+        "last_act_wordinit_n": diag.get("last_act_wordinit_n"),
+        "last_act_wordinternal_n": diag.get(
+            "last_act_wordinternal_n"),
         "headread_sup_loss": (float(sum(sup_losses[-50:]) / len(sup_losses[-50:]))
                               if sup_losses else None),
         "headread_sup_coef": (lattice_headread_sup_coef
@@ -2314,7 +2483,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3383,6 +3552,47 @@ if __name__ == "__main__":
                          " with --focal-gamma != 0; pass explicitly"
                          " for the gamma=0 ablation so its split is"
                          " recorded too")
+    ap.add_argument("--act-max-steps", type=int, default=0,
+                    help="Candidate 137 (Dec 2 2026): Adaptive"
+                         " Compute Time per token on the TTT state"
+                         " — after the base chunk update, a halting"
+                         " unit (one linear d -> 1 on the state"
+                         " read, sigmoid) decides per position"
+                         " whether the chunk gets another"
+                         " micro-update with the same (k, v), up to"
+                         " this many micro-steps per position"
+                         " (default 3 in the screen; the ponder"
+                         " cost bounds the total). 0 = off (the old"
+                         " behaviour exactly); 1 = the base layer"
+                         " exactly (the single-step ablation)."
+                         " A flag on the base TTT layer, same"
+                         " combination rules as --ttt-twolevel")
+    ap.add_argument("--act-ponder", type=float, default=0.01,
+                    help="Candidate 137: ponder-cost coefficient —"
+                         " the mean ponder cost (extra micro-steps"
+                         " + ACT remainder, 0 for a 1-step"
+                         " position) added to the training loss,"
+                         " weighted by this. 0.01 is the screen"
+                         " value. Training only, eval stays pure"
+                         " unweighted CE")
+    ap.add_argument("--act-leaky", action="store_true",
+                    help="Candidate 137 Stage 1 control: the"
+                         " halting unit reads the state at t+1 and"
+                         " the chunk output becomes the"
+                         " halt-weighted combination of the"
+                         " pre-update and post-update reads — must"
+                         " FAIL leak-check (proves the gate sees an"
+                         " ACT-path leak). Needs --act-max-steps")
+    ap.add_argument("--act-diag", action="store_true",
+                    help="Candidate 137: report the eval mean"
+                         " micro-steps per position in the result"
+                         " JSON (last_act_mean_steps + the"
+                         " rare/common and word-initial/"
+                         " word-internal splits + position counts)."
+                         " On automatically with --act-max-steps"
+                         " != 0; pass explicitly for the"
+                         " max-steps-1 ablation so its (all-1.0)"
+                         " split is recorded too")
     ap.add_argument("--copy-channel", type=int, default=0,
                     help="candidate 133: dynamic copy channel — a"
                          " soft copy distribution over the last W"
@@ -3619,6 +3829,11 @@ if __name__ == "__main__":
                  focal_gamma=args.focal_gamma,
                  focal_diag=(args.focal_diag
                              or args.focal_gamma != 0.0),
+                 act_max_steps=args.act_max_steps,
+                 act_ponder=args.act_ponder,
+                 act_leaky=args.act_leaky,
+                 act_diag=(args.act_diag
+                           or args.act_max_steps != 0),
                  lattice_headread_sup=args.lattice_headread_sup,
                  lattice_headread_sup_coef=args.lattice_headread_sup_coef,
                  lattice_iter2=args.lattice_iter2, pkm=args.pkm,
