@@ -331,7 +331,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_origin=False, ttt_e2mom=False,
                  ttt_sleep=False, ttt_xlstm=False, ttt_xlstm71=False, ttt_adaptlr=False, ttt_twotime=False,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
-                 ttt_surgate=False, ttt_chunk=16,
+                 ttt_surgate=False, ttt_twolevel=0,
+                 ttt_twolevel_nogate=False, ttt_chunk=16,
                  mix_hyena=False, mix_gmlp=False, mix_s4d=False,
                  mix_mira=False, mix_mira_real=False,
                  mixer_hyena=False, mixer_hyena_nogate=False,
@@ -550,6 +551,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_decay=ttt_decay,
                         ttt_mheads=ttt_mheads,
                         ttt_surgate=ttt_surgate,
+                        ttt_twolevel=ttt_twolevel,
+                        ttt_twolevel_nogate=ttt_twolevel_nogate,
                         ttt_chunk=ttt_chunk,
                         mix_hyena=mix_hyena, mix_gmlp=mix_gmlp,
                         mix_s4d=mix_s4d,
@@ -825,6 +828,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-mheads"
     if ttt_surgate:
         prefix += "-surgate"
+    if ttt_twolevel:
+        prefix += f"-ttt2lvl{ttt_twolevel}"
+        if ttt_twolevel_nogate:
+            prefix += "-nogate"
     if griffin:
         prefix += "-griffin"
     if moe:
@@ -1509,6 +1516,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     e2mom_m_norm = getattr(
         model.ttt_block.mixer, "last_e2mom_m_norm", None) \
         if ttt_e2mom else None
+    # Two-level fast-weight diagnostics (None on non-twolevel
+    # paths): the learned slow-read gate (init 0; near 0 the
+    # model never learned to use the slow state), the slow and
+    # fast read norms (slow < 5% of fast = the slow state is
+    # not being read), and the slow state's Frobenius norm
+    # (~0 = it was never written).
+    slow_gate = getattr(
+        model.ttt_block.mixer, "last_slow_gate", None) \
+        if ttt_twolevel else None
+    slow_read_norm = getattr(
+        model.ttt_block.mixer, "last_slow_read_norm", None) \
+        if ttt_twolevel else None
+    fast_read_norm = getattr(
+        model.ttt_block.mixer, "last_fast_read_norm", None) \
+        if ttt_twolevel else None
+    slow_state_norm = getattr(
+        model.ttt_block.mixer, "last_slow_state_norm", None) \
+        if ttt_twolevel else None
     # DeltaStack diagnostics (None on non-DeltaStack paths): mean
     # pointer value over the sequence (~0 = the pointer never
     # moves, the stack never engages; pinned at s-1 = it only
@@ -1634,6 +1659,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # rides on the layer label.
     if ttt_e2mom:
         _ttt_layer = _ttt_layer + "+e2mom"
+    # Two-level fast-weight memory (candidate 132, Dec 2 2026):
+    # slow chunk-level state read alongside the fast state —
+    # rides on the layer label with the chunk size.
+    if ttt_twolevel:
+        _ttt_layer = _ttt_layer + f"+twolevel{ttt_twolevel}"
+        if ttt_twolevel_nogate:
+            _ttt_layer = _ttt_layer + "+nogate"
     if lattice_hier:
         _ttt_layer = _ttt_layer + "+hierlat"
     if seq_col:
@@ -1812,6 +1844,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "origin_norm": origin_norm,
         "ttt_e2mom": bool(ttt_e2mom),
         "e2mom_m_norm": e2mom_m_norm,
+        "ttt_twolevel": int(ttt_twolevel) if ttt_twolevel else 0,
+        "ttt_twolevel_nogate": bool(ttt_twolevel_nogate),
+        "slow_gate": slow_gate,
+        "slow_read_norm": slow_read_norm,
+        "fast_read_norm": fast_read_norm,
+        "slow_state_norm": slow_state_norm,
         "lattice_hier": bool(lattice_hier),
         "seq_col": bool(seq_col),
         "lattice_lru": bool(lattice_lru),
@@ -2472,6 +2510,24 @@ if __name__ == "__main__":
                          " re-test of the mechanism); a flag on the"
                          " base TTT layer, same combination rules"
                          " as --ttt-adaptlr")
+    ap.add_argument("--ttt-twolevel", type=int, default=0,
+                    help="Candidate 132 (Dec 2 2026): two-level"
+                         " fast-weight memory — a second delta-rule"
+                         " state updated once per C tokens from a"
+                         " learned-pooled chunk summary (mean-pool"
+                         " + Linear key/value), read every token"
+                         " alongside the fast state through its own"
+                         " output projection and a learned scalar"
+                         " gate (init 0); C is the chunk size (8"
+                         " in the screen); 0 = old behaviour"
+                         " exactly; a flag on the base TTT layer,"
+                         " same combination rules as --ttt-adaptlr")
+    ap.add_argument("--ttt-twolevel-nogate", action="store_true",
+                    help="Candidate 132 ablation (Dec 2 2026): same"
+                         " build as --ttt-twolevel but the slow"
+                         " read is forced to zero (gate treated as"
+                         " 0); needs --ttt-twolevel; same"
+                         " parameter count")
     ap.add_argument("--ttt-sleep", action="store_true",
                     help="CPU-screen batch 2 (Nov 25 2026): swap the"
                          " TTT fast-weight layer for SleepReplayLayer"
@@ -3152,6 +3208,8 @@ if __name__ == "__main__":
                  ttt_decay=args.ttt_decay,
                  ttt_mheads=args.ttt_mheads,
                  ttt_surgate=args.ttt_surgate,
+                 ttt_twolevel=args.ttt_twolevel,
+                 ttt_twolevel_nogate=args.ttt_twolevel_nogate,
                  ttt_chunk=args.ttt_chunk,
                  mix_hyena=args.mix_hyena, mix_gmlp=args.mix_gmlp,
                  mix_s4d=args.mix_s4d,
