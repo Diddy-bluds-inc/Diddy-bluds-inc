@@ -167,10 +167,44 @@ def _copy_weighted_ce(logits, y, mask, x, w, window=64):
     return (ce * mask * wgt).sum() / (mask * wgt).sum().clamp(min=1)
 
 
+def _focal_weighted_ce(logits, y, mask, gamma):
+    """Candidate 136: focal-weighted per-token CE — w_t =
+    (1 - p_target)^gamma from the model's own softmax
+    probabilities, DETACHED (a weighting, not a learnable
+    target), mean-normalised to 1.0 over the masked positions
+    so the loss scale stays comparable to plain CE. gamma=0.0
+    gives w=1 exactly (plain CE). Records the hard-token
+    weight mass (share of total weight on tokens with
+    p_target < 0.1) and the mean weight on hard (p < 0.1) vs
+    easy (p >= 0.9) tokens on the function for the result
+    JSON. Eval stays pure unweighted CE (see _eval_lm)."""
+    ce = F.cross_entropy(logits.reshape(-1, logits.size(-1)),
+                         y.reshape(-1), reduction="none").reshape(y.shape)
+    with torch.no_grad():
+        logp = F.log_softmax(logits.float(), dim=-1)
+        p_target = torch.exp(logp.gather(-1, y.unsqueeze(-1))
+                             .squeeze(-1))
+        w = (1.0 - p_target) ** gamma
+        m = mask > 0
+        w_sum = (w * m).sum().clamp(min=1)
+        _focal_weighted_ce.last_hard_mass = float(
+            ((w * m * (p_target < 0.1)).sum() / w_sum))
+        _hard = m & (p_target < 0.1)
+        _easy = m & (p_target >= 0.9)
+        _focal_weighted_ce.last_hard_w = (
+            float(w[_hard].mean()) if _hard.any() else None)
+        _focal_weighted_ce.last_easy_w = (
+            float(w[_easy].mean()) if _easy.any() else None)
+        w_mean = (w * m).sum() / m.sum().clamp(min=1)
+        w = w / w_mean.clamp(min=1e-12)
+    return (ce * mask * w).sum() / mask.sum().clamp(min=1)
+
+
 def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
                        mtp_lambda=None, mtp_horizon4=False,
                        headread_sup=False, headread_sup_coef=0.5,
-                       copy_reweight=1.0, copy_window=64):
+                       copy_reweight=1.0, copy_window=64,
+                       focal_gamma=0.0):
     """Training loss: main next-token CE, plus (when mtp=True) the
     multi-token prediction aux terms — CE for t+2 and t+3 from the
     same hidden state, each weighted by mtp_coef (batch 7, Gloeckle
@@ -194,12 +228,17 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
     target is the same next-token target as the main loss, so no
     future-token path exists. Raises if sup is on but the model
     stashed no readout (sup without a headread would be a silent
-    no-op)."""
+    no-op). Candidate 136 (focal_gamma != 0.0): the main CE is
+    focal-weighted (w_t = (1 - p_target)^gamma, detached,
+    mean-normalised to 1.0) — training only, eval stays pure CE."""
     if not mtp and not headread_sup:
         logits = _charlm_logits(model, x)
         if copy_reweight != 1.0:
             return _copy_weighted_ce(logits, y, mask, x, copy_reweight,
                                      copy_window), None, None, None
+        if focal_gamma != 0.0:
+            return _focal_weighted_ce(logits, y, mask, focal_gamma), \
+                None, None, None
         return masked_ce(logits, y, mask), None, None, None
     h = model.charlm_hidden(x)
     logits = model.mqar_head(h)
@@ -207,6 +246,8 @@ def _charlm_train_loss(model, x, y, mask, mtp=False, mtp_coef=0.5,
     if copy_reweight != 1.0:
         main = _copy_weighted_ce(logits, y, mask, x, copy_reweight,
                                  copy_window)
+    elif focal_gamma != 0.0:
+        main = _focal_weighted_ce(logits, y, mask, focal_gamma)
     c2 = c3 = None
     if mtp:
         l2, l3 = model.mtp_logits(h)
@@ -256,7 +297,8 @@ def _set_tau(model, tau):
         blk.mixer.set_tau(tau)
 
 
-def _eval_lm(model, lm, batch, dev, split, filler=None):
+def _eval_lm(model, lm, batch, dev, split, filler=None,
+             focal_diag=False):
     """(acc, loss) over 10 fresh batches, plus stack diagnostics.
 
     filler (candidate 127/129): None = old path exactly; otherwise
@@ -301,6 +343,30 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
         mtp_diag = {"correct2": 0, "correct4": 0, "n2": 0, "n4": 0,
                     "n_unigram": 0, "n_tot": 0,
                     "top1": int(_counts.argmax())}
+    # Candidate 136 focal diagnostics (None unless focal_diag):
+    # val CE split into rare vs common tokens. SPEC DEVIATION,
+    # documented: the spec says bottom-quartile / top-quartile
+    # of types by TRAIN frequency, but at char level that split
+    # is unmeasurable — the bottom quartile is 288 types with
+    # <= 1 train occurrence each (148 occurrences in 10.9M
+    # train chars, ~0 positions in a 10-batch eval), so its
+    # "val" would be the CE of 0-2 tokens: pure noise, and a
+    # verdict must never rest on it. The split below uses the
+    # run's existing frequent/rare convention from candidate
+    # 133: common = the top-10 most frequent train chars,
+    # rare = every other type (~25-30% of eval positions, so
+    # the mean is stable). Same question the spec asks —
+    # does focal improve the long tail while holding the
+    # frequent chars — with a split that can actually be
+    # measured. Reported as perplexity, with position counts
+    # so the driver can verify the split is populated.
+    focal_split = None
+    if focal_diag:
+        _counts = torch.bincount(lm.train, minlength=lm.vocab)
+        _top10 = torch.topk(_counts, 10).indices
+        focal_split = {"top10": _top10,
+                       "rare_sum": 0.0, "rare_n": 0,
+                       "common_sum": 0.0, "common_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -311,6 +377,19 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
             logits = _charlm_logits(model, x)
             losses.append(masked_ce(logits, y, mask).item())
             accs.append(masked_acc(logits, y, mask))
+            if focal_split is not None:
+                _ce = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    y.reshape(-1), reduction="none").reshape(y.shape)
+                _m = mask > 0
+                _is_common = torch.isin(
+                    y, focal_split["top10"].to(y.device))
+                _r = _m & ~_is_common
+                _c = _m & _is_common
+                focal_split["rare_sum"] += float((_ce * _r).sum())
+                focal_split["rare_n"] += int(_r.sum())
+                focal_split["common_sum"] += float((_ce * _c).sum())
+                focal_split["common_n"] += int(_c.sum())
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -405,6 +484,17 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
         diag["mtp_unigram"] = (round(mtp_diag["n_unigram"]
                                       / max(mtp_diag["n_tot"], 1), 4)
                                 if mtp_diag["n_tot"] else None)
+    if focal_split is not None:
+        diag["focal_rare_val"] = (
+            round(float(math.exp(focal_split["rare_sum"]
+                                 / max(focal_split["rare_n"], 1))), 4)
+            if focal_split["rare_n"] else None)
+        diag["focal_common_val"] = (
+            round(float(math.exp(focal_split["common_sum"]
+                                 / max(focal_split["common_n"], 1))), 4)
+            if focal_split["common_n"] else None)
+        diag["focal_rare_n"] = focal_split["rare_n"]
+        diag["focal_common_n"] = focal_split["common_n"]
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -471,6 +561,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lattice_headread_sup=False,
                  lattice_headread_sup_coef=0.5,
                  copy_reweight=1.0,
+                 focal_gamma=0.0, focal_diag=False,
                  pkm=False, clw=False,
                  chunk_retrieval=False,
                  lattice_film=False, lattice_headread=False,
@@ -1041,6 +1132,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     mtp4_losses = []  # candidate 134: per-step t+4 CE, train only
     sup_losses = []  # batch 22 (readsup): per-step readout CE, train only
     copy_fracs = []  # candidate 116 (b): per-step copy-token fraction
+    focal_hard_masses = []  # candidate 136: per-step hard-token
+    # weight mass (share of loss weight on p_target < 0.1)
+    focal_hard_ws = []  # candidate 136: per-step mean weight on
+    # hard tokens (p_target < 0.1)
+    focal_easy_ws = []  # candidate 136: per-step mean weight on
+    # easy tokens (p_target >= 0.9)
     eval_history = []
     for step in range(start_step, steps):
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
@@ -1065,7 +1162,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                     mtp_horizon4=mtp_horizon4,
                     headread_sup=lattice_headread_sup,
                     headread_sup_coef=lattice_headread_sup_coef,
-                    copy_reweight=copy_reweight)
+                    copy_reweight=copy_reweight,
+                    focal_gamma=focal_gamma)
         else:
             loss, mtp2, mtp3, sup = _charlm_train_loss(
                 model, x, y, mask, mtp=mtp, mtp_coef=mtp_coef,
@@ -1073,9 +1171,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 mtp_horizon4=mtp_horizon4,
                 headread_sup=lattice_headread_sup,
                 headread_sup_coef=lattice_headread_sup_coef,
-                copy_reweight=copy_reweight)
+                copy_reweight=copy_reweight,
+                focal_gamma=focal_gamma)
         if copy_reweight != 1.0:
             copy_fracs.append(_copy_weighted_ce.last_copy_frac)
+        if focal_gamma != 0.0:
+            focal_hard_masses.append(
+                _focal_weighted_ce.last_hard_mass)
+            focal_hard_ws.append(_focal_weighted_ce.last_hard_w)
+            focal_easy_ws.append(_focal_weighted_ce.last_easy_w)
         if mtp2 is not None:
             mtp2_losses.append(mtp2.item())
             # Candidate 134: the third return value is the t+4 CE.
@@ -1188,7 +1292,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if stop_after is not None and step >= stop_after:
             break
     _set_tau(model, 0.1)  # eval tau, as in the joint runs
-    val_acc, val_loss, diag = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
+    val_acc, val_loss, diag = _eval_lm(model, lm, batch, dev, "val",
+                                       filler=filler_cfg,
+                                       focal_diag=focal_diag)
     # Candidate 101: gate means from this val eval (last batch).
     gate_means = model.lattice_gate_means() if lattice else None
     # CPU-screen batch 4 (hierlat): coarse gate means from this
@@ -1912,6 +2018,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     model_name = model_name or ("comp101" if lattice
                                else "comp99" if scale_mechanisms
                                else "comp85")
+    # Candidate 136: focal diagnostics, mean over the last 50
+    # training steps (None when focal is off / gamma=0 — the
+    # weight-mass diagnostic is only defined for gamma != 0).
+    _fhw = [w for w in focal_hard_ws[-50:] if w is not None]
+    _few = [w for w in focal_easy_ws[-50:] if w is not None]
+    last_focal_hard_mass = (
+        float(sum(focal_hard_masses[-50:])
+              / len(focal_hard_masses[-50:]))
+        if focal_hard_masses else None)
+    last_focal_hard_w = (
+        float(sum(_fhw) / len(_fhw)) if _fhw else None)
+    last_focal_easy_w = (
+        float(sum(_few) / len(_few)) if _few else None)
     val_ppl_by_step = {str(e["step"]): e["val_ppl"] for e in eval_history}
     result = {
         "model": model_name,
@@ -2179,6 +2298,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "copy_reweight": copy_reweight if copy_reweight != 1.0 else None,
         "copy_frac": (float(sum(copy_fracs) / len(copy_fracs))
                       if copy_fracs else None),
+        "focal_gamma": float(focal_gamma) if focal_gamma else None,
+        "focal_hard_mass": last_focal_hard_mass,
+        "focal_hard_w": last_focal_hard_w,
+        "focal_easy_w": last_focal_easy_w,
+        "focal_rare_val": diag.get("focal_rare_val"),
+        "focal_common_val": diag.get("focal_common_val"),
+        "focal_rare_n": diag.get("focal_rare_n"),
+        "focal_common_n": diag.get("focal_common_n"),
         "headread_sup_loss": (float(sum(sup_losses[-50:]) / len(sup_losses[-50:]))
                               if sup_losses else None),
         "headread_sup_coef": (lattice_headread_sup_coef
@@ -2187,7 +2314,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3233,6 +3360,29 @@ if __name__ == "__main__":
                          " arXiv:2611.32969); training only, eval"
                          " stays pure next-token CE; 1.0 = off"
                          " (plain CE exactly)")
+    ap.add_argument("--focal-gamma", type=float, default=0.0,
+                    help="Candidate 136 (Dec 2 2026): focal"
+                         " hard-token loss reweighting — per-token"
+                         " CE weight (1 - p_target)^gamma from the"
+                         " model's own softmax probabilities"
+                         " (detached), mean-normalised to 1.0 over"
+                         " the batch; gamma=1.0 is the screen value."
+                         " 0.0 = plain CE exactly (the gamma=0"
+                         " ablation). Eval stays pure unweighted CE")
+    ap.add_argument("--focal-diag", action="store_true",
+                    help="Candidate 136: report the eval val split"
+                         " into rare vs common tokens in the result"
+                         " JSON (focal_rare_val / focal_common_val"
+                         " + position counts). Rare = every type"
+                         " outside the top-10 most frequent train"
+                         " chars, common = the top-10 (the 133"
+                         " convention — the spec's literal type-"
+                         " quartile is unmeasurable at char level:"
+                         " the bottom quartile has <= 1 train"
+                         " occurrence per type). On automatically"
+                         " with --focal-gamma != 0; pass explicitly"
+                         " for the gamma=0 ablation so its split is"
+                         " recorded too")
     ap.add_argument("--copy-channel", type=int, default=0,
                     help="candidate 133: dynamic copy channel — a"
                          " soft copy distribution over the last W"
@@ -3466,6 +3616,9 @@ if __name__ == "__main__":
                  mtp=args.mtp, mtp_coef=args.mtp_coef,
                  mtp_lambda=args.mtp_lambda,
                  copy_reweight=args.copy_reweight,
+                 focal_gamma=args.focal_gamma,
+                 focal_diag=(args.focal_diag
+                             or args.focal_gamma != 0.0),
                  lattice_headread_sup=args.lattice_headread_sup,
                  lattice_headread_sup_coef=args.lattice_headread_sup_coef,
                  lattice_iter2=args.lattice_iter2, pkm=args.pkm,
