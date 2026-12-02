@@ -334,6 +334,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_surgate=False, ttt_chunk=16,
                  mix_hyena=False, mix_gmlp=False, mix_s4d=False,
                  mix_mira=False, mix_mira_real=False,
+                 mixer_hyena=False, mixer_hyena_nogate=False,
+                 mixer_hyena_shortk=False,
                  lattice_fixed_patch=False,
                  msmem=False, lattice_hier=False, seq_col=False,
                  lattice_lru=False, lattice_mingru=False,
@@ -501,6 +503,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # and result suffix below. Causal by construction (per-token
     # routing), so the leak gate passes trivially — it is still
     # run as the Stage 1 gate.
+    # Candidate 131: the nogate / shortk ablations imply the
+    # Hyena mixer (same pattern as mix_mira_real implying
+    # mix_mira in the model) — coerce here so the flags, the
+    # checkpoint prefix and the result JSON all agree.
+    if mixer_hyena_nogate or mixer_hyena_shortk:
+        mixer_hyena = True
     model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                         max_depth=max_depth, push_dim=push_dim,
                         scale_mechanisms=scale_mechanisms,
@@ -546,6 +554,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         mix_hyena=mix_hyena, mix_gmlp=mix_gmlp,
                         mix_s4d=mix_s4d,
                         mix_mira=mix_mira, mix_mira_real=mix_mira_real,
+                        mixer_hyena=mixer_hyena,
+                        mixer_hyena_nogate=mixer_hyena_nogate,
+                        mixer_hyena_shortk=mixer_hyena_shortk,
                         lattice_fixed_patch=lattice_fixed_patch,
                         msmem=msmem, lattice_hier=lattice_hier,
                         seq_col=seq_col,
@@ -639,6 +650,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     elif filler_bottleneck:
         raise ValueError(
             "--filler-bottleneck needs --filler-tokens")
+    # Candidate 131: the bottleneck mask only works on TwoHop
+    # reads — with the Hyena mixer it would silently do nothing,
+    # so refuse the combination instead of running a no-op.
+    if mixer_hyena and filler_bottleneck:
+        raise ValueError(
+            "--filler-bottleneck needs the TwoHop mixer "
+            "(incompatible with --mixer-hyena)")
     model.to(dev)
     pdev = next(model.parameters()).device
     print(f"MODEL DEVICE: {pdev} (requested {dev}) params={model.n_params()} "
@@ -817,6 +835,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-filler"
         if filler_bottleneck:
             prefix += f"-bneck{filler_bottleneck}"
+    # Candidate 131: a mixer-hyena run must never resume from
+    # TwoHop weights (or vice versa) — its own namespace, with
+    # the ablation variants namespaced separately too.
+    if mixer_hyena:
+        prefix += "-mixerhyena"
+        if mixer_hyena_nogate:
+            prefix += "-nogate"
+        if mixer_hyena_shortk:
+            prefix += "-shortk"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -943,6 +970,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             if filler_grad_norm == 0.0:
                 raise RuntimeError(
                     "filler embedding row has exactly zero gradient "
+                    "after step 0 — dead mechanism, refusing to run "
+                    "the screen")
+        if mixer_hyena and step == 0:
+            # Candidate 131 (from the 128 lesson): check the
+            # filter generator is alive on the FIRST step, not
+            # after the screen. A zero-gradient filter MLP is a
+            # dead mechanism — stop and fix the wiring instead of
+            # burning the screen on it.
+            _hgn = []
+            for _mix in model.recall_mixers():
+                for _p in _mix.filter_mlp.parameters():
+                    _hgn.append(float(_p.grad.norm())
+                                if _p.grad is not None else 0.0)
+            print(f"HYENA-GRAD: step-0 filter-MLP grad norms "
+                  f"{['%.3e' % _g for _g in _hgn]}", flush=True)
+            if all(_g == 0.0 for _g in _hgn):
+                raise RuntimeError(
+                    "Hyena filter MLP has exactly zero gradient "
                     "after step 0 — dead mechanism, refusing to run "
                     "the screen")
         for s in scheds:
@@ -1291,6 +1336,31 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         model.ttt_block.mixer, "last_filter_long_frac", None)
     hyena_gate_mean = getattr(model.ttt_block.mixer,
                               "last_hyena_gate_mean", None)
+    # Candidate 131 diagnostics (None on other paths): the Hyena
+    # mixer's filter shape, averaged over the two recall mixers
+    # (same timing as the batch-6 diagnostics above — the last val
+    # batch): 90%-mass effective length, lag-0 mass fraction and
+    # gate activity. Eff len < 4 or lag-0 mass > 80% means the
+    # filter collapsed to a delta and the mechanism did not engage.
+    mixer_hyena_eff_len = None
+    mixer_hyena_lag0_mass = None
+    mixer_hyena_gate_mean = None
+    if mixer_hyena:
+        _effs = [getattr(m, "last_filter_eff_len", None)
+                 for m in model.recall_mixers()]
+        _lag0s = [getattr(m, "last_filter_lag0_mass", None)
+                  for m in model.recall_mixers()]
+        _gates = [getattr(m, "last_hyena_gate_mean", None)
+                  for m in model.recall_mixers()]
+        _effs = [v for v in _effs if v is not None]
+        _lag0s = [v for v in _lag0s if v is not None]
+        _gates = [v for v in _gates if v is not None]
+        mixer_hyena_eff_len = (sum(_effs) / len(_effs)
+                               if _effs else None)
+        mixer_hyena_lag0_mass = (sum(_lag0s) / len(_lag0s)
+                                 if _lag0s else None)
+        mixer_hyena_gate_mean = (sum(_gates) / len(_gates)
+                                 if _gates else None)
     gmlp_mix_len = getattr(model.ttt_block.mixer,
                            "last_mix_len", None)
     gmlp_diag_frac = getattr(model.ttt_block.mixer,
@@ -1690,6 +1760,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mix_s4d": bool(mix_s4d),
         "mix_mira": bool(mix_mira),
         "mix_mira_real": bool(mix_mira_real),
+        "mixer_hyena": bool(mixer_hyena),
+        "mixer_hyena_nogate": bool(mixer_hyena_nogate),
+        "mixer_hyena_shortk": bool(mixer_hyena_shortk),
+        "mixer_hyena_eff_len": mixer_hyena_eff_len,
+        "mixer_hyena_lag0_mass": mixer_hyena_lag0_mass,
+        "mixer_hyena_gate_mean": mixer_hyena_gate_mean,
         "ttt_adaptlr": bool(ttt_adaptlr),
         "ttt_twotime": bool(ttt_twotime),
         "ttt_ntp": bool(ttt_ntp),
@@ -2467,6 +2543,32 @@ if __name__ == "__main__":
                          " the real axis — the real-pole ablation"
                          " the candidate's falsifier requires;"
                          " implies --mix-mira; same parameter count")
+    ap.add_argument("--mixer-hyena", action="store_true",
+                    help="Candidate 131 (Dec 2 2026): replace the"
+                         " TwoHop read mixer in BOTH recall blocks"
+                         " with a HyenaOperator (long implicit"
+                         " convolution + data-controlled gating,"
+                         " Poli et al. arXiv:2302.10866) — the"
+                         " lattice, the TTT state and the perblock"
+                         " readout are untouched, so the screen"
+                         " isolates the mixer; causal by"
+                         " construction (filter a function of lag"
+                         " only, lower-triangular Toeplitz"
+                         " convolution, per-token gate); cannot combine"
+                         " with any TTT swap; off = the TwoHop"
+                         " mixer exactly")
+    ap.add_argument("--mixer-hyena-nogate", action="store_true",
+                    help="Candidate 131 gating ablation (Dec 2"
+                         " 2026): same build as --mixer-hyena but"
+                         " the data-controlled gate is replaced by"
+                         " a constant (convolution only); implies"
+                         " --mixer-hyena; same parameter count")
+    ap.add_argument("--mixer-hyena-shortk", action="store_true",
+                    help="Candidate 131 short-kernel ablation (Dec"
+                         " 2 2026): same build as --mixer-hyena but"
+                         " the long filter is truncated to lag <="
+                         " 8 (a local convolution); implies"
+                         " --mixer-hyena; same parameter count")
     ap.add_argument("--ttt-chunk", type=int, default=16,
                     help="CPU-screen batch 2 (Nov 25 2026): the base"
                          " TTT layer's chunk size (default 16); a"
@@ -3055,6 +3157,9 @@ if __name__ == "__main__":
                  mix_s4d=args.mix_s4d,
                  mix_mira=args.mix_mira,
                  mix_mira_real=args.mix_mira_real,
+                 mixer_hyena=args.mixer_hyena,
+                 mixer_hyena_nogate=args.mixer_hyena_nogate,
+                 mixer_hyena_shortk=args.mixer_hyena_shortk,
                  lattice_fixed_patch=args.lattice_fixed_patch,
                  msmem=args.msmem, lattice_hier=args.lattice_hier,
                  clw=args.clw,
