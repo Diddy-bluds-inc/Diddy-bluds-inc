@@ -254,6 +254,23 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
         fk, fm, filler_id = filler
         _, is_filler = filler_layout(lm.seq_len, fk, fm)
         mass_sum, chance_sum, mass_n = 0.0, 0.0, 0
+    # Candidate 133 copy diagnostics (None when the copy channel
+    # is off): the top-10 frequent tokens from the TRAIN corpus
+    # define the frequent/rare split; the unigram baseline on the
+    # rare split is the share of the most frequent rare token
+    # among rare tokens (the accuracy of always guessing it).
+    copy_diag = None
+    if getattr(model, "copy_channel", 0):
+        _counts = torch.bincount(lm.train, minlength=lm.vocab)
+        _top10 = torch.topk(_counts, 10).indices
+        _rare_counts = _counts.clone()
+        _rare_counts[_top10] = 0
+        copy_diag = {"gate_sum": 0.0, "gate_n": 0,
+                     "correct": 0, "correct_freq": 0,
+                     "correct_rare": 0, "n_freq": 0, "n_rare": 0,
+                     "unigram_rare": float(_rare_counts.max())
+                     / max(int(_rare_counts.sum()), 1),
+                     "top10": _top10}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -264,6 +281,28 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
             logits = _charlm_logits(model, x)
             losses.append(masked_ce(logits, y, mask).item())
             accs.append(masked_acc(logits, y, mask))
+            if copy_diag is not None \
+                    and model.last_p_copy is not None:
+                # Copy accuracy: fraction of positions where the
+                # argmax copy token equals the target, split into
+                # frequent (top-10) vs the rest. The model stashes
+                # last_p_copy (detached) on each charlm_logits
+                # forward; under the copy ablation it is None, so
+                # ablation evals contribute nothing here.
+                _pred = model.last_p_copy.argmax(-1)
+                _m = mask > 0
+                _corr = (_pred == y) & _m
+                _is_freq = torch.isin(y, copy_diag["top10"])
+                copy_diag["correct"] += int(_corr.sum())
+                copy_diag["correct_freq"] += int(
+                    (_corr & _is_freq).sum())
+                copy_diag["correct_rare"] += int(
+                    (_corr & ~_is_freq).sum())
+                copy_diag["n_freq"] += int((_m & _is_freq).sum())
+                copy_diag["n_rare"] += int((_m & ~_is_freq).sum())
+                if model.last_copy_gate is not None:
+                    copy_diag["gate_sum"] += model.last_copy_gate
+                    copy_diag["gate_n"] += 1
             if filler is not None:
                 mixer = model.recall_layers[0].mixer
                 m, c = filler_read_mass(mixer._scores, is_filler)
@@ -285,6 +324,21 @@ def _eval_lm(model, lm, batch, dev, split, filler=None):
     if filler is not None:
         diag["filler_attn_mass"] = filler_mass
         diag["filler_attn_mass_chance"] = filler_chance
+    if copy_diag is not None:
+        _tot = copy_diag["n_freq"] + copy_diag["n_rare"]
+        diag["copy_gate"] = (round(copy_diag["gate_sum"]
+                                   / max(copy_diag["gate_n"], 1), 4)
+                             if copy_diag["gate_n"] else None)
+        diag["copy_acc"] = (round(copy_diag["correct"]
+                                  / max(_tot, 1), 4) if _tot else None)
+        diag["copy_acc_freq"] = (round(copy_diag["correct_freq"]
+                                       / max(copy_diag["n_freq"], 1), 4)
+                                 if copy_diag["n_freq"] else None)
+        diag["copy_acc_rare"] = (round(copy_diag["correct_rare"]
+                                       / max(copy_diag["n_rare"], 1), 4)
+                                 if copy_diag["n_rare"] else None)
+        diag["copy_acc_unigram_rare"] = round(
+            copy_diag["unigram_rare"], 4)
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -333,6 +387,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  ttt_ntp=False, ttt_decay=False, ttt_mheads=False,
                  ttt_surgate=False, ttt_twolevel=0,
                  ttt_twolevel_nogate=False, ttt_chunk=16,
+                 copy_channel=0, copy_channel_leaky=False,
                  mix_hyena=False, mix_gmlp=False, mix_s4d=False,
                  mix_mira=False, mix_mira_real=False,
                  mixer_hyena=False, mixer_hyena_nogate=False,
@@ -554,6 +609,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_twolevel=ttt_twolevel,
                         ttt_twolevel_nogate=ttt_twolevel_nogate,
                         ttt_chunk=ttt_chunk,
+                        copy_channel=copy_channel,
+                        copy_channel_leaky=copy_channel_leaky,
                         mix_hyena=mix_hyena, mix_gmlp=mix_gmlp,
                         mix_s4d=mix_s4d,
                         mix_mira=mix_mira, mix_mira_real=mix_mira_real,
@@ -832,6 +889,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += f"-ttt2lvl{ttt_twolevel}"
         if ttt_twolevel_nogate:
             prefix += "-nogate"
+    # Candidate 133: a copy-channel run must never resume from
+    # non-copy weights (or vice versa) — its own namespace, with
+    # the leaky control namespaced separately too.
+    if copy_channel:
+        prefix += f"-copychan{copy_channel}"
+        if copy_channel_leaky:
+            prefix += "-leaky"
     if griffin:
         prefix += "-griffin"
     if moe:
@@ -1160,6 +1224,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     ab_acc, ab_loss, _ = _eval_lm(model, lm, batch, dev, "val", filler=filler_cfg)
     for blk in model.stack_layers:
         blk.mixer.set_ablate(stack=False)
+    # Candidate 133 copy-off ablation (same trained weights):
+    # force the copy gate to 0 and re-eval valid. The gap
+    # (copy-off val minus full val) must exceed 0.2 ppl or the
+    # channel is decoration — the spec kills the copy-channel
+    # claim even if a screen passes. The gate is restored
+    # immediately after, so later code sees the trained model.
+    copy_off_ab_loss = None
+    if copy_channel:
+        model.set_copy_ablate(True)
+        _, copy_off_ab_loss, _ = _eval_lm(
+            model, lm, batch, dev, "val", filler=filler_cfg)
+        model.set_copy_ablate(False)
+        print(f"COPY-OFF: val ppl "
+              f"{math.exp(copy_off_ab_loss):.4f} vs full "
+              f"{math.exp(val_loss):.4f}", flush=True)
     # Griffin ablation (same trained weights, griffin runs only):
     # bypass the attention block and re-eval valid. If the number
     # barely moves, the attention is dead weight — the premise
@@ -1666,8 +1745,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         _ttt_layer = _ttt_layer + f"+twolevel{ttt_twolevel}"
         if ttt_twolevel_nogate:
             _ttt_layer = _ttt_layer + "+nogate"
-    if lattice_hier:
-        _ttt_layer = _ttt_layer + "+hierlat"
+    # Candidate 133 (Dec 2 2026): the dynamic copy channel —
+    # a soft copy readout over the last W positions, mixed with
+    # the LM head by a learned gate. Rides on the layer label.
+    if copy_channel:
+        _ttt_layer = _ttt_layer + f"+copychan{copy_channel}"
+        if copy_channel_leaky:
+            _ttt_layer = _ttt_layer + "+leaky"
     if seq_col:
         _ttt_layer = _ttt_layer + "+seqcol"
     # CPU-screen batch 5 labels (lattice recurrence / stack action
@@ -1850,6 +1934,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "slow_read_norm": slow_read_norm,
         "fast_read_norm": fast_read_norm,
         "slow_state_norm": slow_state_norm,
+        "copy_channel": int(copy_channel) if copy_channel else 0,
+        "copy_channel_leaky": bool(copy_channel_leaky),
+        "copy_gate": diag.get("copy_gate"),
+        "copy_acc": diag.get("copy_acc"),
+        "copy_acc_freq": diag.get("copy_acc_freq"),
+        "copy_acc_rare": diag.get("copy_acc_rare"),
+        "copy_acc_unigram_rare": diag.get("copy_acc_unigram_rare"),
+        "copy_off_val_perplexity": (
+            float(math.exp(copy_off_ab_loss))
+            if copy_off_ab_loss is not None else None),
+        "copy_off_ablation_gap": (
+            (float(math.exp(copy_off_ab_loss))
+             - float(math.exp(val_loss)))
+            if copy_off_ab_loss is not None else None),
         "lattice_hier": bool(lattice_hier),
         "seq_col": bool(seq_col),
         "lattice_lru": bool(lattice_lru),
@@ -1998,7 +2096,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "") + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3032,6 +3130,16 @@ if __name__ == "__main__":
                          " arXiv:2611.32969); training only, eval"
                          " stays pure next-token CE; 1.0 = off"
                          " (plain CE exactly)")
+    ap.add_argument("--copy-channel", type=int, default=0,
+                    help="candidate 133: dynamic copy channel — a"
+                         " soft copy distribution over the last W"
+                         " hidden states, mixed with the LM head by"
+                         " a learned gate (init g ~= 0.1). 0 = off"
+                         " (the old behaviour exactly)")
+    ap.add_argument("--copy-channel-leaky", action="store_true",
+                    help="candidate 133 Stage 1 control: the copy"
+                         " window looks FORWARD — must FAIL"
+                         " leak-check")
     ap.add_argument("--lattice-iter2", action="store_true",
                     help="CPU-screen batch 7 (Nov 26 2026): run"
                          " the lattice GRU update TWICE per token"
@@ -3211,6 +3319,8 @@ if __name__ == "__main__":
                  ttt_twolevel=args.ttt_twolevel,
                  ttt_twolevel_nogate=args.ttt_twolevel_nogate,
                  ttt_chunk=args.ttt_chunk,
+                 copy_channel=args.copy_channel,
+                 copy_channel_leaky=args.copy_channel_leaky,
                  mix_hyena=args.mix_hyena, mix_gmlp=args.mix_gmlp,
                  mix_s4d=args.mix_s4d,
                  mix_mira=args.mix_mira,
