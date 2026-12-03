@@ -461,6 +461,45 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                        "mid_sum": 0.0, "mid_n": 0,
                        "pb_sum": 0.0, "pb_n": 0,
                        "ot_sum": 0.0, "ot_n": 0}
+    # Candidate 140 bigram diagnostics (None unless the model
+    # carries bigram_embed): eval CE split into high-MI positions
+    # (the pair (x_{t-1}, x_t) is in the top quartile of bigram
+    # mutual information on the TRAIN text) vs low-MI positions
+    # (bottom quartile), plus eval CE on rare-pair positions
+    # (the pair occurs fewer than 10 times in training). MI(a,b)
+    # = log [ P(a,b) / (P(a) P(b)) ] from train counts; pairs
+    # never seen in training have MI -inf (in neither MI split)
+    # and count 0 (in the rare split). Position 0 is excluded
+    # from all three splits (its pair is outside the batch).
+    # The split is attributed to the pair that conditions the
+    # embedding at t — the same pair the modulation reads. The
+    # gate value and the modulation-norm ratio are accumulated
+    # per batch from the model's stash (see _bigram_embedded).
+    # No flag needed: the model carries bigram_embed.
+    bigram_split = None
+    if getattr(model, "bigram_embed", False):
+        _c1 = torch.bincount(lm.train, minlength=lm.vocab).float()
+        _pv = lm.train[:-1].long()
+        _cv = lm.train[1:].long()
+        _bi = torch.bincount(_pv * lm.vocab + _cv,
+                             minlength=lm.vocab * lm.vocab)
+        _bi = _bi.reshape(lm.vocab, lm.vocab).float()
+        _nbi = float(len(lm.train) - 1)
+        _ca = _c1.unsqueeze(1).expand(lm.vocab, lm.vocab)
+        _cb = _c1.unsqueeze(0).expand(lm.vocab, lm.vocab)
+        _mi = torch.full((lm.vocab, lm.vocab), float("-inf"))
+        _nz = _bi > 0
+        _mi[_nz] = torch.log(_bi[_nz] * _nbi
+                             / (_ca[_nz] * _cb[_nz]))
+        _miv = _mi[_nz]
+        bigram_split = {"mi": _mi, "counts": _bi,
+                        "q_lo": torch.quantile(_miv, 0.25),
+                        "q_hi": torch.quantile(_miv, 0.75),
+                        "gate_sum": 0.0, "gate_n": 0,
+                        "mod_sum": 0.0, "mod_n": 0,
+                        "hi_sum": 0.0, "hi_n": 0,
+                        "lo_sum": 0.0, "lo_n": 0,
+                        "rare_sum": 0.0, "rare_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -591,6 +630,41 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         reset_split["ot_sum"] += float(
                             (_ce * _m).sum())
                         reset_split["ot_n"] += int(_m.sum())
+            if bigram_split is not None:
+                # Candidate 140: read the model's stashed gate /
+                # modulation-norm ratio for this batch and split
+                # the CE into high-MI / low-MI / rare-pair
+                # positions by the pair (x_{t-1}, x_t) that
+                # conditions the embedding at t.
+                if model.last_bigram_gate is not None:
+                    bigram_split["gate_sum"] += \
+                        model.last_bigram_gate
+                    bigram_split["gate_n"] += 1
+                if model.last_bigram_mod_norm is not None:
+                    bigram_split["mod_sum"] += \
+                        model.last_bigram_mod_norm
+                    bigram_split["mod_n"] += 1
+                _ce = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    y.reshape(-1),
+                    reduction="none").reshape(y.shape)
+                _m = mask > 0
+                _mi_b = bigram_split["mi"].to(x.device)[
+                    x[:, :-1], x[:, 1:]]
+                _cnt_b = bigram_split["counts"].to(x.device)[
+                    x[:, :-1], x[:, 1:]]
+                _ce1 = _ce[:, 1:]
+                _m1 = _m[:, 1:]
+                _hi = _m1 & (_mi_b >= bigram_split["q_hi"])
+                _lo = _m1 & (_mi_b <= bigram_split["q_lo"])
+                _rare = _m1 & (_cnt_b < 10)
+                bigram_split["hi_sum"] += float((_ce1 * _hi).sum())
+                bigram_split["hi_n"] += int(_hi.sum())
+                bigram_split["lo_sum"] += float((_ce1 * _lo).sum())
+                bigram_split["lo_n"] += int(_lo.sum())
+                bigram_split["rare_sum"] += float(
+                    (_ce1 * _rare).sum())
+                bigram_split["rare_n"] += int(_rare.sum())
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -754,6 +828,29 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         diag["last_reset_midsentence_n"] = reset_split["mid_n"]
         diag["last_reset_postboundary_n"] = reset_split["pb_n"]
         diag["last_reset_other_n"] = reset_split["ot_n"]
+    if bigram_split is not None:
+        def _bg_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_bigram_gate"] = _bg_mean(
+            bigram_split["gate_sum"], bigram_split["gate_n"])
+        diag["last_bigram_mod_norm"] = _bg_mean(
+            bigram_split["mod_sum"], bigram_split["mod_n"])
+        diag["last_bigram_highmi_val"] = (
+            round(float(math.exp(bigram_split["hi_sum"]
+                                 / max(bigram_split["hi_n"], 1))), 4)
+            if bigram_split["hi_n"] else None)
+        diag["last_bigram_lowmi_val"] = (
+            round(float(math.exp(bigram_split["lo_sum"]
+                                 / max(bigram_split["lo_n"], 1))), 4)
+            if bigram_split["lo_n"] else None)
+        diag["last_bigram_rarepair_val"] = (
+            round(float(math.exp(bigram_split["rare_sum"]
+                                 / max(bigram_split["rare_n"], 1))), 4)
+            if bigram_split["rare_n"] else None)
+        diag["last_bigram_highmi_n"] = bigram_split["hi_n"]
+        diag["last_bigram_lowmi_n"] = bigram_split["lo_n"]
+        diag["last_bigram_rarepair_n"] = bigram_split["rare_n"]
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -825,6 +922,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  act_diag=False,
                  state_reset=False, state_reset_noreset=False,
                  state_reset_leaky=False,
+                 bigram_embed=False, bigram_embed_nogate=False,
+                 bigram_embed_leaky=False,
                  pkm=False, clw=False,
                  chunk_retrieval=False,
                  lattice_film=False, lattice_headread=False,
@@ -1051,6 +1150,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         state_reset=state_reset,
                         state_reset_noreset=state_reset_noreset,
                         state_reset_leaky=state_reset_leaky,
+                        bigram_embed=bigram_embed,
+                        bigram_embed_nogate=bigram_embed_nogate,
+                        bigram_embed_leaky=bigram_embed_leaky,
                         ttt_chunk=ttt_chunk,
                         copy_channel=copy_channel,
                         copy_channel_leaky=copy_channel_leaky,
@@ -1377,6 +1479,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-reset"
         if state_reset_leaky:
             prefix += "-leaky"
+    # Candidate 140: a bigram-embed run must never resume from
+    # control weights (or vice versa) — its own namespace, with
+    # the leaky control namespaced separately too. The
+    # --bigram-embed-nogate ablation shares the bigram namespace
+    # (same build as the full model — the gate is present but
+    # zeroed, so it IS the control).
+    if bigram_embed:
+        prefix += "-bigram"
+        if bigram_embed_leaky:
+            prefix += "-leaky"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
     if filler_tokens is not None:
@@ -1619,6 +1731,34 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                     "state-reset gate has exactly zero gradient "
                     "after step 0 — dead mechanism, refusing to "
                     "run the screen")
+        if bigram_embed and not bigram_embed_nogate and step == 0:
+            # Candidate 140 (from the 128 lesson): check the pair
+            # MLP and the modulation gate are alive on the FIRST
+            # step. The gate starts at 0.05 (not zero, so it
+            # carries gradient from step 0) and the MLP is
+            # default-init (nonzero), so exactly zero here means
+            # the wiring is dead (e.g. the modulation was never
+            # added to the embedding) — stop and fix it instead
+            # of burning the screen on it. Skipped under
+            # --bigram-embed-nogate: the ablation intentionally
+            # zeroes the gate, so its gradient is zero by design.
+            _m1w = model.bigram_mlp1.weight
+            _m2w = model.bigram_mlp2.weight
+            _bg = model.bigram_gate
+            _m1gn = float(_m1w.grad.norm()) \
+                if _m1w.grad is not None else 0.0
+            _m2gn = float(_m2w.grad.norm()) \
+                if _m2w.grad is not None else 0.0
+            _bgg = float(_bg.grad) \
+                if _bg.grad is not None else 0.0
+            print(f"BIGRAM-GRAD: step-0 mlp1 grad norm {_m1gn:.3e} "
+                  f"mlp2 grad norm {_m2gn:.3e} gate grad {_bgg:.3e}",
+                  flush=True)
+            if _m1gn == 0.0 and _m2gn == 0.0 and _bgg == 0.0:
+                raise RuntimeError(
+                    "bigram pair MLP / gate has exactly zero "
+                    "gradient after step 0 — dead mechanism, "
+                    "refusing to run the screen")
         for s in scheds:
             s.step()
         if optim == "adamw":
@@ -2661,6 +2801,27 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "last_reset_postboundary_n": diag.get(
             "last_reset_postboundary_n"),
         "last_reset_other_n": diag.get("last_reset_other_n"),
+        # Candidate 140 (bigram-conditioned embeddings): the
+        # spec's diagnostics, from the final val eval's diag —
+        # the modulation gate value and the modulation norm
+        # relative to the base embedding norm, and eval val split
+        # into high-MI / low-MI bigram positions and rare-pair
+        # positions, with the position counts so the driver can
+        # verify the splits are populated. None on non-bigram
+        # runs.
+        "bigram_embed": bool(bigram_embed),
+        "bigram_embed_nogate": bool(bigram_embed_nogate),
+        "bigram_embed_leaky": bool(bigram_embed_leaky),
+        "last_bigram_gate": diag.get("last_bigram_gate"),
+        "last_bigram_mod_norm": diag.get("last_bigram_mod_norm"),
+        "last_bigram_highmi_val": diag.get("last_bigram_highmi_val"),
+        "last_bigram_lowmi_val": diag.get("last_bigram_lowmi_val"),
+        "last_bigram_rarepair_val": diag.get(
+            "last_bigram_rarepair_val"),
+        "last_bigram_highmi_n": diag.get("last_bigram_highmi_n"),
+        "last_bigram_lowmi_n": diag.get("last_bigram_lowmi_n"),
+        "last_bigram_rarepair_n": diag.get(
+            "last_bigram_rarepair_n"),
         "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
@@ -2756,7 +2917,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3961,6 +4122,24 @@ if __name__ == "__main__":
                          " the chunk output mixes in the"
                          " post-update read; must FAIL the gate"
                          " (needs --state-reset)")
+    ap.add_argument("--bigram-embed", action="store_true",
+                    help="Candidate 140 (bigram-conditioned input"
+                         " embeddings): e(c_t) + g * MLP(e(c_{t-1}),"
+                         " e(c_t)), a shared two-layer MLP (2d -> d"
+                         " -> d, GELU) over the concatenated pair"
+                         " embeddings with a learned scalar gate"
+                         " (init 0.05) and a learned BOS embedding"
+                         " at t=0; off = the old build exactly")
+    ap.add_argument("--bigram-embed-nogate", action="store_true",
+                    help="Candidate 140 ablation: same build, the"
+                         " modulation gate forced to 0 — must"
+                         " reproduce the control bit-identically"
+                         " (needs --bigram-embed)")
+    ap.add_argument("--bigram-embed-leaky", action="store_true",
+                    help="Candidate 140 leak-gate control: the"
+                         " modulation reads the pair (c_t, c_{t+1})"
+                         " — future information; must FAIL the gate"
+                         " (needs --bigram-embed)")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -4158,5 +4337,8 @@ if __name__ == "__main__":
                  state_reset=args.state_reset,
                  state_reset_noreset=args.state_reset_noreset,
                  state_reset_leaky=args.state_reset_leaky,
+                 bigram_embed=args.bigram_embed,
+                 bigram_embed_nogate=args.bigram_embed_nogate,
+                 bigram_embed_leaky=args.bigram_embed_leaky,
                  filler_tokens=args.filler_tokens,
                  filler_bottleneck=args.filler_bottleneck)
