@@ -50,6 +50,7 @@ import torch.nn.functional as F
 
 import checkpoint
 from comp85 import Comp85Model
+from looped import LoopedTransformerModel
 from mamba3_hybrid import Mamba3HybridModel
 from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, LM_VOCAB, RESULTS,
                    _make_lm, masked_acc, masked_ce)
@@ -535,6 +536,20 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                        "range_sum": 0.0, "range_n": 0,
                        "rank_sum": 0.0, "rank_n": 0,
                        "denom_sum": 0.0, "denom_n": 0}
+    # Candidate 144 looped-transformer diagnostics (None unless
+    # the model is the looped trunk): mean recursion-1 CE and
+    # mean shared-cache attention mass over the eval batches,
+    # from the model's stash (see
+    # LoopedTransformerModel.lpt_diag — the stash refreshes on
+    # every charlm_logits forward; the rec1 CE is computed here
+    # from the stashed detached rec1 logits with the same
+    # masked_ce as the main loss, so rec1 val is exactly
+    # comparable to the last-recursion val). No flag needed: the
+    # model carries looped=True.
+    lpt_split = None
+    if getattr(model, "looped", False):
+        lpt_split = {"rec1_sum": 0.0, "rec1_n": 0,
+                     "mass_sum": 0.0, "mass_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -750,6 +765,20 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         mlstm_split["denom_sum"] += \
                             _ml["last_mlstm_denom_mean"]
                         mlstm_split["denom_n"] += 1
+            if lpt_split is not None:
+                # Candidate 144: read the model's stashed
+                # recursion-1 logits and shared mass for this
+                # batch — the rec1 CE uses the same masked_ce
+                # (same y, same mask) as the main loss.
+                _lp = model.lpt_diag()
+                if _lp["last_lpt_rec1_logits"] is not None:
+                    lpt_split["rec1_sum"] += float(masked_ce(
+                        _lp["last_lpt_rec1_logits"], y, mask))
+                    lpt_split["rec1_n"] += 1
+                if _lp["last_lpt_shared_mass"] is not None:
+                    lpt_split["mass_sum"] += \
+                        _lp["last_lpt_shared_mass"]
+                    lpt_split["mass_n"] += 1
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -966,6 +995,28 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             mlstm_split["rank_sum"], mlstm_split["rank_n"])
         diag["last_mlstm_denom_mean"] = _ml_mean(
             mlstm_split["denom_sum"], mlstm_split["denom_n"])
+    if lpt_split is not None:
+        # Candidate 144: recursion-1 val (exp of the mean rec1
+        # CE over the eval batches), the last-recursion val
+        # (exp of the mean main loss — the same number as the
+        # run's val perplexity, recorded here so the
+        # refinement gap rec1-vs-last is a same-eval
+        # comparison), and the mean shared-cache attention mass.
+        # rec1 val is None only if no rec1 logits were stashed
+        # (never on the looped path); shared mass is None at
+        # R=1 or in the unshared ablation, where no shared read
+        # happens.
+        def _lpt_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_lpt_rec1_val"] = (
+            round(float(math.exp(lpt_split["rec1_sum"]
+                                 / max(lpt_split["rec1_n"], 1))), 4)
+            if lpt_split["rec1_n"] else None)
+        diag["last_lpt_last_val"] = round(
+            float(math.exp(sum(losses) / len(losses))), 4)
+        diag["last_lpt_shared_mass"] = _lpt_mean(
+            lpt_split["mass_sum"], lpt_split["mass_n"])
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -1045,6 +1096,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  mamba3_hybrid=False, mamba3_state=64, mamba3_mimo=1,
                  swa_window=256, mamba3_ssm_only=False,
                  mamba3_swa_only=False, mamba3_leaky=False,
+                 looped_R=0, looped_layers=4, looped_window=64,
+                 looped_shared=False, looped_leaky=False,
                  diff_attention=False, coupled_qk=False,
                  diffqk_off=False, diffqk_leaky=False,
                  pkm=False, clw=False,
@@ -1287,6 +1340,33 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         raise ValueError(
             "--mamba3-ssm-only / --mamba3-swa-only / "
             "--mamba3-leaky need --mamba3-hybrid")
+    elif looped_R > 0:
+        # Candidate 144 (looped transformer with shared memory,
+        # Dec 3 2026): a pure replacement trunk — when
+        # --looped-R is given, build the looped model INSTEAD
+        # of Comp85Model (no lattice / TTT / stack / recall
+        # column at all). --looped-R 0 (the default) is the
+        # comp101 path exactly, so a bare trainer run is
+        # unchanged. The leaky control needs the looped flag.
+        if lattice or causal_ttt:
+            raise ValueError(
+                "--looped-R is a pure replacement trunk — do "
+                "not combine it with --lattice / --causal-ttt")
+        if diff_attention or coupled_qk or diffqk_off \
+                or diffqk_leaky:
+            raise ValueError(
+                "--looped-R is a pure replacement trunk — do "
+                "not combine it with --diff-attention / "
+                "--coupled-qk")
+        model = LoopedTransformerModel(
+            d=d, vocab=vocab, n_layers=looped_layers,
+            n_heads=4, n_recursions=looped_R,
+            window=looped_window, shared=looped_shared,
+            leaky=looped_leaky)
+    elif looped_leaky:
+        raise ValueError(
+            "--looped-leaky needs --looped-R (the looped model "
+            "whose recursion-1 attention it unmasks)")
     else:
         model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
                             max_depth=max_depth, push_dim=push_dim,
@@ -1741,6 +1821,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             prefix += "-sigmoid"
         if mlstm_leaky:
             prefix += "-leaky"
+    # Candidate 144: a looped run must never resume from control
+    # weights (or vice versa) — its own namespace, with the
+    # ablation variants namespaced separately too. The unshared
+    # ablation and the R=1 control share the full model's build
+    # (same params, mechanism changed in the forward pass) but
+    # get their own suffixes so a resumed run can never silently
+    # swap recursions; the leaky control gets its own suffix.
+    if looped_R > 0:
+        prefix += "-looped"
+        prefix += f"-r{looped_R}"
+        if not looped_shared:
+            prefix += "-noshared"
+        if looped_leaky:
+            prefix += "-leaky"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -2057,18 +2151,22 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 "val_ppl": round(float(math.exp(vloss)), 4),
                 "train_loss": round(float(sum(losses[-50:])
                                           / len(losses[-50:])), 4),
-                "layer0_mean_depth": vdiag["layer0_mean_depth"],
-                "layer1_mean_depth": vdiag["layer1_mean_depth"],
-                "layer0_push_rate": vdiag["layer0_push_rate"],
-                "layer1_push_rate": vdiag["layer1_push_rate"],
-                "layer0_pop_rate": vdiag["layer0_pop_rate"],
-                "layer1_pop_rate": vdiag["layer1_pop_rate"],
+                # Candidate 144: the looped / mamba3 replacement
+                # trunks have no stack layers, so _eval_lm stashes
+                # no per-layer depth keys — .get (None) instead of
+                # a KeyError. Comp101 runs still populate them.
+                "layer0_mean_depth": vdiag.get("layer0_mean_depth"),
+                "layer1_mean_depth": vdiag.get("layer1_mean_depth"),
+                "layer0_push_rate": vdiag.get("layer0_push_rate"),
+                "layer1_push_rate": vdiag.get("layer1_push_rate"),
+                "layer0_pop_rate": vdiag.get("layer0_pop_rate"),
+                "layer1_pop_rate": vdiag.get("layer1_pop_rate"),
             })
             print(f"eval step {step + 1} val_ppl "
                   f"{math.exp(vloss):.3f} train_loss "
                   f"{eval_history[-1]['train_loss']:.3f} "
-                  f"layer0_depth {vdiag['layer0_mean_depth']} "
-                  f"layer1_depth {vdiag['layer1_mean_depth']}",
+                  f"layer0_depth {vdiag.get('layer0_mean_depth')} "
+                  f"layer1_depth {vdiag.get('layer1_mean_depth')}",
                   flush=True)
         if step % 250 == 0:
             print(f"step {step} loss {loss.item():.3f} tau {tau:.2f}",
@@ -3143,6 +3241,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_mlstm_state_rank"),
         "last_mlstm_denom_mean": diag.get(
             "last_mlstm_denom_mean"),
+        # Candidate 144 (looped transformer with shared memory):
+        # the config flags and the eval per-recursion diagnostics
+        # (recursion-1 val vs last-recursion val from the final
+        # val eval, and the mean shared-cache attention mass).
+        # None on non-looped runs; shared mass is None at R=1
+        # or in the unshared ablation (no shared read happens).
+        "looped_R": looped_R if looped_R > 0 else None,
+        "looped_layers": looped_layers if looped_R > 0 else None,
+        "looped_window": looped_window if looped_R > 0 else None,
+        "looped_shared": bool(looped_shared) if looped_R > 0 else None,
+        "looped_leaky": bool(looped_leaky),
+        "last_lpt_rec1_val": diag.get("last_lpt_rec1_val"),
+        "last_lpt_last_val": diag.get("last_lpt_last_val"),
+        "last_lpt_shared_mass": diag.get("last_lpt_shared_mass"),
         "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
@@ -3246,7 +3358,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; LEAKY control" if mlstm_leaky else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -4547,6 +4659,37 @@ if __name__ == "__main__":
                          " window looks FORWARD (j in (t, t+W]) —"
                          " must FAIL the gate (needs"
                          " --mamba3-hybrid)")
+    ap.add_argument("--looped-R", type=int, default=0,
+                    help="Candidate 144 (looped transformer with"
+                         " shared memory): the shared L-layer"
+                         " stack is applied R times to the same"
+                         " sequence (a pure replacement trunk —"
+                         " no lattice / TTT / stack / recall"
+                         " column). 0 = off (the comp101 path"
+                         " exactly); 2 is the screen default;"
+                         " 1 is the plain-transformer base stack"
+                         " (the no-loop control)")
+    ap.add_argument("--looped-layers", type=int, default=4,
+                    help="Candidate 144: shared stack depth L"
+                         " (spec 4-6, default 4)")
+    ap.add_argument("--looped-window", type=int, default=64,
+                    help="Candidate 144: the prediction"
+                         " recursions' own sliding window omega"
+                         " in characters (default 64)")
+    ap.add_argument("--looped-shared", action="store_true",
+                    help="Candidate 144: recursions 2..R read"
+                         " the shared cache written by recursion"
+                         " 1 plus their own window (lpt). Off ="
+                         " the unshared looped transformer lt"
+                         " (each recursion writes its own full"
+                         " cache)")
+    ap.add_argument("--looped-leaky", action="store_true",
+                    help="Candidate 144 leak-gate control:"
+                         " recursion-1 attention is non-causal,"
+                         " so the shared cache carries future"
+                         " information into later recursions —"
+                         " must FAIL the gate (needs"
+                         " --looped-R)")
     ap.add_argument("--diff-attention", action="store_true",
                     help="Candidate 142 (differential attention):"
                          " one extra causal attention block at the"
@@ -4790,6 +4933,11 @@ if __name__ == "__main__":
                  mamba3_ssm_only=args.mamba3_ssm_only,
                  mamba3_swa_only=args.mamba3_swa_only,
                  mamba3_leaky=args.mamba3_leaky,
+                 looped_R=args.looped_R,
+                 looped_layers=args.looped_layers,
+                 looped_window=args.looped_window,
+                 looped_shared=args.looped_shared,
+                 looped_leaky=args.looped_leaky,
                  diff_attention=args.diff_attention,
                  coupled_qk=args.coupled_qk,
                  diffqk_off=args.diffqk_off,
