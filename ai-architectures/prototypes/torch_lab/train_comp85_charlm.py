@@ -656,7 +656,9 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
     if getattr(model, "hyperconn_n", 0):
         hyperconn_split = {"cos_sum": 0.0, "cos_n": 0,
                            "shares_sum": None, "shares_n": 0,
-                           "b_sum": 0.0, "b_n": 0}
+                           "b_sum": 0.0, "b_n": 0,
+                           "gain_sum": 0.0, "gain_n": 0,
+                           "gain_raw_sum": 0.0, "gain_raw_n": 0}
     # Candidate 144 looped-transformer diagnostics (None unless
     # the model is the looped trunk): mean recursion-1 CE and
     # mean shared-cache attention mass over the eval batches,
@@ -965,6 +967,15 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         hyperconn_split["b_sum"] += \
                             _hc["last_hc_b_offdiag"]
                         hyperconn_split["b_n"] += 1
+                    if _hc["last_hc_composite_gain"] is not None:
+                        hyperconn_split["gain_sum"] += \
+                            _hc["last_hc_composite_gain"]
+                        hyperconn_split["gain_n"] += 1
+                    if _hc["last_hc_composite_gain_raw"] \
+                            is not None:
+                        hyperconn_split["gain_raw_sum"] += \
+                            _hc["last_hc_composite_gain_raw"]
+                        hyperconn_split["gain_raw_n"] += 1
             if lpt_split is not None:
                 # Candidate 144: read the model's stashed
                 # recursion-1 logits and shared mass for this
@@ -1243,6 +1254,12 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             diag["last_hc_read_shares"] = None
         diag["last_hc_b_offdiag"] = _hc_mean(
             hyperconn_split["b_sum"], hyperconn_split["b_n"])
+        diag["last_hc_composite_gain"] = _hc_mean(
+            hyperconn_split["gain_sum"],
+            hyperconn_split["gain_n"])
+        diag["last_hc_composite_gain_raw"] = _hc_mean(
+            hyperconn_split["gain_raw_sum"],
+            hyperconn_split["gain_raw_n"])
     if lpt_split is not None:
         # Candidate 144: recursion-1 val (exp of the mean rec1
         # CE over the eval batches), the last-recursion val
@@ -1329,6 +1346,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  hgrn2_flat=False, hgrn2_vector=False,
                  hgrn2_leaky=False,
                  hyperconn_n=0, hyperconn_leaky=False,
+                 hyperconn_mhc=False, hyperconn_mhc_identity=False,
                  lattice_fixed_patch=False,
                  msmem=False, lattice_hier=False, seq_col=False,
                  lattice_lru=False, lattice_mingru=False,
@@ -1556,7 +1574,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # Candidate 146: the leaky control implies n=4 when no
     # --hyperconn-n is given (same pattern as the hgrn2 /
     # mlstm leaky flags; the model does the same).
-    if hyperconn_leaky and not hyperconn_n:
+    # Candidate 152: --hyperconn-mhc and
+    # --hyperconn-mhc-identity imply n=4 the same way.
+    if (hyperconn_leaky or hyperconn_mhc
+            or hyperconn_mhc_identity) and not hyperconn_n:
         hyperconn_n = 4
     # Candidate 134: --mtp-lambda implies mtp mode with the t+4
     # second head; --mtp alone keeps the batch-7 t+2/t+3 mode.
@@ -1719,6 +1740,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                             hgrn2_leaky=hgrn2_leaky,
                             hyperconn_n=hyperconn_n,
                             hyperconn_leaky=hyperconn_leaky,
+                            hyperconn_mhc=hyperconn_mhc,
+                            hyperconn_mhc_identity=(
+                                hyperconn_mhc_identity),
                             lattice_fixed_patch=lattice_fixed_patch,
                             msmem=msmem, lattice_hier=lattice_hier,
                             seq_col=seq_col,
@@ -2151,6 +2175,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # silently swap the stream count.
     if hyperconn_n:
         prefix += f"-hyperconn{hyperconn_n}"
+        if hyperconn_mhc:
+            prefix += "-mhc"
+        if hyperconn_mhc_identity:
+            prefix += "-mhc-identity"
         if hyperconn_leaky:
             prefix += "-leaky"
     # Candidate 144: a looped run must never resume from control
@@ -3346,6 +3374,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "hgrn2_leaky": bool(hgrn2_leaky),
         "hyperconn_n": int(hyperconn_n) if hyperconn_n else None,
         "hyperconn_leaky": bool(hyperconn_leaky),
+        "hyperconn_mhc": bool(hyperconn_mhc),
+        "hyperconn_mhc_identity": bool(hyperconn_mhc_identity),
         "ttt_adaptlr": bool(ttt_adaptlr),
         "ttt_twotime": bool(ttt_twotime),
         "ttt_ntp": bool(ttt_ntp),
@@ -3635,6 +3665,17 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_hc_stream_cosine"),
         "last_hc_read_shares": diag.get("last_hc_read_shares"),
         "last_hc_b_offdiag": diag.get("last_hc_b_offdiag"),
+        # Candidate 152 (mHC): the composite gain (paper §3.1
+        # Amax Gain Magnitude on the per-column product of the
+        # effective res matrices) and its raw counterpart (the
+        # same quantity on the pre-projection B), from the
+        # final val eval. For doubly-stochastic B_eff the gain
+        # is exactly 1.0 by construction; the raw gain is the
+        # unconstrained comparison on the same weights.
+        "last_hc_composite_gain": diag.get(
+            "last_hc_composite_gain"),
+        "last_hc_composite_gain_raw": diag.get(
+            "last_hc_composite_gain_raw"),
         # Candidate 144 (looped transformer with shared memory):
         # the config flags and the eval per-recursion diagnostics
         # (recursion-1 val vs last-recursion val from the final
@@ -3752,7 +3793,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)" if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)" if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; mHC manifold constraints (cand 152: sigmoid pre, 2*sigmoid post, Sinkhorn doubly-stochastic res)" if hyperconn_mhc else "") + ("; mHC H^res=identity ablation (cand 152)" if hyperconn_mhc_identity else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -4561,6 +4602,25 @@ if __name__ == "__main__":
                          " the gate sees a read-path leak). Implies"
                          " --hyperconn-n 4 when no --hyperconn-n"
                          " is given")
+    ap.add_argument("--hyperconn-mhc", action="store_true",
+                    help="Candidate 152 (Dec 3 2026): mHC "
+                         "manifold-constrained hyper-connections "
+                         "(DeepSeek arXiv:2512.24880) — the paper's"
+                         " Eq. 8 projections on the same raw a_r /"
+                         " a_w / B as 146: read = sigmoid(a_r) in"
+                         " (0,1), write = 2*sigmoid(a_w) in (0,2),"
+                         " mixing = Sinkhorn-Knopp(exp(B), 20"
+                         " iters) doubly stochastic. Adds no"
+                         " parameters. Implies --hyperconn-n 4"
+                         " when no --hyperconn-n is given")
+    ap.add_argument("--hyperconn-mhc-identity", action="store_true",
+                    help="Candidate 152 kill-ablation: H^res fixed"
+                         " to the identity matrix with the mHC"
+                         " pre/post sigmoid mappings still on. If"
+                         " this matches full mHC the constraint is"
+                         " not the ingredient. Implies the pre/post"
+                         " constraint and --hyperconn-n 4 when no"
+                         " --hyperconn-n is given")
     ap.add_argument("--ttt-chunk", type=int, default=16,
                     help="CPU-screen batch 2 (Nov 25 2026): the base"
                          " TTT layer's chunk size (default 16); a"
@@ -5412,6 +5472,8 @@ if __name__ == "__main__":
                  hgrn2_leaky=args.hgrn2_leaky,
                  hyperconn_n=args.hyperconn_n,
                  hyperconn_leaky=args.hyperconn_leaky,
+                 hyperconn_mhc=args.hyperconn_mhc,
+                 hyperconn_mhc_identity=args.hyperconn_mhc_identity,
                  lattice_fixed_patch=args.lattice_fixed_patch,
                  msmem=args.msmem, lattice_hier=args.lattice_hier,
                  clw=args.clw,
