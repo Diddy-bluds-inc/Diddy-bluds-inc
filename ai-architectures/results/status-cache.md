@@ -16,9 +16,9 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- cpu-screen-141-preview-seq64-seed0.json: charlm steps=200 acc=0.005
 - cpu-screen-141-preview-swaonly-smoke30.json: charlm steps=30 acc=0.269
 - cpu-screen-141-preview-ssmonly-smoke30.json: charlm steps=30 acc=0.282
-- cpu-screen-141-preview-seq64-seed0.json: charlm steps=200 acc=0.005
 - cpu-screen-141-mamba3-smoke30.json: charlm steps=30 acc=0.279
 - cpu-screen-141-ctrl-smoke30.json: charlm steps=30 acc=0.294
 - cpu-screen-140-nogate-seq256-seed1.json: charlm steps=200 acc=0.436
