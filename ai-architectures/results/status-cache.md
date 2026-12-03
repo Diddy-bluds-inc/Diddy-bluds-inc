@@ -16,10 +16,10 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
-- cpu-screen-150-enconly-smoke30-driver.json: charlm steps=30 acc=0.308
-- cpu-screen-150-hnet-ctrl-smoke30-driver.json: charlm steps=30 acc=0.287
-- cpu-screen-150-hgrn2-smoke30-driver2.json: charlm steps=30 acc=0.295
 - cpu-screen-150-hgrn2-smoke30-driver.json: charlm steps=30 acc=0.295
+- cpu-screen-150-hnet-ctrl-smoke30-driver.json: charlm steps=30 acc=0.287
+- cpu-screen-150-enconly-smoke30-driver.json: charlm steps=30 acc=0.308
+- cpu-screen-150-hgrn2-smoke30-driver2.json: charlm steps=30 acc=0.295
 - verify-150-regress145-smoke30.json: charlm steps=30 acc=0.295
 - verify-150-vector-smoke30.json: charlm steps=30 acc=0.263
 - verify-150-enconly-smoke30.json: charlm steps=30 acc=0.310
