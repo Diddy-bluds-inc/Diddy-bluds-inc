@@ -80,12 +80,30 @@ class Muon(torch.optim.Optimizer):
     groups); lr is per param-group. Nesterov momentum, then
     orthogonalise, then scale by sqrt(max(1, rows/cols)) — the
     standard formulation. No weight decay here; the AdamW group
-    carries wd for the non-matrix params."""
+    carries wd for the non-matrix params.
+
+    Candidate 147 diagnostics (stashed on the optimiser for the
+    result JSON): `last_ns_residual` — mean orthogonalisation
+    error of the Newton-Schulz output at the last step, ||X^T X -
+    I||_F / sqrt(n) for tall X (||X X^T - I||_F / sqrt(m) for
+    wide X), which is 0 for an exactly (semi-)orthogonal update
+    and should be < 1e-2 after 5 iterations; `first_muon_update_
+    norm_sq` / `first_adamw_update_norm_sq` — the squared norms
+    of the Muon update and of the AdamW-equivalent update (same
+    grads, lr `adamw_lr`, step-0 bias-corrected m-hat = g, v-hat
+    = g^2, i.e. lr * g / (|g| + eps)) on the same params at step
+    0, so the trainer can report their ratio. The ratio uses the
+    NOMINAL Muon lr (group["initial_lr"]), not the warmed-up
+    step-0 lr — see the step() comment. `adamw_lr` is
+    diagnostic-only; it never changes the Muon update."""
     def __init__(self, params, lr=0.02, momentum=0.95, nesterov=True,
-                 ns_steps=5):
+                 ns_steps=5, adamw_lr=None):
         defaults = dict(lr=lr, momentum=momentum, nesterov=nesterov,
-                        ns_steps=ns_steps)
+                        ns_steps=ns_steps, adamw_lr=adamw_lr)
         super().__init__(params, defaults)
+        self.last_ns_residual = None
+        self.first_muon_update_norm_sq = None
+        self.first_adamw_update_norm_sq = None
 
     @torch.no_grad()
     def step(self, closure=None):
@@ -93,6 +111,7 @@ class Muon(torch.optim.Optimizer):
         if closure is not None:
             with torch.enable_grad():
                 loss = closure()
+        residuals = []
         for group in self.param_groups:
             for p in group["params"]:
                 if p.grad is None:
@@ -101,15 +120,71 @@ class Muon(torch.optim.Optimizer):
                 assert g.ndim == 2, \
                     f"Muon got non-2D param {tuple(g.shape)}"
                 state = self.state[p]
-                if "momentum_buffer" not in state:
+                first_step = "momentum_buffer" not in state
+                if first_step:
                     state["momentum_buffer"] = torch.zeros_like(g)
                 buf = state["momentum_buffer"]
                 buf.mul_(group["momentum"]).add_(g)
                 upd = (g.add(buf, alpha=group["momentum"])
                        if group["nesterov"] else buf)
                 upd = _newton_schulz5(upd, steps=group["ns_steps"])
-                upd *= max(1, g.size(0) / g.size(1)) ** 0.5
+                # NS residual BEFORE the width scaling below: the
+                # scaling (sqrt(max(1, m/n))) deliberately makes a
+                # tall update non-orthonormal, so the residual is
+                # measured on the raw NS output. Tall (m >= n):
+                # columns should be orthonormal; wide (m < n):
+                # rows should be.
+                if upd.size(0) >= upd.size(1):
+                    _gram = upd.T @ upd
+                    _eye = torch.eye(upd.size(1), device=upd.device,
+                                     dtype=upd.dtype)
+                    residuals.append(float(
+                        (_gram - _eye).norm()
+                        / (upd.size(1) ** 0.5)))
+                else:
+                    _gram = upd @ upd.T
+                    _eye = torch.eye(upd.size(0), device=upd.device,
+                                     dtype=upd.dtype)
+                    residuals.append(float(
+                        (_gram - _eye).norm()
+                        / (upd.size(0) ** 0.5)))
+                _scale = max(1, g.size(0) / g.size(1)) ** 0.5
+                if first_step and group.get("adamw_lr") is not None:
+                    # Step-0 update-norm ratio inputs, on the same
+                    # (clipped) grads the Muon update sees: the
+                    # Muon update is lr * _scale * NS(g); the
+                    # AdamW-equivalent step-0 update is adamw_lr
+                    # * g / (|g| + eps) (bias correction makes
+                    # m-hat = g and v-hat = g^2 at step 0, so the
+                    # betas drop out). Recorded once, at step 0.
+                    # The Muon lr here is the NOMINAL lr
+                    # (group["initial_lr"], set by the scheduler
+                    # at construction): the trainer warms up from
+                    # 0.01x base, so group["lr"] at step 0 is
+                    # 100x below nominal and would shrink the
+                    # ratio by 100x (measured 0.0038 before this
+                    # fix — the ratio is defined at the nominal
+                    # lrs, not the warmed-up step-0 lr). Without
+                    # a scheduler there is no initial_lr and the
+                    # current lr is the nominal one.
+                    _muon_lr = group.get("initial_lr",
+                                         group["lr"])
+                    _muon_sq = float(
+                        (_muon_lr * _scale * upd).norm() ** 2)
+                    _adamw_sq = float(
+                        (group["adamw_lr"] * g
+                         / (g.abs() + 1e-8)).norm() ** 2)
+                    self.first_muon_update_norm_sq = (
+                        (self.first_muon_update_norm_sq or 0.0)
+                        + _muon_sq)
+                    self.first_adamw_update_norm_sq = (
+                        (self.first_adamw_update_norm_sq or 0.0)
+                        + _adamw_sq)
+                upd *= _scale
                 p.add_(upd, alpha=-group["lr"])
+        if residuals:
+            self.last_ns_residual = (sum(residuals)
+                                     / len(residuals))
         return loss
 
 
@@ -1143,7 +1218,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  scale_mechanisms=False, optim="adamw", muon_lr=0.02,
                  base_lr=None, eval_every=None, model_name=None,
                  result_name=None, resume=False, ckpt_interval=500,
-                 stop_after=None,
+                 stop_after=None, muon_momentum=0.95, muon_ns_steps=5,
                  muon_mech_lr=0.02, lattice=False, causal_ttt=False,
                  ttt_deltanet=False, ttt_gdn2=False, ttt_march=False,
                  ttt_focus=False, ttt_hyperloop=False,
@@ -1684,8 +1759,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     scheds = []
     if optim == "muon":
         trunk, mech, rest = _split_muon_params(model)
-        muon_opt_trunk = Muon(trunk, lr=muon_lr)
-        muon_opt_mech = Muon(mech, lr=muon_mech_lr)
+        muon_opt_trunk = Muon(trunk, lr=muon_lr,
+                              momentum=muon_momentum,
+                              ns_steps=muon_ns_steps, adamw_lr=base_lr)
+        muon_opt_mech = Muon(mech, lr=muon_mech_lr,
+                             momentum=muon_momentum,
+                             ns_steps=muon_ns_steps, adamw_lr=base_lr)
         adamw_opt = torch.optim.AdamW(rest, lr=base_lr, weight_decay=0.01,
                                       betas=(0.9, beta2))
         cos_steps = max(1, steps - warmup_steps)
@@ -3095,10 +3174,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "optim": optim,
         "muon_lr": muon_lr if optim == "muon" else None,
         "muon_mech_lr": muon_mech_lr if optim == "muon" else None,
+        "muon_momentum": muon_momentum if optim == "muon" else None,
+        "muon_ns_steps": muon_ns_steps if optim == "muon" else None,
         "base_lr": base_lr if optim == "muon" else None,
         "eval_every": eval_every,
         "eval_history": eval_history,
         "val_ppl_by_step": val_ppl_by_step,
+        # Candidate 147: val at step 100 (the sample-efficiency
+        # diagnostic) — populated when --eval-every 100 is passed
+        # on a run longer than 100 steps; None otherwise.
+        "val_at_100": val_ppl_by_step.get("100"),
         "scale_mechanisms": bool(scale_mechanisms),
         "lattice": bool(lattice),
         "causal_ttt": bool(causal_ttt),
@@ -3541,7 +3626,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)" if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3611,6 +3696,24 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         result["muon_trunk_n"] = len(trunk)
         result["muon_mech_n"] = len(mech)
         result["adamw_n"] = len(rest)
+        # Candidate 147 diagnostics: mean NS residual at the last
+        # step across both Muon groups (should be < 1e-2 — the
+        # implementation is orthogonalising), and the step-0
+        # Muon-vs-AdamW update-norm ratio on the same matrix
+        # params (combined over both groups; should be in a sane
+        # range, not 10x off — ~0.25-0.5 expected at muon_lr
+        # 0.02 / adamw_lr 5e-3, see the Muon docstring).
+        _res = [o.last_ns_residual for o in
+                (muon_opt_trunk, muon_opt_mech)
+                if o.last_ns_residual is not None]
+        result["last_muon_ns_residual"] = (
+            sum(_res) / len(_res)) if _res else None
+        _m_sq = sum((o.first_muon_update_norm_sq or 0.0) for o in
+                    (muon_opt_trunk, muon_opt_mech))
+        _a_sq = sum((o.first_adamw_update_norm_sq or 0.0) for o in
+                    (muon_opt_trunk, muon_opt_mech))
+        result["last_muon_update_norm_ratio"] = (
+            (_m_sq / _a_sq) ** 0.5 if _a_sq else None)
     RESULTS.mkdir(parents=True, exist_ok=True)
     if result_name:
         path = RESULTS / result_name
@@ -5016,6 +5119,14 @@ if __name__ == "__main__":
                          " (default 0.02, corrected Nov 22 2026 — the"
                          " old default of --base-lr (2e-3) was far too"
                          " small for a Muon group)")
+    ap.add_argument("--muon-momentum", type=float, default=0.95,
+                    help="candidate 147: Muon momentum (Nesterov;"
+                         " default 0.95 — same as the old hardcoded"
+                         " value in the Muon class)")
+    ap.add_argument("--muon-ns-steps", type=int, default=5,
+                    help="candidate 147: Newton-Schulz iterations in"
+                         " the Muon orthogonalisation (default 5 —"
+                         " same as the old hardcoded value)")
     ap.add_argument("--eval-every", type=int, default=None,
                     help="intermediate val evals every N steps")
     ap.add_argument("--model-name", default=None,
@@ -5057,6 +5168,8 @@ if __name__ == "__main__":
                  result_name=args.result_name,
                  resume=args.resume, ckpt_interval=args.ckpt_interval,
                  stop_after=args.stop_after,
+                 muon_momentum=args.muon_momentum,
+                 muon_ns_steps=args.muon_ns_steps,
                  muon_mech_lr=args.muon_mech_lr, lattice=args.lattice,
                  causal_ttt=args.causal_ttt, warmup_steps=args.warmup_steps,
                  init_std=args.init_std, tie_head=args.tie_head,
