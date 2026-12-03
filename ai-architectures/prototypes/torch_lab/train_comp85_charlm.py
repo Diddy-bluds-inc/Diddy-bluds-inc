@@ -522,6 +522,19 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
     if getattr(model, "mamba3_hybrid", False):
         mamba3_split = {"norm_sum": 0.0, "norm_n": 0,
                         "dt_sum": 0.0, "dt_n": 0}
+    # Candidate 143 mLSTM diagnostics (None unless the model
+    # carries the mLSTM mixer): mean forget-gate value / range
+    # and effective rank of the matrix state over the eval
+    # batches, from the mixers' stash (see
+    # Comp85Model.mlstm_diag — the stash refreshes on every
+    # backbone_hidden forward). No flag needed: the model
+    # carries the mixer.
+    mlstm_split = None
+    if getattr(model, "mixer_mlstm", False):
+        mlstm_split = {"gate_sum": 0.0, "gate_n": 0,
+                       "range_sum": 0.0, "range_n": 0,
+                       "rank_sum": 0.0, "rank_n": 0,
+                       "denom_sum": 0.0, "denom_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -715,6 +728,28 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                     mamba3_split["dt_sum"] += \
                         model.last_mamba3_delta_mean
                     mamba3_split["dt_n"] += 1
+            if mlstm_split is not None:
+                # Candidate 143: read the mixers' stashed gate
+                # mean / range / state rank / denominator for
+                # this batch.
+                _ml = model.mlstm_diag()
+                if _ml is not None:
+                    if _ml["last_mlstm_gate_mean"] is not None:
+                        mlstm_split["gate_sum"] += \
+                            _ml["last_mlstm_gate_mean"]
+                        mlstm_split["gate_n"] += 1
+                    if _ml["last_mlstm_gate_range"] is not None:
+                        mlstm_split["range_sum"] += \
+                            _ml["last_mlstm_gate_range"]
+                        mlstm_split["range_n"] += 1
+                    if _ml["last_mlstm_state_rank"] is not None:
+                        mlstm_split["rank_sum"] += \
+                            _ml["last_mlstm_state_rank"]
+                        mlstm_split["rank_n"] += 1
+                    if _ml["last_mlstm_denom_mean"] is not None:
+                        mlstm_split["denom_sum"] += \
+                            _ml["last_mlstm_denom_mean"]
+                        mlstm_split["denom_n"] += 1
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -919,6 +954,18 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             mamba3_split["norm_sum"], mamba3_split["norm_n"])
         diag["last_mamba3_delta_mean"] = _m3_mean(
             mamba3_split["dt_sum"], mamba3_split["dt_n"])
+    if mlstm_split is not None:
+        def _ml_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_mlstm_gate_mean"] = _ml_mean(
+            mlstm_split["gate_sum"], mlstm_split["gate_n"])
+        diag["last_mlstm_gate_range"] = _ml_mean(
+            mlstm_split["range_sum"], mlstm_split["range_n"])
+        diag["last_mlstm_state_rank"] = _ml_mean(
+            mlstm_split["rank_sum"], mlstm_split["rank_n"])
+        diag["last_mlstm_denom_mean"] = _ml_mean(
+            mlstm_split["denom_sum"], mlstm_split["denom_n"])
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -972,6 +1019,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  mix_mira=False, mix_mira_real=False,
                  mixer_hyena=False, mixer_hyena_nogate=False,
                  mixer_hyena_shortk=False,
+                 mixer_mlstm=False, mlstm_heads=4, mlstm_conv=4,
+                 mlstm_vector=False, mlstm_sigmoid=False,
+                 mlstm_muon=False, mlstm_leaky=False,
                  lattice_fixed_patch=False,
                  msmem=False, lattice_hier=False, seq_col=False,
                  lattice_lru=False, lattice_mingru=False,
@@ -1170,6 +1220,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # checkpoint prefix and the result JSON all agree.
     if mixer_hyena_nogate or mixer_hyena_shortk:
         mixer_hyena = True
+    # Candidate 143: the vector / sigmoid ablations and the
+    # leaky control imply the mLSTM mixer (same pattern as
+    # mixer_hyena_nogate above). --mlstm-muon implies
+    # optim="muon" (the candidate-100 recipe: Muon on the 2D
+    # matrices, AdamW on the rest — the mLSTM q/k/v and gate
+    # projections are 2D matrices, so they land in the Muon
+    # mechanism group via _split_muon_params; the switch
+    # changes the optimizer for the whole model, not just the
+    # mLSTM params, and the run gets the -muon checkpoint /
+    # result suffix from the existing optim="muon" path).
+    if mlstm_vector or mlstm_sigmoid or mlstm_leaky:
+        mixer_mlstm = True
+    if mlstm_muon:
+        optim = "muon"
     # Candidate 134: --mtp-lambda implies mtp mode with the t+4
     # second head; --mtp alone keeps the batch-7 t+2/t+3 mode.
     mtp_horizon4 = mtp_lambda is not None
@@ -1284,6 +1348,12 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                             mixer_hyena=mixer_hyena,
                             mixer_hyena_nogate=mixer_hyena_nogate,
                             mixer_hyena_shortk=mixer_hyena_shortk,
+                            mixer_mlstm=mixer_mlstm,
+                            mlstm_heads=mlstm_heads,
+                            mlstm_conv=mlstm_conv,
+                            mlstm_vector=mlstm_vector,
+                            mlstm_sigmoid=mlstm_sigmoid,
+                            mlstm_leaky=mlstm_leaky,
                             lattice_fixed_patch=lattice_fixed_patch,
                             msmem=msmem, lattice_hier=lattice_hier,
                             seq_col=seq_col,
@@ -1656,6 +1726,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             prefix += "-nogate"
         if mixer_hyena_shortk:
             prefix += "-shortk"
+    # Candidate 143: an mLSTM-mixer run must never resume from
+    # TwoHop weights (or vice versa) — its own namespace, with
+    # the ablation variants namespaced separately too. The
+    # vector / sigmoid arms share the full model's build (same
+    # params, mechanism changed in the forward pass) but get
+    # their own suffixes so a resumed run can never silently
+    # swap mixers; the leaky control gets its own suffix.
+    if mixer_mlstm:
+        prefix += "-mixermlstm"
+        if mlstm_vector:
+            prefix += "-vector"
+        if mlstm_sigmoid:
+            prefix += "-sigmoid"
+        if mlstm_leaky:
+            prefix += "-leaky"
     resumed_from = None
     if resume:
         assert optim == "adamw", \
@@ -2802,6 +2887,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mixer_hyena_eff_len": mixer_hyena_eff_len,
         "mixer_hyena_lag0_mass": mixer_hyena_lag0_mass,
         "mixer_hyena_gate_mean": mixer_hyena_gate_mean,
+        "mixer_mlstm": bool(mixer_mlstm),
+        "mlstm_heads": int(mlstm_heads) if mixer_mlstm else None,
+        "mlstm_conv": int(mlstm_conv) if mixer_mlstm else None,
+        "mlstm_vector": bool(mlstm_vector),
+        "mlstm_sigmoid": bool(mlstm_sigmoid),
+        "mlstm_muon": bool(mlstm_muon),
+        "mlstm_leaky": bool(mlstm_leaky),
         "ttt_adaptlr": bool(ttt_adaptlr),
         "ttt_twotime": bool(ttt_twotime),
         "ttt_ntp": bool(ttt_ntp),
@@ -3039,6 +3131,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_diff_lambda_mean"),
         "last_sink_mass": diag.get("last_sink_mass"),
         "last_sink_mass_eff": diag.get("last_sink_mass_eff"),
+        # Candidate 143 (xLSTM mLSTM mixer): the eval gate /
+        # rank diagnostics (mean forget-gate value / range and
+        # effective rank of the matrix state from the final val
+        # eval). None on non-mlstm runs.
+        "last_mlstm_gate_mean": diag.get(
+            "last_mlstm_gate_mean"),
+        "last_mlstm_gate_range": diag.get(
+            "last_mlstm_gate_range"),
+        "last_mlstm_state_rank": diag.get(
+            "last_mlstm_state_rank"),
+        "last_mlstm_denom_mean": diag.get(
+            "last_mlstm_denom_mean"),
         "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
@@ -3142,7 +3246,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; LEAKY control" if mlstm_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3777,6 +3881,52 @@ if __name__ == "__main__":
                          " the long filter is truncated to lag <="
                          " 8 (a local convolution); implies"
                          " --mixer-hyena; same parameter count")
+    ap.add_argument("--mixer-mlstm", action="store_true",
+                    help="Candidate 143 (Dec 3 2026): replace the"
+                         " TwoHop read mixer in BOTH recall blocks"
+                         " with an MLSTMMixer (mLSTM matrix memory"
+                         " + causal conv-4, Beck et al."
+                         " arXiv:2405.04517) — the lattice, the TTT"
+                         " state and the perblock readout are"
+                         " untouched, so the screen isolates the"
+                         " mixer; causal by construction (the"
+                         " recurrence is strictly sequential and"
+                         " the conv is an explicit lower-triangular"
+                         " Toeplitz multiply); cannot combine with"
+                         " any TTT swap; off = the TwoHop mixer"
+                         " exactly")
+    ap.add_argument("--mlstm-heads", type=int, default=4,
+                    help="Candidate 143: mLSTM heads (default 4;"
+                         " head_dim = d / heads, 16 at d=64)")
+    ap.add_argument("--mlstm-conv", type=int, default=4,
+                    help="Candidate 143: causal conv kernel before"
+                         " the mLSTM input (default 4)")
+    ap.add_argument("--mlstm-vector", action="store_true",
+                    help="Candidate 143 matrix-vs-vector ablation:"
+                         " same build as --mixer-mlstm but the"
+                         " matrix state is replaced by a vector"
+                         " state (the diagonal of the matrix"
+                         " update — a gated linear RNN with the"
+                         " same gates); implies --mixer-mlstm; same"
+                         " parameter count")
+    ap.add_argument("--mlstm-sigmoid", action="store_true",
+                    help="Candidate 143 gate diagnostic: same build"
+                         " as --mixer-mlstm but the exponential"
+                         " gates are replaced by sigmoid gates;"
+                         " implies --mixer-mlstm; same parameter"
+                         " count")
+    ap.add_argument("--mlstm-muon", action="store_true",
+                    help="Candidate 143 Muon arm: Muon for the"
+                         " matrix-shaped parameters (the candidate-"
+                         " 100 recipe — implies --optim muon; the"
+                         " mLSTM projections land in the Muon"
+                         " mechanism group); AdamW for the rest;"
+                         " default off for the primary screen")
+    ap.add_argument("--mlstm-leaky", action="store_true",
+                    help="Candidate 143 Stage 1 control: the causal"
+                         " conv reads x_{t+1} — must FAIL the leak"
+                         " gate (proves the gate sees a conv-path"
+                         " leak). Needs --mixer-mlstm")
     ap.add_argument("--ttt-chunk", type=int, default=16,
                     help="CPU-screen batch 2 (Nov 25 2026): the base"
                          " TTT layer's chunk size (default 16); a"
@@ -4566,6 +4716,13 @@ if __name__ == "__main__":
                  mixer_hyena=args.mixer_hyena,
                  mixer_hyena_nogate=args.mixer_hyena_nogate,
                  mixer_hyena_shortk=args.mixer_hyena_shortk,
+                 mixer_mlstm=args.mixer_mlstm,
+                 mlstm_heads=args.mlstm_heads,
+                 mlstm_conv=args.mlstm_conv,
+                 mlstm_vector=args.mlstm_vector,
+                 mlstm_sigmoid=args.mlstm_sigmoid,
+                 mlstm_muon=args.mlstm_muon,
+                 mlstm_leaky=args.mlstm_leaky,
                  lattice_fixed_patch=args.lattice_fixed_patch,
                  msmem=args.msmem, lattice_hier=args.lattice_hier,
                  clw=args.clw,
