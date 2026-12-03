@@ -50,6 +50,7 @@ import torch.nn.functional as F
 
 import checkpoint
 from comp85 import Comp85Model
+from mamba3_hybrid import Mamba3HybridModel
 from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, LM_VOCAB, RESULTS,
                    _make_lm, masked_acc, masked_ce)
 from filler_tokens import (parse_filler_tokens, insert_filler_tokens,
@@ -500,6 +501,16 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         "hi_sum": 0.0, "hi_n": 0,
                         "lo_sum": 0.0, "lo_n": 0,
                         "rare_sum": 0.0, "rare_n": 0}
+    # Candidate 141 Mamba-3 hybrid diagnostics (None unless the
+    # model carries mamba3_hybrid): mean SSM state norm and mean
+    # Delta over the eval batches, from the model's stash (see
+    # Mamba3HybridModel.mamba3_diag — the stash refreshes on
+    # every charlm_hidden forward). No flag needed: the model
+    # carries mamba3_hybrid.
+    mamba3_split = None
+    if getattr(model, "mamba3_hybrid", False):
+        mamba3_split = {"norm_sum": 0.0, "norm_n": 0,
+                        "dt_sum": 0.0, "dt_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -665,6 +676,17 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                 bigram_split["rare_sum"] += float(
                     (_ce1 * _rare).sum())
                 bigram_split["rare_n"] += int(_rare.sum())
+            if mamba3_split is not None:
+                # Candidate 141: read the model's stashed SSM
+                # state norm / Delta mean for this batch.
+                if model.last_mamba3_state_norm is not None:
+                    mamba3_split["norm_sum"] += \
+                        model.last_mamba3_state_norm
+                    mamba3_split["norm_n"] += 1
+                if model.last_mamba3_delta_mean is not None:
+                    mamba3_split["dt_sum"] += \
+                        model.last_mamba3_delta_mean
+                    mamba3_split["dt_n"] += 1
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -851,6 +873,14 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         diag["last_bigram_highmi_n"] = bigram_split["hi_n"]
         diag["last_bigram_lowmi_n"] = bigram_split["lo_n"]
         diag["last_bigram_rarepair_n"] = bigram_split["rare_n"]
+    if mamba3_split is not None:
+        def _m3_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_mamba3_state_norm"] = _m3_mean(
+            mamba3_split["norm_sum"], mamba3_split["norm_n"])
+        diag["last_mamba3_delta_mean"] = _m3_mean(
+            mamba3_split["dt_sum"], mamba3_split["dt_n"])
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -924,6 +954,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  state_reset_leaky=False,
                  bigram_embed=False, bigram_embed_nogate=False,
                  bigram_embed_leaky=False,
+                 mamba3_hybrid=False, mamba3_state=64, mamba3_mimo=1,
+                 swa_window=256, mamba3_ssm_only=False,
+                 mamba3_swa_only=False, mamba3_leaky=False,
                  pkm=False, clw=False,
                  chunk_retrieval=False,
                  lattice_film=False, lattice_headread=False,
@@ -1102,109 +1135,136 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     mtp_horizon4 = mtp_lambda is not None
     if mtp_horizon4:
         mtp = True
-    model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
-                        max_depth=max_depth, push_dim=push_dim,
-                        scale_mechanisms=scale_mechanisms,
-                        lattice=lattice, causal_ttt=causal_ttt,
-                        ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
-                        ttt_march=ttt_march, ttt_focus=ttt_focus,
-                        ttt_hyperloop=ttt_hyperloop,
-                        ttt_longhorn=ttt_longhorn,
-                        ttt_toaster=ttt_toaster,
-                        ttt_deltattt=ttt_deltattt,
-                        ttt_deltattt_mc=ttt_deltattt_mc,
-                        ttt_deltastack=ttt_deltastack,
-                        ttt_deltastack_s=ttt_deltastack_s,
-                        ttt_proteus=ttt_proteus,
-                        ttt_proteus_e=ttt_proteus_e,
-                        ttt_miras=ttt_miras,
-                        ttt_miras_delta=ttt_miras_delta,
-                        ttt_ttcd=ttt_ttcd,
-                        ttt_ttcd_teacher_lr_ratio=ttt_ttcd_teacher_lr_ratio,
-                        ttt_ttcd_lambda=ttt_ttcd_lambda,
-                        ttt_uttt=ttt_uttt,
-                        ttt_select=ttt_select,
-                        ttt_deltaproduct=ttt_deltaproduct,
-                        ttt_deltaproduct_k=ttt_deltaproduct_k,
-                        ttt_integral=ttt_integral,
-                        ttt_swgdn=ttt_swgdn,
-                        ttt_swgdn_window=ttt_swgdn_window,
-                        ttt_muir=ttt_muir,
-                        ttt_kra=ttt_kra,
-                        ttt_kra_lambda=ttt_kra_lambda,
-                        ttt_origin=ttt_origin,
-                        ttt_e2mom=ttt_e2mom,
-                        ttt_xlstm=ttt_xlstm,
-                        ttt_xlstm71=ttt_xlstm71,
-                        ttt_sleep=ttt_sleep,
-                        ttt_adaptlr=ttt_adaptlr,
-                        ttt_twotime=ttt_twotime,
-                        ttt_ntp=ttt_ntp,
-                        ttt_decay=ttt_decay,
-                        ttt_mheads=ttt_mheads,
-                        ttt_surgate=ttt_surgate,
-                        ttt_twolevel=ttt_twolevel,
-                        ttt_twolevel_nogate=ttt_twolevel_nogate,
-                        act_max_steps=act_max_steps,
-                        act_leaky=act_leaky,
-                        state_reset=state_reset,
-                        state_reset_noreset=state_reset_noreset,
-                        state_reset_leaky=state_reset_leaky,
-                        bigram_embed=bigram_embed,
-                        bigram_embed_nogate=bigram_embed_nogate,
-                        bigram_embed_leaky=bigram_embed_leaky,
-                        ttt_chunk=ttt_chunk,
-                        copy_channel=copy_channel,
-                        copy_channel_leaky=copy_channel_leaky,
-                        mix_hyena=mix_hyena, mix_gmlp=mix_gmlp,
-                        mix_s4d=mix_s4d,
-                        mix_mira=mix_mira, mix_mira_real=mix_mira_real,
-                        mixer_hyena=mixer_hyena,
-                        mixer_hyena_nogate=mixer_hyena_nogate,
-                        mixer_hyena_shortk=mixer_hyena_shortk,
-                        lattice_fixed_patch=lattice_fixed_patch,
-                        msmem=msmem, lattice_hier=lattice_hier,
-                        seq_col=seq_col,
-                        lattice_lru=lattice_lru,
-                        lattice_mingru=lattice_mingru,
-                        lattice_lllm=lattice_lllm,
-                        lattice_lstm=lattice_lstm,
-                        lattice_reset=lattice_reset,
-                        lattice_produnit=lattice_produnit,
-                        lattice_ste=lattice_ste,
-                        lattice_fsq=lattice_fsq,
-                        stack_multipop=stack_multipop,
-                        mtp=mtp, mtp_coef=mtp_coef,
-                        mtp_horizon4=mtp_horizon4,
-                        lattice_iter2=lattice_iter2, pkm=pkm,
-                        clw=clw,
-                        chunk_retrieval=chunk_retrieval,
-                        lattice_film=lattice_film,
-                        lattice_headread=lattice_headread,
-                        lattice_keytap=lattice_keytap,
-                        lattice_inj=lattice_inj,
-                        lattice_headread_all=lattice_headread_all,
-                        lattice_headread_gate=lattice_headread_gate,
-                        lattice_headread_ttt=lattice_headread_ttt,
-                        lattice_headread_own=lattice_headread_own,
-                        lattice_headread_ownwide=lattice_headread_ownwide,
-                        lattice_headread_mlp=lattice_headread_mlp,
-                        lattice_headread_perblock=lattice_headread_perblock,
-                        lattice_headread_perblock_stackonly=lattice_headread_perblock_stackonly,
-                        lattice_headread_perblock_scale=lattice_headread_perblock_scale,
-                        lattice_headread_perblock_norm=lattice_headread_perblock_norm,
-                        lattice_headread_perblock_concat=lattice_headread_perblock_concat,
-                        lattice_headread_perblock_ctrl=lattice_headread_perblock_ctrl,
-                        lattice_headread_perblock_midread=lattice_headread_perblock_midread,
-                        lattice_headread_perblock_latfeed=lattice_headread_perblock_latfeed,
-                        griffin=griffin, moe=moe,
-                        moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
-                        moe_expert_hidden=moe_expert_hidden,
-                        moe_shared_hidden=moe_shared_hidden,
-                        moe_aux_coef=moe_aux_coef,
-                        moe_experts=moe_experts,
-                        moe_experts_leaky=moe_experts_leaky,
-                        pop_bias=pop_bias)
+    # Candidate 141 (hybrid Mamba-3 SSM + SWA trunk, Dec 2
+    # 2026): a pure replacement trunk — when --mamba3-hybrid
+    # is on, build the hybrid model INSTEAD of Comp85Model
+    # (no lattice / TTT / stack / recall column at all). The
+    # hybrid must never be combined with --lattice: the two
+    # trunks share nothing and a combined build would be an
+    # uninterpretable mix. The ablations need the hybrid flag.
+    if mamba3_hybrid:
+        if lattice or causal_ttt:
+            raise ValueError(
+                "--mamba3-hybrid is a pure replacement trunk "
+                "— do not combine it with --lattice / "
+                "--causal-ttt")
+        if mamba3_ssm_only and mamba3_swa_only:
+            raise ValueError(
+                "--mamba3-ssm-only and --mamba3-swa-only are "
+                "mutually exclusive")
+        model = Mamba3HybridModel(
+            d=d, vocab=vocab, state_n=mamba3_state,
+            mimo_r=mamba3_mimo, swa_window=swa_window,
+            ssm_only=mamba3_ssm_only, swa_only=mamba3_swa_only,
+            leaky=mamba3_leaky)
+    elif mamba3_ssm_only or mamba3_swa_only or mamba3_leaky:
+        raise ValueError(
+            "--mamba3-ssm-only / --mamba3-swa-only / "
+            "--mamba3-leaky need --mamba3-hybrid")
+    else:
+        model = Comp85Model(d=d, k=6, vocab=vocab, key_dim=16, val_dim=16,
+                            max_depth=max_depth, push_dim=push_dim,
+                            scale_mechanisms=scale_mechanisms,
+                            lattice=lattice, causal_ttt=causal_ttt,
+                            ttt_deltanet=ttt_deltanet, ttt_gdn2=ttt_gdn2,
+                            ttt_march=ttt_march, ttt_focus=ttt_focus,
+                            ttt_hyperloop=ttt_hyperloop,
+                            ttt_longhorn=ttt_longhorn,
+                            ttt_toaster=ttt_toaster,
+                            ttt_deltattt=ttt_deltattt,
+                            ttt_deltattt_mc=ttt_deltattt_mc,
+                            ttt_deltastack=ttt_deltastack,
+                            ttt_deltastack_s=ttt_deltastack_s,
+                            ttt_proteus=ttt_proteus,
+                            ttt_proteus_e=ttt_proteus_e,
+                            ttt_miras=ttt_miras,
+                            ttt_miras_delta=ttt_miras_delta,
+                            ttt_ttcd=ttt_ttcd,
+                            ttt_ttcd_teacher_lr_ratio=ttt_ttcd_teacher_lr_ratio,
+                            ttt_ttcd_lambda=ttt_ttcd_lambda,
+                            ttt_uttt=ttt_uttt,
+                            ttt_select=ttt_select,
+                            ttt_deltaproduct=ttt_deltaproduct,
+                            ttt_deltaproduct_k=ttt_deltaproduct_k,
+                            ttt_integral=ttt_integral,
+                            ttt_swgdn=ttt_swgdn,
+                            ttt_swgdn_window=ttt_swgdn_window,
+                            ttt_muir=ttt_muir,
+                            ttt_kra=ttt_kra,
+                            ttt_kra_lambda=ttt_kra_lambda,
+                            ttt_origin=ttt_origin,
+                            ttt_e2mom=ttt_e2mom,
+                            ttt_xlstm=ttt_xlstm,
+                            ttt_xlstm71=ttt_xlstm71,
+                            ttt_sleep=ttt_sleep,
+                            ttt_adaptlr=ttt_adaptlr,
+                            ttt_twotime=ttt_twotime,
+                            ttt_ntp=ttt_ntp,
+                            ttt_decay=ttt_decay,
+                            ttt_mheads=ttt_mheads,
+                            ttt_surgate=ttt_surgate,
+                            ttt_twolevel=ttt_twolevel,
+                            ttt_twolevel_nogate=ttt_twolevel_nogate,
+                            act_max_steps=act_max_steps,
+                            act_leaky=act_leaky,
+                            state_reset=state_reset,
+                            state_reset_noreset=state_reset_noreset,
+                            state_reset_leaky=state_reset_leaky,
+                            bigram_embed=bigram_embed,
+                            bigram_embed_nogate=bigram_embed_nogate,
+                            bigram_embed_leaky=bigram_embed_leaky,
+                            ttt_chunk=ttt_chunk,
+                            copy_channel=copy_channel,
+                            copy_channel_leaky=copy_channel_leaky,
+                            mix_hyena=mix_hyena, mix_gmlp=mix_gmlp,
+                            mix_s4d=mix_s4d,
+                            mix_mira=mix_mira, mix_mira_real=mix_mira_real,
+                            mixer_hyena=mixer_hyena,
+                            mixer_hyena_nogate=mixer_hyena_nogate,
+                            mixer_hyena_shortk=mixer_hyena_shortk,
+                            lattice_fixed_patch=lattice_fixed_patch,
+                            msmem=msmem, lattice_hier=lattice_hier,
+                            seq_col=seq_col,
+                            lattice_lru=lattice_lru,
+                            lattice_mingru=lattice_mingru,
+                            lattice_lllm=lattice_lllm,
+                            lattice_lstm=lattice_lstm,
+                            lattice_reset=lattice_reset,
+                            lattice_produnit=lattice_produnit,
+                            lattice_ste=lattice_ste,
+                            lattice_fsq=lattice_fsq,
+                            stack_multipop=stack_multipop,
+                            mtp=mtp, mtp_coef=mtp_coef,
+                            mtp_horizon4=mtp_horizon4,
+                            lattice_iter2=lattice_iter2, pkm=pkm,
+                            clw=clw,
+                            chunk_retrieval=chunk_retrieval,
+                            lattice_film=lattice_film,
+                            lattice_headread=lattice_headread,
+                            lattice_keytap=lattice_keytap,
+                            lattice_inj=lattice_inj,
+                            lattice_headread_all=lattice_headread_all,
+                            lattice_headread_gate=lattice_headread_gate,
+                            lattice_headread_ttt=lattice_headread_ttt,
+                            lattice_headread_own=lattice_headread_own,
+                            lattice_headread_ownwide=lattice_headread_ownwide,
+                            lattice_headread_mlp=lattice_headread_mlp,
+                            lattice_headread_perblock=lattice_headread_perblock,
+                            lattice_headread_perblock_stackonly=lattice_headread_perblock_stackonly,
+                            lattice_headread_perblock_scale=lattice_headread_perblock_scale,
+                            lattice_headread_perblock_norm=lattice_headread_perblock_norm,
+                            lattice_headread_perblock_concat=lattice_headread_perblock_concat,
+                            lattice_headread_perblock_ctrl=lattice_headread_perblock_ctrl,
+                            lattice_headread_perblock_midread=lattice_headread_perblock_midread,
+                            lattice_headread_perblock_latfeed=lattice_headread_perblock_latfeed,
+                            griffin=griffin, moe=moe,
+                            moe_n_experts=moe_n_experts, moe_top_k=moe_top_k,
+                            moe_expert_hidden=moe_expert_hidden,
+                            moe_shared_hidden=moe_shared_hidden,
+                            moe_aux_coef=moe_aux_coef,
+                            moe_experts=moe_experts,
+                            moe_experts_leaky=moe_experts_leaky,
+                            pop_bias=pop_bias)
     # Batch 22 (readsup): readout supervision is a trainer loss on
     # the perblock readout — it needs the perblock headread active,
     # otherwise the model stashes no readout and the aux loss would
@@ -1489,6 +1549,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-bigram"
         if bigram_embed_leaky:
             prefix += "-leaky"
+    # Candidate 141: a mamba3 run must never resume from control
+    # weights (or vice versa) — its own namespace, with the
+    # ablation variants namespaced separately too. The ablations
+    # share the full model's namespace only in the sense that
+    # they are different builds — they get their own suffixes so
+    # a resumed run can never silently swap mixers.
+    if mamba3_hybrid:
+        prefix += "-mamba3"
+        if mamba3_ssm_only:
+            prefix += "-ssmonly"
+        if mamba3_swa_only:
+            prefix += "-swaonly"
+        if mamba3_leaky:
+            prefix += "-leaky"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
     if filler_tokens is not None:
@@ -1758,6 +1832,44 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 raise RuntimeError(
                     "bigram pair MLP / gate has exactly zero "
                     "gradient after step 0 — dead mechanism, "
+                    "refusing to run the screen")
+        if mamba3_hybrid and not mamba3_ssm_only \
+                and not mamba3_swa_only and step == 0:
+            # Candidate 141 (from the 128 lesson): check the SSM
+            # projections, the phase parameters and the SWA
+            # projection are alive on the FIRST step. The SSM
+            # block is blocks[0] ([SSM, SSM, SWA] x 2) and the
+            # first SWA block is blocks[2]. A zero gradient on
+            # every SSM parameter means the state never reaches
+            # the loss (e.g. the readout is disconnected); a zero
+            # gradient on A_log / omega / theta means the complex
+            # state is dead (e.g. the phase collapsed to real).
+            # Skipped under the ablations: ssm_only has no SWA
+            # mixer and swa_only has no SSM mixer, so their
+            # missing parameters have no gradient by design.
+            _ssm = model.blocks[0].mixer
+            _swa = model.blocks[2].mixer
+            def _gn(_p):
+                return float(_p.grad.norm()) \
+                    if _p.grad is not None else 0.0
+            _bgn = _gn(_ssm.b_proj.weight)
+            _cgn = _gn(_ssm.c_proj.weight)
+            _tgn = _gn(_ssm.theta_proj.weight)
+            _agn = _gn(_ssm.A_log)
+            _ogn = _gn(_ssm.omega)
+            _dgn = _gn(_ssm.D)
+            _qgn = _gn(_swa.q_proj.weight)
+            print(f"MAMBA3-GRAD: step-0 B-proj grad {_bgn:.3e} "
+                  f"C-proj grad {_cgn:.3e} theta-proj grad "
+                  f"{_tgn:.3e} A_log grad {_agn:.3e} omega grad "
+                  f"{_ogn:.3e} D grad {_dgn:.3e} SWA q-proj grad "
+                  f"{_qgn:.3e}", flush=True)
+            if _bgn == 0.0 and _cgn == 0.0 and _tgn == 0.0 \
+                    and _agn == 0.0 and _ogn == 0.0 \
+                    and _dgn == 0.0 and _qgn == 0.0:
+                raise RuntimeError(
+                    "Mamba-3 SSM / SWA parameters have exactly "
+                    "zero gradient after step 0 — dead mechanism, "
                     "refusing to run the screen")
         for s in scheds:
             s.step()
@@ -2822,6 +2934,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "last_bigram_lowmi_n": diag.get("last_bigram_lowmi_n"),
         "last_bigram_rarepair_n": diag.get(
             "last_bigram_rarepair_n"),
+        # Candidate 141 (hybrid Mamba-3 SSM + SWA trunk): the
+        # config flags and the eval SSM diagnostics (mean state
+        # norm / mean Delta from the final val eval). None on
+        # non-mamba3 runs.
+        "mamba3_hybrid": bool(mamba3_hybrid),
+        "mamba3_state": mamba3_state if mamba3_hybrid else None,
+        "mamba3_mimo": mamba3_mimo if mamba3_hybrid else None,
+        "swa_window": swa_window if mamba3_hybrid else None,
+        "mamba3_ssm_only": bool(mamba3_ssm_only),
+        "mamba3_swa_only": bool(mamba3_swa_only),
+        "mamba3_leaky": bool(mamba3_leaky),
+        "last_mamba3_state_norm": diag.get(
+            "last_mamba3_state_norm"),
+        "last_mamba3_delta_mean": diag.get(
+            "last_mamba3_delta_mean"),
         "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
@@ -2865,11 +2992,19 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "tie_head": bool(tie_head),
         "beta2": beta2,
         "lattice_diag": lattice_diag,
-        "ttt_dk": model.ttt_dk,
-        "ttt_dv": model.ttt_dv,
-        "ctrl_hidden": model.ctrl_hidden,
-        "push_dim": model.stack_layers[0].mixer.push_dim,
-        "max_depth": model.stack_layers[0].mixer.max_depth,
+        # Candidate 141: these four are Comp85Model fields — the
+        # hybrid trunk has no TTT layer / stack column, so they
+        # are None on mamba3 runs instead of raising (the
+        # stack_layers guard also covers the empty list).
+        "ttt_dk": getattr(model, "ttt_dk", None),
+        "ttt_dv": getattr(model, "ttt_dv", None),
+        "ctrl_hidden": getattr(model, "ctrl_hidden", None),
+        "push_dim": (model.stack_layers[0].mixer.push_dim
+                     if getattr(model, "stack_layers", None)
+                     else None),
+        "max_depth": (model.stack_layers[0].mixer.max_depth
+                      if getattr(model, "stack_layers", None)
+                      else None),
         "pop_bias": pop_bias,
         "ttt_recon_loss_val": ttt_recon,
         "mtp_loss2": (float(sum(mtp2_losses[-50:]) / len(mtp2_losses[-50:]))
@@ -2917,7 +3052,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -4140,6 +4275,38 @@ if __name__ == "__main__":
                          " modulation reads the pair (c_t, c_{t+1})"
                          " — future information; must FAIL the gate"
                          " (needs --bigram-embed)")
+    ap.add_argument("--mamba3-hybrid", action="store_true",
+                    help="Candidate 141 (hybrid Mamba-3 SSM +"
+                         " sliding-window attention trunk): a pure"
+                         " replacement trunk — [SSM, SSM, SWA] x 2"
+                         " blocks with SwiGLU MLPs, no TTT state,"
+                         " no lattice readout. Must NOT be combined"
+                         " with --lattice / --causal-ttt")
+    ap.add_argument("--mamba3-state", type=int, default=64,
+                    help="Candidate 141: SSM state size N (default"
+                         " 64; 128 is the scale variant)")
+    ap.add_argument("--mamba3-mimo", type=int, default=1,
+                    help="Candidate 141: MIMO rank R of the SSM"
+                         " update (default 1; 4 is the scale"
+                         " variant)")
+    ap.add_argument("--swa-window", type=int, default=256,
+                    help="Candidate 141: sliding-window attention"
+                         " window in characters (default 256)")
+    ap.add_argument("--mamba3-ssm-only", action="store_true",
+                    help="Candidate 141 ablation: same trunk with"
+                         " the SWA mixers replaced by identity"
+                         " (pure Mamba-3, MLPs kept). Needs"
+                         " --mamba3-hybrid")
+    ap.add_argument("--mamba3-swa-only", action="store_true",
+                    help="Candidate 141 ablation: same trunk with"
+                         " the SSM mixers replaced by full causal"
+                         " attention (SWA + MLP only). Needs"
+                         " --mamba3-hybrid")
+    ap.add_argument("--mamba3-leaky", action="store_true",
+                    help="Candidate 141 leak-gate control: the SWA"
+                         " window looks FORWARD (j in (t, t+W]) —"
+                         " must FAIL the gate (needs"
+                         " --mamba3-hybrid)")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -4340,5 +4507,12 @@ if __name__ == "__main__":
                  bigram_embed=args.bigram_embed,
                  bigram_embed_nogate=args.bigram_embed_nogate,
                  bigram_embed_leaky=args.bigram_embed_leaky,
+                 mamba3_hybrid=args.mamba3_hybrid,
+                 mamba3_state=args.mamba3_state,
+                 mamba3_mimo=args.mamba3_mimo,
+                 swa_window=args.swa_window,
+                 mamba3_ssm_only=args.mamba3_ssm_only,
+                 mamba3_swa_only=args.mamba3_swa_only,
+                 mamba3_leaky=args.mamba3_leaky,
                  filler_tokens=args.filler_tokens,
                  filler_bottleneck=args.filler_bottleneck)
