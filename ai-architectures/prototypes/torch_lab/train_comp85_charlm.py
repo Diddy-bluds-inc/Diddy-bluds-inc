@@ -501,6 +501,17 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         "hi_sum": 0.0, "hi_n": 0,
                         "lo_sum": 0.0, "lo_n": 0,
                         "rare_sum": 0.0, "rare_n": 0}
+    # Candidate 142 diffqk diagnostics (None unless the model
+    # carries a diffqk block): mean lambda over heads, sink mass
+    # on map 1, sink mass on the effective subtracted map — from
+    # the block's stash (see Comp85Model.diffqk_diag; the stash
+    # refreshes on every backbone_hidden forward). No flag needed:
+    # the model carries the block.
+    diffqk_split = None
+    if getattr(model, "diffqk_block", None) is not None:
+        diffqk_split = {"lam_sum": 0.0, "lam_n": 0,
+                        "sink_sum": 0.0, "sink_n": 0,
+                        "sinke_sum": 0.0, "sinke_n": 0}
     # Candidate 141 Mamba-3 hybrid diagnostics (None unless the
     # model carries mamba3_hybrid): mean SSM state norm and mean
     # Delta over the eval batches, from the model's stash (see
@@ -676,6 +687,23 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                 bigram_split["rare_sum"] += float(
                     (_ce1 * _rare).sum())
                 bigram_split["rare_n"] += int(_rare.sum())
+            if diffqk_split is not None:
+                # Candidate 142: read the block's stashed lambda /
+                # sink masses for this batch.
+                _dq = model.diffqk_diag()
+                if _dq is not None:
+                    if _dq["last_diff_lambda_mean"] is not None:
+                        diffqk_split["lam_sum"] += \
+                            _dq["last_diff_lambda_mean"]
+                        diffqk_split["lam_n"] += 1
+                    if _dq["last_sink_mass"] is not None:
+                        diffqk_split["sink_sum"] += \
+                            _dq["last_sink_mass"]
+                        diffqk_split["sink_n"] += 1
+                    if _dq["last_sink_mass_eff"] is not None:
+                        diffqk_split["sinke_sum"] += \
+                            _dq["last_sink_mass_eff"]
+                        diffqk_split["sinke_n"] += 1
             if mamba3_split is not None:
                 # Candidate 141: read the model's stashed SSM
                 # state norm / Delta mean for this batch.
@@ -873,6 +901,16 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         diag["last_bigram_highmi_n"] = bigram_split["hi_n"]
         diag["last_bigram_lowmi_n"] = bigram_split["lo_n"]
         diag["last_bigram_rarepair_n"] = bigram_split["rare_n"]
+    if diffqk_split is not None:
+        def _dq_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_diff_lambda_mean"] = _dq_mean(
+            diffqk_split["lam_sum"], diffqk_split["lam_n"])
+        diag["last_sink_mass"] = _dq_mean(
+            diffqk_split["sink_sum"], diffqk_split["sink_n"])
+        diag["last_sink_mass_eff"] = _dq_mean(
+            diffqk_split["sinke_sum"], diffqk_split["sinke_n"])
     if mamba3_split is not None:
         def _m3_mean(_s, _n):
             return (round(float(_s / max(_n, 1)), 4)
@@ -957,6 +995,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  mamba3_hybrid=False, mamba3_state=64, mamba3_mimo=1,
                  swa_window=256, mamba3_ssm_only=False,
                  mamba3_swa_only=False, mamba3_leaky=False,
+                 diff_attention=False, coupled_qk=False,
+                 diffqk_off=False, diffqk_leaky=False,
                  pkm=False, clw=False,
                  chunk_retrieval=False,
                  lattice_film=False, lattice_headread=False,
@@ -1142,6 +1182,28 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # hybrid must never be combined with --lattice: the two
     # trunks share nothing and a combined build would be an
     # uninterpretable mix. The ablations need the hybrid flag.
+    # Candidate 142 (differential attention + coupled QK, Dec 3
+    # 2026): one extra attention block in the recall column (the
+    # Griffin position). The block is additive in this trunk —
+    # comp101 has no attention layer to modify — so a diffqk run
+    # must never resume from control weights (or vice versa); its
+    # own checkpoint namespace, with the off-ablation sharing
+    # the full model's namespace (same build, mechanism forced
+    # off — it IS the matched control) and the leaky control
+    # namespaced separately. A diffqk run must never be combined
+    # with --mamba3-hybrid (a pure replacement trunk) or
+    # --griffin (one attention block per column; the model also
+    # fails fast on that).
+    if mamba3_hybrid and (diff_attention or coupled_qk
+                          or diffqk_off or diffqk_leaky):
+        raise ValueError(
+            "--mamba3-hybrid is a pure replacement trunk — do not "
+            "combine it with --diff-attention / --coupled-qk")
+    if diffqk_leaky and not (diff_attention or coupled_qk
+                             or diffqk_off):
+        raise ValueError(
+            "--diffqk-leaky needs --diff-attention / --coupled-qk "
+            "/ --diffqk-off (the block it unmasks)")
     if mamba3_hybrid:
         if lattice or causal_ttt:
             raise ValueError(
@@ -1264,6 +1326,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                             moe_aux_coef=moe_aux_coef,
                             moe_experts=moe_experts,
                             moe_experts_leaky=moe_experts_leaky,
+                            diff_attention=diff_attention,
+                            coupled_qk=coupled_qk,
+                            diffqk_off=diffqk_off,
+                            diffqk_leaky=diffqk_leaky,
                             pop_bias=pop_bias)
     # Batch 22 (readsup): readout supervision is a trainer loss on
     # the perblock readout — it needs the perblock headread active,
@@ -1562,6 +1628,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if mamba3_swa_only:
             prefix += "-swaonly"
         if mamba3_leaky:
+            prefix += "-leaky"
+    # Candidate 142: a diffqk run must never resume from control
+    # weights (or vice versa) — its own namespace. The off
+    # ablation shares the full model's namespace (same build,
+    # mechanism forced off — it IS the matched control); the
+    # diagnostic arms share it too (same build, one mechanism
+    # off each). The leaky control gets its own suffix.
+    if diff_attention or coupled_qk or diffqk_off or diffqk_leaky:
+        prefix += "-diffqk"
+        if diffqk_off:
+            prefix += "-off"
+        if diffqk_leaky:
             prefix += "-leaky"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
@@ -2949,6 +3027,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_mamba3_state_norm"),
         "last_mamba3_delta_mean": diag.get(
             "last_mamba3_delta_mean"),
+        # Candidate 142 (differential attention + coupled QK):
+        # the config flags and the eval attention diagnostics
+        # (mean lambda / sink masses from the final val eval).
+        # None on non-diffqk runs.
+        "diff_attention": bool(diff_attention),
+        "coupled_qk": bool(coupled_qk),
+        "diffqk_off": bool(diffqk_off),
+        "diffqk_leaky": bool(diffqk_leaky),
+        "last_diff_lambda_mean": diag.get(
+            "last_diff_lambda_mean"),
+        "last_sink_mass": diag.get("last_sink_mass"),
+        "last_sink_mass_eff": diag.get("last_sink_mass_eff"),
         "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
@@ -4307,6 +4397,35 @@ if __name__ == "__main__":
                          " window looks FORWARD (j in (t, t+W]) —"
                          " must FAIL the gate (needs"
                          " --mamba3-hybrid)")
+    ap.add_argument("--diff-attention", action="store_true",
+                    help="Candidate 142 (differential attention):"
+                         " one extra causal attention block at the"
+                         " end of the recall column (the Griffin"
+                         " position) with two softmax maps"
+                         " subtracted by a learned per-head"
+                         " lambda (init 0.8, paper"
+                         " reparameterisation) + per-head RMSNorm"
+                         " on the output; off = no block")
+    ap.add_argument("--coupled-qk", action="store_true",
+                    help="Candidate 142 (coupled QK dynamics):"
+                         " the same block's Q/K evolve jointly"
+                         " through 2 leapfrog steps of a small"
+                         " shared MLP coupling (identity at init,"
+                         " eps learned from 0.1); off = no block")
+    ap.add_argument("--diffqk-off", action="store_true",
+                    help="Candidate 142 off-ablation: same block"
+                         " with lambda forced to 0 and the QK"
+                         " dynamics replaced by identity — plain"
+                         " single-map attention in the same"
+                         " position. This IS the matched"
+                         " standard-attention control; the full"
+                         " model must beat it by > 0.2 val ppl")
+    ap.add_argument("--diffqk-leaky", action="store_true",
+                    help="Candidate 142 leak-gate control: the"
+                         " causal mask is removed from the second"
+                         " softmax map — must FAIL the gate"
+                         " (needs --diff-attention / --coupled-qk"
+                         " / --diffqk-off)")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -4514,5 +4633,9 @@ if __name__ == "__main__":
                  mamba3_ssm_only=args.mamba3_ssm_only,
                  mamba3_swa_only=args.mamba3_swa_only,
                  mamba3_leaky=args.mamba3_leaky,
+                 diff_attention=args.diff_attention,
+                 coupled_qk=args.coupled_qk,
+                 diffqk_off=args.diffqk_off,
+                 diffqk_leaky=args.diffqk_leaky,
                  filler_tokens=args.filler_tokens,
                  filler_bottleneck=args.filler_bottleneck)
