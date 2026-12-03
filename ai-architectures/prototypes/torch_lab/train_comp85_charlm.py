@@ -432,6 +432,35 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                     "rare_n": [0] * _n_exp,
                     "overlap_sum": 0.0, "overlap_n": 0,
                     "entropy_sum": 0.0, "entropy_n": 0}
+    # Candidate 139 learned state reset diagnostics (None unless
+    # the model carries state_reset): mean reset rate overall,
+    # split into boundary positions (the position after '.', '!',
+    # '?', or a newline in the input) vs mid-sentence positions,
+    # and eval CE split into the first 8 positions after a
+    # sentence boundary vs all other positions. The split is
+    # attributed to the INPUT token at the position (the 137
+    # convention): the reset rate r_t is the gate's output for
+    # input x_t, and the boundary test is whether x_{t-1} is a
+    # boundary char — the gate fires at the position after a
+    # boundary, before the new sentence's tokens are written.
+    # Position 0 is excluded from both splits (its predecessor
+    # is outside the batch, unknown). The reset rates are
+    # stashed per forward on the TTT layer (last_reset_rates,
+    # (B, T)); the trainer reads them here because only it
+    # sees the token ids. If the stash is None the split stays
+    # empty instead of crashing. No flag needed: the model
+    # carries state_reset.
+    reset_split = None
+    if getattr(model, "state_reset", False):
+        _stoi = lm.stoi if hasattr(lm, "stoi") else {}
+        _bids = [_stoi.get(c) for c in (".", "!", "?", "\n")]
+        reset_split = {"bids": [b for b in _bids
+                                if b is not None],
+                       "sum": 0.0, "n": 0,
+                       "bnd_sum": 0.0, "bnd_n": 0,
+                       "mid_sum": 0.0, "mid_n": 0,
+                       "pb_sum": 0.0, "pb_n": 0,
+                       "ot_sum": 0.0, "ot_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -511,6 +540,57 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                     moe_freq["entropy_sum"] += _m.last_router_entropy
                     moe_freq["overlap_n"] += 1
                     moe_freq["entropy_n"] += 1
+            if reset_split is not None:
+                # Candidate 139: read the TTT layer's stashed
+                # per-position reset rates for this batch and
+                # accumulate the overall / boundary /
+                # mid-sentence rate means and the
+                # post-boundary / other CE split.
+                _rr = getattr(model.ttt_block.mixer,
+                              "last_reset_rates", None)
+                if _rr is not None:
+                    _r = _rr.to(x.device)
+                    _m = mask > 0
+                    reset_split["sum"] += float((_r * _m).sum())
+                    reset_split["n"] += int(_m.sum())
+                    _ce = F.cross_entropy(
+                        logits.reshape(-1, logits.size(-1)),
+                        y.reshape(-1),
+                        reduction="none").reshape(y.shape)
+                    if reset_split["bids"]:
+                        _bids_t = torch.tensor(
+                            reset_split["bids"], device=x.device)
+                        _is_b = torch.isin(x, _bids_t)
+                        _bnd = torch.zeros_like(_is_b)
+                        _bnd[:, 1:] = _is_b[:, :-1]
+                        _mid = torch.zeros_like(_is_b)
+                        _mid[:, 1:] = ~_is_b[:, :-1]
+                        _pb = torch.zeros_like(_is_b)
+                        for _k in range(1, 9):
+                            _pb[:, _k:] |= _is_b[:, :-_k]
+                        _rb = _m & _bnd
+                        _rm = _m & _mid
+                        reset_split["bnd_sum"] += float(
+                            (_r * _rb).sum())
+                        reset_split["bnd_n"] += int(_rb.sum())
+                        reset_split["mid_sum"] += float(
+                            (_r * _rm).sum())
+                        reset_split["mid_n"] += int(_rm.sum())
+                        _p = _m & _pb
+                        _o = _m & ~_pb
+                        reset_split["pb_sum"] += float(
+                            (_ce * _p).sum())
+                        reset_split["pb_n"] += int(_p.sum())
+                        reset_split["ot_sum"] += float(
+                            (_ce * _o).sum())
+                        reset_split["ot_n"] += int(_o.sum())
+                    else:
+                        # No boundary chars in the vocab (should
+                        # not happen on WikiText-2): the CE split
+                        # falls back to all-other.
+                        reset_split["ot_sum"] += float(
+                            (_ce * _m).sum())
+                        reset_split["ot_n"] += int(_m.sum())
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -652,6 +732,28 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         diag["last_moe_expert_rare_frac"] = [
             _moe_mean(moe_freq["rare_n"][e], moe_freq["freq_n"][e])
             for e in range(moe_freq["n_exp"])]
+    if reset_split is not None:
+        def _rs_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_reset_rate"] = _rs_mean(reset_split["sum"],
+                                           reset_split["n"])
+        diag["last_reset_boundary_rate"] = _rs_mean(
+            reset_split["bnd_sum"], reset_split["bnd_n"])
+        diag["last_reset_midsentence_rate"] = _rs_mean(
+            reset_split["mid_sum"], reset_split["mid_n"])
+        diag["last_reset_postboundary_val"] = (
+            round(float(math.exp(reset_split["pb_sum"]
+                                 / max(reset_split["pb_n"], 1))), 4)
+            if reset_split["pb_n"] else None)
+        diag["last_reset_other_val"] = (
+            round(float(math.exp(reset_split["ot_sum"]
+                                 / max(reset_split["ot_n"], 1))), 4)
+            if reset_split["ot_n"] else None)
+        diag["last_reset_boundary_n"] = reset_split["bnd_n"]
+        diag["last_reset_midsentence_n"] = reset_split["mid_n"]
+        diag["last_reset_postboundary_n"] = reset_split["pb_n"]
+        diag["last_reset_other_n"] = reset_split["ot_n"]
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -721,6 +823,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  focal_gamma=0.0, focal_diag=False,
                  act_max_steps=0, act_ponder=0.01, act_leaky=False,
                  act_diag=False,
+                 state_reset=False, state_reset_noreset=False,
+                 state_reset_leaky=False,
                  pkm=False, clw=False,
                  chunk_retrieval=False,
                  lattice_film=False, lattice_headread=False,
@@ -944,6 +1048,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         ttt_twolevel_nogate=ttt_twolevel_nogate,
                         act_max_steps=act_max_steps,
                         act_leaky=act_leaky,
+                        state_reset=state_reset,
+                        state_reset_noreset=state_reset_noreset,
+                        state_reset_leaky=state_reset_leaky,
                         ttt_chunk=ttt_chunk,
                         copy_channel=copy_channel,
                         copy_channel_leaky=copy_channel_leaky,
@@ -1260,6 +1367,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += f"-moeec{moe_experts}"
         if moe_experts_leaky:
             prefix += "-leaky"
+    # Candidate 139: a state-reset run must never resume from
+    # control weights (or vice versa) — its own namespace, with
+    # the leaky control namespaced separately too. The
+    # --state-reset-noreset ablation shares the reset namespace
+    # (same build as the full model — the gate is present but
+    # zeroed, so it IS the control).
+    if state_reset:
+        prefix += "-reset"
+        if state_reset_leaky:
+            prefix += "-leaky"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
     if filler_tokens is not None:
@@ -1474,6 +1591,32 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             if _hgn == 0.0 and _hgb == 0.0:
                 raise RuntimeError(
                     "ACT halting unit has exactly zero gradient "
+                    "after step 0 — dead mechanism, refusing to "
+                    "run the screen")
+        if state_reset and not state_reset_noreset and step == 0:
+            # Candidate 139 (from the 128 lesson): check the
+            # reset gate is alive on the FIRST step. A
+            # zero-gradient gate never moves — at init the
+            # gate's weight is zero but its gradient is the
+            # position-varying input times a shared per-chunk
+            # factor, so exactly zero here means the wiring
+            # is dead (e.g. the flush was never applied to
+            # the state) — stop and fix it instead of burning
+            # the screen on it. Skipped under --state-reset-
+            # noreset: the ablation intentionally zeroes the
+            # gate, so its gradient is zero by design.
+            _rw = model.ttt_block.mixer.reset_w
+            _rb = model.ttt_block.mixer.reset_b
+            _rgn = float(_rw.grad.norm()) \
+                if _rw.grad is not None else 0.0
+            _rgb = float(_rb.grad.norm()) \
+                if _rb.grad is not None else 0.0
+            print(f"RESET-GRAD: step-0 reset-w grad norm "
+                  f"{_rgn:.3e} reset-b grad norm {_rgb:.3e}",
+                  flush=True)
+            if _rgn == 0.0 and _rgb == 0.0:
+                raise RuntimeError(
+                    "state-reset gate has exactly zero gradient "
                     "after step 0 — dead mechanism, refusing to "
                     "run the screen")
         for s in scheds:
@@ -2493,6 +2636,31 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "last_moe_expert_freq": diag.get("last_moe_expert_freq"),
         "last_moe_expert_rare_frac": diag.get(
             "last_moe_expert_rare_frac"),
+        # Candidate 139 (learned state reset): the spec's
+        # diagnostics, from the final val eval's diag — mean
+        # reset rate overall / at boundary positions / at
+        # mid-sentence positions, and eval val split into the
+        # first 8 positions after a sentence boundary vs all
+        # others, with the position counts so the driver can
+        # verify the splits are populated. None on non-reset
+        # runs.
+        "state_reset": bool(state_reset),
+        "state_reset_noreset": bool(state_reset_noreset),
+        "state_reset_leaky": bool(state_reset_leaky),
+        "last_reset_rate": diag.get("last_reset_rate"),
+        "last_reset_boundary_rate": diag.get(
+            "last_reset_boundary_rate"),
+        "last_reset_midsentence_rate": diag.get(
+            "last_reset_midsentence_rate"),
+        "last_reset_postboundary_val": diag.get(
+            "last_reset_postboundary_val"),
+        "last_reset_other_val": diag.get("last_reset_other_val"),
+        "last_reset_boundary_n": diag.get("last_reset_boundary_n"),
+        "last_reset_midsentence_n": diag.get(
+            "last_reset_midsentence_n"),
+        "last_reset_postboundary_n": diag.get(
+            "last_reset_postboundary_n"),
+        "last_reset_other_n": diag.get("last_reset_other_n"),
         "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
@@ -2730,6 +2898,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if moe_experts > 1:
             suffix += f"-moeec{moe_experts}"
             if moe_experts_leaky:
+                suffix += "-leaky"
+        if state_reset:
+            suffix += "-reset"
+            if state_reset_leaky:
                 suffix += "-leaky"
         if seq_len != 128:
             suffix += f"-seq{seq_len}"
@@ -3771,6 +3943,24 @@ if __name__ == "__main__":
                          " router reads the representation at t+1;"
                          " must FAIL the gate (needs --moe-experts"
                          " > 1)")
+    ap.add_argument("--state-reset", action="store_true",
+                    help="Candidate 139 (learned state reset): a"
+                         " per-token flush gate on the single TTT"
+                         " state — one linear d -> 1 + sigmoid,"
+                         " bias -3 at init, state x (1 - r_t)"
+                         " before the fast-weight update; off ="
+                         " the old build exactly")
+    ap.add_argument("--state-reset-noreset", action="store_true",
+                    help="Candidate 139 ablation: same build, the"
+                         " reset gate forced to 0 — must reproduce"
+                         " the control bit-identically (needs"
+                         " --state-reset)")
+    ap.add_argument("--state-reset-leaky", action="store_true",
+                    help="Candidate 139 leak-gate control: the"
+                         " reset gate reads the input at t+1 and"
+                         " the chunk output mixes in the"
+                         " post-update read; must FAIL the gate"
+                         " (needs --state-reset)")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -3965,5 +4155,8 @@ if __name__ == "__main__":
                  moe_aux_coef=args.moe_aux_coef,
                  moe_experts=args.moe_experts,
                  moe_experts_leaky=args.moe_experts_leaky,
+                 state_reset=args.state_reset,
+                 state_reset_noreset=args.state_reset_noreset,
+                 state_reset_leaky=args.state_reset_leaky,
                  filler_tokens=args.filler_tokens,
                  filler_bottleneck=args.filler_bottleneck)
