@@ -407,6 +407,31 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                      "common_sum": 0.0, "common_n": 0,
                      "wordinit_sum": 0.0, "wordinit_n": 0,
                      "wordinternal_sum": 0.0, "wordinternal_n": 0}
+    # Candidate 138 expert-choice MoE diagnostics (None unless
+    # moe_experts > 1): per-expert mean TRAIN frequency of the
+    # input tokens each expert chose, and the rare fraction of
+    # each expert's chosen tokens (top-10 = common, the 133
+    # convention), plus the mean pairwise Jaccard overlap of
+    # the experts' chosen token sets and the router entropy —
+    # all over the 10 eval batches and all MoE blocks. The
+    # choice masks are stashed per module on each forward; the
+    # trainer reads them here because only it sees the token
+    # ids. Overlap below ~0.5 = the experts specialise, above
+    # ~0.8 = the same function N times (the spec's diagnostic
+    # split). No flag needed: the model carries moe_experts.
+    moe_freq = None
+    if getattr(model, "moe_experts", 1) > 1:
+        _counts = torch.bincount(lm.train, minlength=lm.vocab)
+        _n_exp = int(model.moe_experts)
+        moe_freq = {"freq": _counts.float()
+                    / max(int(_counts.sum()), 1),
+                    "top10": torch.topk(_counts, 10).indices,
+                    "n_exp": _n_exp,
+                    "freq_sum": [0.0] * _n_exp,
+                    "freq_n": [0] * _n_exp,
+                    "rare_n": [0] * _n_exp,
+                    "overlap_sum": 0.0, "overlap_n": 0,
+                    "entropy_sum": 0.0, "entropy_n": 0}
     with torch.no_grad():
         for i in range(10):
             x, y, mask = lm.batch(batch, seed=90000 + i, split=split)
@@ -460,6 +485,32 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         act_split["wordinternal_sum"] += float(
                             (_s * _wn).sum())
                         act_split["wordinternal_n"] += int(_wn.sum())
+            if moe_freq is not None:
+                # Candidate 138: read each expert-choice module's
+                # stashed choice mask for this batch (the last
+                # forward) and accumulate the per-expert token
+                # frequencies / rare fractions.
+                for _m in model.moe_ec_modules():
+                    _mask = _m.last_choice_mask
+                    if _mask is None:
+                        continue
+                    _xf = x.reshape(-1)
+                    _f = moe_freq["freq"].to(x.device)[_xf]
+                    _is_rare = ~torch.isin(
+                        _xf, moe_freq["top10"].to(x.device))
+                    for _e in range(moe_freq["n_exp"]):
+                        _sel = _mask[_e]
+                        _ne = int(_sel.sum())
+                        if _ne:
+                            moe_freq["freq_sum"][_e] += float(
+                                _f[_sel].sum())
+                            moe_freq["freq_n"][_e] += _ne
+                            moe_freq["rare_n"][_e] += int(
+                                (_sel & _is_rare).sum())
+                    moe_freq["overlap_sum"] += _m.last_overlap
+                    moe_freq["entropy_sum"] += _m.last_router_entropy
+                    moe_freq["overlap_n"] += 1
+                    moe_freq["entropy_n"] += 1
             if mtp_diag is not None:
                 # Second forward for the hidden state (eval only,
                 # no_grad — cheap vs the training loop); the aux
@@ -584,6 +635,23 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         diag["last_act_common_n"] = act_split["common_n"]
         diag["last_act_wordinit_n"] = act_split["wordinit_n"]
         diag["last_act_wordinternal_n"] = act_split["wordinternal_n"]
+    if moe_freq is not None:
+        def _moe_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 6) if _n else None)
+        diag["last_moe_overlap"] = (
+            round(moe_freq["overlap_sum"]
+                  / max(moe_freq["overlap_n"], 1), 4)
+            if moe_freq["overlap_n"] else None)
+        diag["last_moe_router_entropy"] = (
+            round(moe_freq["entropy_sum"]
+                  / max(moe_freq["entropy_n"], 1), 4)
+            if moe_freq["entropy_n"] else None)
+        diag["last_moe_expert_freq"] = [
+            _moe_mean(moe_freq["freq_sum"][e], moe_freq["freq_n"][e])
+            for e in range(moe_freq["n_exp"])]
+        diag["last_moe_expert_rare_frac"] = [
+            _moe_mean(moe_freq["rare_n"][e], moe_freq["freq_n"][e])
+            for e in range(moe_freq["n_exp"])]
     return float(sum(accs) / len(accs)), float(sum(losses) / len(losses)), diag
 
 
@@ -676,6 +744,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  seq_len=128, griffin=False, moe=False, moe_n_experts=8,
                  moe_top_k=2, moe_expert_hidden=None,
                  moe_shared_hidden=None, moe_aux_coef=0.01,
+                 moe_experts=1, moe_experts_leaky=False,
                  filler_tokens=None, filler_bottleneck=0):
     # causal_ttt (Matrix 31, Nov 21 2026 — the 101 leak fix): TTT
     # reads the fast weight before the within-chunk update. Default
@@ -799,6 +868,17 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # Non-default gets its own checkpoint namespace and result
     # suffix below — a Griffin run must never resume from
     # non-Griffin weights.
+    # Candidate 138 (expert-choice MoE, Dec 2 2026): --moe-experts
+    # N swaps every block's dense MLP for an ExpertChoiceMoE (N
+    # experts of 1/N the hidden width + a router, NO aux loss —
+    # balance is by construction). Default 1 = the dense MLP
+    # exactly (bit-identical default build). Mutually exclusive
+    # with the token-choice --moe path (the model also fails
+    # fast on this).
+    if moe and moe_experts > 1:
+        raise ValueError(
+            "--moe (token-choice) and --moe-experts > 1 "
+            "(expert-choice) are mutually exclusive")
     # Fine-grained MoE (Nov 24 2026): --moe swaps every block's
     # dense MLP for a FineGrainedMoE (models.py) — N small routed
     # experts + 1 shared expert, top-k routing, Switch aux loss
@@ -913,6 +993,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                         moe_expert_hidden=moe_expert_hidden,
                         moe_shared_hidden=moe_shared_hidden,
                         moe_aux_coef=moe_aux_coef,
+                        moe_experts=moe_experts,
+                        moe_experts_leaky=moe_experts_leaky,
                         pop_bias=pop_bias)
     # Batch 22 (readsup): readout supervision is a trainer loss on
     # the perblock readout — it needs the perblock headread active,
@@ -1169,6 +1251,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         prefix += "-griffin"
     if moe:
         prefix += "-moe"
+    # Candidate 138: an expert-choice run must never resume from
+    # dense or token-choice weights (or vice versa) — its own
+    # namespace, with the leaky control namespaced separately
+    # too. The --moe-experts 1 ablation shares the dense
+    # namespace (same build as the control — it IS the control).
+    if moe_experts > 1:
+        prefix += f"-moeec{moe_experts}"
+        if moe_experts_leaky:
+            prefix += "-leaky"
     if seq_len != 128:
         prefix += f"-seq{seq_len}"
     if filler_tokens is not None:
@@ -1543,7 +1634,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # evals overwrite them): mean router entropy, fraction of experts
     # used, max expert load. ~0 usage or a max load near 1.0 means
     # the router collapsed onto one expert.
-    moe_diag = model.moe_diag() if moe else {}
+    moe_diag = model.moe_diag() if (moe or moe_experts > 1) else {}
     # Stack ablation on the same trained weights: kill the stack top
     # read (set_ablate(stack=True)) and re-eval valid.
     for blk in model.stack_layers:
@@ -1636,7 +1727,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  if n.startswith(("rcopy_head", "counter", "parity_head")))
     # MoE honest active count: total minus unused columns minus the
     # routed-expert params that are not active per token.
-    moe_inactive = model.moe_inactive_params() if moe else 0
+    moe_inactive = (model.moe_inactive_params()
+                    if (moe or moe_experts > 1) else 0)
     ttt_recon = getattr(model.ttt_block.mixer, "last_recon_loss", None)
     # GDN-2 gate diagnostics (None on non-GDN-2 paths).
     gate_corr = getattr(model.ttt_block.mixer, "last_gate_corr", None)
@@ -2387,7 +2479,20 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "moe_expert_usage": moe_diag.get("expert_usage"),
         "moe_max_load": moe_diag.get("max_load"),
         "moe_active_params": (total_params - unused - moe_inactive
-                              if moe else None),
+                              if (moe or moe_experts > 1) else None),
+        # Candidate 138 (expert-choice MoE): the spec's
+        # diagnostics, from the final val eval's diag — mean
+        # pairwise Jaccard overlap of the experts' chosen token
+        # sets, the router entropy, and the per-expert mean
+        # train-token frequency / rare fraction. None on
+        # non-MoE runs.
+        "moe_experts": moe_experts if moe_experts > 1 else None,
+        "moe_experts_leaky": bool(moe_experts_leaky),
+        "last_moe_overlap": diag.get("last_moe_overlap"),
+        "last_moe_router_entropy": diag.get("last_moe_router_entropy"),
+        "last_moe_expert_freq": diag.get("last_moe_expert_freq"),
+        "last_moe_expert_rare_frac": diag.get(
+            "last_moe_expert_rare_frac"),
         "ttt_layer": _ttt_layer,
         "gate_corr": gate_corr,
         "erase_mean": erase_mean,
@@ -2622,6 +2727,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             suffix += "-griffin"
         if moe:
             suffix += "-moe"
+        if moe_experts > 1:
+            suffix += f"-moeec{moe_experts}"
+            if moe_experts_leaky:
+                suffix += "-leaky"
         if seq_len != 128:
             suffix += f"-seq{seq_len}"
         path = RESULTS / f"torch-{model_name}-charlm{suffix}.json"
@@ -3651,6 +3760,17 @@ if __name__ == "__main__":
     ap.add_argument("--moe-aux-coef", type=float, default=0.01,
                     help="MoE Switch load-balancing aux loss coef"
                          " (default 0.01)")
+    ap.add_argument("--moe-experts", type=int, default=1,
+                    help="Candidate 138 (expert-choice MoE): experts"
+                         " per block, each 1/N the hidden width +"
+                         " a router, NO aux loss (balance is by"
+                         " construction); 1 = the dense MLP exactly"
+                         " (default 1)")
+    ap.add_argument("--moe-experts-leaky", action="store_true",
+                    help="Candidate 138 leak-gate control: the"
+                         " router reads the representation at t+1;"
+                         " must FAIL the gate (needs --moe-experts"
+                         " > 1)")
     ap.add_argument("--warmup-steps", type=int, default=0,
                     help="S1 recipe: linear LR warmup over N steps"
                          " (0 = off, old behavior exactly)")
@@ -3843,5 +3963,7 @@ if __name__ == "__main__":
                  moe_expert_hidden=args.moe_expert_hidden,
                  moe_shared_hidden=args.moe_shared_hidden,
                  moe_aux_coef=args.moe_aux_coef,
+                 moe_experts=args.moe_experts,
+                 moe_experts_leaky=args.moe_experts_leaky,
                  filler_tokens=args.filler_tokens,
                  filler_bottleneck=args.filler_bottleneck)
