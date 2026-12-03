@@ -611,6 +611,25 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                        "range_sum": 0.0, "range_n": 0,
                        "rank_sum": 0.0, "rank_n": 0,
                        "denom_sum": 0.0, "denom_n": 0}
+    # Candidate 148 LaCT diagnostics (None unless the model
+    # carries the LaCT layer): mean fast-weight update norm,
+    # mean / range of the surprise (per-token associative loss)
+    # over the eval batches, from the layer's stash (see
+    # Comp85Model.lact_diag — the stash refreshes on every
+    # backbone_hidden forward), plus the post-boundary /
+    # mid-chunk vals, computed here from per-position CE:
+    # post-boundary = positions in the first 32 chars after a
+    # chunk boundary that had a preceding chunk (t >= chunk,
+    # t % chunk < 32); mid-chunk = positions at least 32 past
+    # a boundary (t % chunk >= 32). No flag needed: the model
+    # carries the layer.
+    lact_split = None
+    if getattr(model, "ttt_lact", False):
+        lact_split = {"update_sum": 0.0, "update_n": 0,
+                      "surprise_sum": 0.0, "surprise_n": 0,
+                      "range_sum": 0.0, "range_n": 0,
+                      "post_sum": 0.0, "post_n": 0,
+                      "mid_sum": 0.0, "mid_n": 0}
     # Candidate 145 HGRN2 diagnostics (None unless the model
     # carries the HGRN2 mixer): per-block mean forget-gate
     # value lam, mean gate range and effective rank of the
@@ -867,6 +886,41 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         mlstm_split["denom_sum"] += \
                             _ml["last_mlstm_denom_mean"]
                         mlstm_split["denom_n"] += 1
+            if lact_split is not None:
+                # Candidate 148: read the LaCT layer's stashed
+                # update norm / surprise stats for this batch,
+                # and split the CE into post-boundary /
+                # mid-chunk positions by the position index
+                # relative to the chunk boundaries (see the
+                # lact_split comment above for the masks).
+                _lc = model.lact_diag()
+                if _lc is not None:
+                    if _lc["last_lact_update_norm"] is not None:
+                        lact_split["update_sum"] += \
+                            _lc["last_lact_update_norm"]
+                        lact_split["update_n"] += 1
+                    if _lc["last_lact_surprise_mean"] is not None:
+                        lact_split["surprise_sum"] += \
+                            _lc["last_lact_surprise_mean"]
+                        lact_split["surprise_n"] += 1
+                    if _lc["last_lact_surprise_range"] is not None:
+                        lact_split["range_sum"] += \
+                            _lc["last_lact_surprise_range"]
+                        lact_split["range_n"] += 1
+                _ce = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    y.reshape(-1),
+                    reduction="none").reshape(y.shape)
+                _m = mask > 0
+                _c = int(getattr(model, "lact_chunk", 256))
+                _pos = torch.arange(
+                    x.size(1), device=x.device).unsqueeze(0)
+                _post = _m & (_pos >= _c) & ((_pos % _c) < 32)
+                _mid = _m & ((_pos % _c) >= 32)
+                lact_split["post_sum"] += float((_ce * _post).sum())
+                lact_split["post_n"] += int(_post.sum())
+                lact_split["mid_sum"] += float((_ce * _mid).sum())
+                lact_split["mid_n"] += int(_mid.sum())
             if hgrn2_split is not None:
                 # Candidate 145: read the mixers' stashed
                 # per-block lambda means / gate range / state
@@ -1141,6 +1195,27 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             mlstm_split["rank_sum"], mlstm_split["rank_n"])
         diag["last_mlstm_denom_mean"] = _ml_mean(
             mlstm_split["denom_sum"], mlstm_split["denom_n"])
+    if lact_split is not None:
+        def _lc_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_lact_update_norm"] = _lc_mean(
+            lact_split["update_sum"], lact_split["update_n"])
+        diag["last_lact_surprise_mean"] = _lc_mean(
+            lact_split["surprise_sum"], lact_split["surprise_n"])
+        diag["last_lact_surprise_range"] = _lc_mean(
+            lact_split["range_sum"], lact_split["range_n"])
+        # Post-boundary / mid-chunk vals: exp of the mean CE
+        # over the respective positions (None when the split
+        # is empty — e.g. post-boundary at seq-64 / chunk 256,
+        # where no boundary is ever crossed).
+        def _lc_val(_s, _n):
+            return (round(float(math.exp(_s / _n)), 4)
+                    if _n else None)
+        diag["last_lact_post_boundary_val"] = _lc_val(
+            lact_split["post_sum"], lact_split["post_n"])
+        diag["last_lact_mid_chunk_val"] = _lc_val(
+            lact_split["mid_sum"], lact_split["mid_n"])
     if hgrn2_split is not None:
         def _hg_mean(_s, _n):
             return (round(float(_s / max(_n, 1)), 4)
@@ -1246,6 +1321,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  mixer_mlstm=False, mlstm_heads=4, mlstm_conv=4,
                  mlstm_vector=False, mlstm_sigmoid=False,
                  mlstm_muon=False, mlstm_leaky=False,
+                 ttt_lact=False, lact_chunk=256,
+                 lact_adam=False, lact_linear=False,
+                 lact_leaky=False,
                  mixer_hgrn2=False, hgrn2_heads=4,
                  hgrn2_expansion=32, hgrn2_conv=4,
                  hgrn2_flat=False, hgrn2_vector=False,
@@ -1465,6 +1543,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         mixer_mlstm = True
     if mlstm_muon:
         optim = "muon"
+    # Candidate 148: the Adam / linear arms and the leaky
+    # control imply the LaCT layer (same pattern as
+    # mixer_mlstm above; the model does the same).
+    if lact_adam or lact_linear or lact_leaky:
+        ttt_lact = True
     # Candidate 145: the flat / vector ablations and the leaky
     # control imply the HGRN2 mixer (same pattern as
     # mixer_mlstm above).
@@ -1622,6 +1705,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                             mlstm_vector=mlstm_vector,
                             mlstm_sigmoid=mlstm_sigmoid,
                             mlstm_leaky=mlstm_leaky,
+                            ttt_lact=ttt_lact,
+                            lact_chunk=lact_chunk,
+                            lact_adam=lact_adam,
+                            lact_linear=lact_linear,
+                            lact_leaky=lact_leaky,
                             mixer_hgrn2=mixer_hgrn2,
                             hgrn2_heads=hgrn2_heads,
                             hgrn2_expansion=hgrn2_expansion,
@@ -2021,6 +2109,22 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if mlstm_sigmoid:
             prefix += "-sigmoid"
         if mlstm_leaky:
+            prefix += "-leaky"
+    # Candidate 148: a LaCT run must never resume from base-TTT
+    # weights (or vice versa) — its own namespace, with the
+    # chunk size in the namespace when it is not the spec's 256
+    # (a chunk-128 run resumes from chunk-128 weights only)
+    # and the Adam / linear arms and the leaky control
+    # namespaced separately too.
+    if ttt_lact:
+        prefix += "-lact"
+        if lact_chunk != 256:
+            prefix += f"-c{lact_chunk}"
+        if lact_adam:
+            prefix += "-adam"
+        if lact_linear:
+            prefix += "-linear"
+        if lact_leaky:
             prefix += "-leaky"
     # Candidate 145: an HGRN2-mixer run must never resume from
     # TwoHop weights (or vice versa) — its own namespace, with
@@ -3226,6 +3330,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mlstm_sigmoid": bool(mlstm_sigmoid),
         "mlstm_muon": bool(mlstm_muon),
         "mlstm_leaky": bool(mlstm_leaky),
+        "ttt_lact": bool(ttt_lact),
+        "lact_chunk": int(lact_chunk) if ttt_lact else None,
+        "lact_adam": bool(lact_adam),
+        "lact_linear": bool(lact_linear),
+        "lact_leaky": bool(lact_leaky),
         "mixer_hgrn2": bool(mixer_hgrn2),
         "hgrn2_heads": int(hgrn2_heads) if mixer_hgrn2 else None,
         "hgrn2_expansion": ((1 if hgrn2_vector
@@ -3486,6 +3595,23 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_mlstm_state_rank"),
         "last_mlstm_denom_mean": diag.get(
             "last_mlstm_denom_mean"),
+        # Candidate 148 (LaCT chunkwise TTT): the config flags
+        # and the eval diagnostics (mean fast-weight update
+        # norm, mean / range of the surprise, post-boundary /
+        # mid-chunk vals from the final val eval). None on
+        # non-LaCT runs; the update norm is None when no update
+        # ran (seq-64 / chunk 256) and the post-boundary val is
+        # None when no boundary was crossed.
+        "last_lact_update_norm": diag.get(
+            "last_lact_update_norm"),
+        "last_lact_surprise_mean": diag.get(
+            "last_lact_surprise_mean"),
+        "last_lact_surprise_range": diag.get(
+            "last_lact_surprise_range"),
+        "last_lact_post_boundary_val": diag.get(
+            "last_lact_post_boundary_val"),
+        "last_lact_mid_chunk_val": diag.get(
+            "last_lact_mid_chunk_val"),
         # Candidate 145 (HGRN2 mixer): the config flags and the
         # eval per-block lambda / state-rank diagnostics (mean
         # forget-gate value per recall block, mean gate range
@@ -3626,7 +3752,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)" if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)" if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -4325,6 +4451,46 @@ if __name__ == "__main__":
                          " conv reads x_{t+1} — must FAIL the leak"
                          " gate (proves the gate sees a conv-path"
                          " leak). Needs --mixer-mlstm")
+    ap.add_argument("--ttt-lact", action="store_true",
+                    help="Candidate 148 (Dec 3 2026): replace the"
+                         " TTT fast-weight layer with a LaCT"
+                         " chunkwise test-time-training layer — a"
+                         " per-head bias-free SwiGLU fast-weight"
+                         " MLP (16->64->16 at d=64), one Muon +"
+                         " L2Norm update per chunk on the"
+                         " surprise-weighted associative loss"
+                         " (Zhang et al. arXiv:2505.23884). Causal"
+                         " by construction (read-before-update);"
+                         " --causal-ttt is a no-op on this path;"
+                         " off = the base TTT layer exactly")
+    ap.add_argument("--lact-chunk", type=int, default=256,
+                    help="Candidate 148: tokens per LaCT chunk"
+                         " (default 256 — the spec's screen chunk;"
+                         " at seq-64 the fast weights are never"
+                         " updated within a leg, so Screen A tests"
+                         " the fixed memory; Screen B needs a"
+                         " chunk smaller than the sequence)")
+    ap.add_argument("--lact-adam", action="store_true",
+                    help="Candidate 148 chunkwise-Adam ablation:"
+                         " same build as --ttt-lact but the Muon +"
+                         " L2Norm update is replaced by an Adam"
+                         " update (same chunking, same SwiGLU fast"
+                         " weights, same surprise gate); implies"
+                         " --ttt-lact; same parameter count")
+    ap.add_argument("--lact-linear", action="store_true",
+                    help="Candidate 148 linear-attention reduction"
+                         " diagnostic: same build as --ttt-lact but"
+                         " the SwiGLU fast-weight MLP is replaced"
+                         " by a single linear map per head, with"
+                         " the chunkwise Muon update kept; implies"
+                         " --ttt-lact; fewer parameters")
+    ap.add_argument("--lact-leaky", action="store_true",
+                    help="Candidate 148 Stage 1 control: the chunk"
+                         " update is applied mid-chunk, using the"
+                         " full chunk's (k, v) — tokens read weights"
+                         " written from their own chunk — must FAIL"
+                         " the leak gate (proves the gate sees a"
+                         " chunk-update leak). Implies --ttt-lact")
     ap.add_argument("--mixer-hgrn2", action="store_true",
                     help="Candidate 145 (Dec 3 2026): replace the"
                          " TwoHop read mixer in BOTH recall blocks"
@@ -5232,6 +5398,11 @@ if __name__ == "__main__":
                  mlstm_sigmoid=args.mlstm_sigmoid,
                  mlstm_muon=args.mlstm_muon,
                  mlstm_leaky=args.mlstm_leaky,
+                 ttt_lact=args.ttt_lact,
+                 lact_chunk=args.lact_chunk,
+                 lact_adam=args.lact_adam,
+                 lact_linear=args.lact_linear,
+                 lact_leaky=args.lact_leaky,
                  mixer_hgrn2=args.mixer_hgrn2,
                  hgrn2_heads=args.hgrn2_heads,
                  hgrn2_expansion=args.hgrn2_expansion,
