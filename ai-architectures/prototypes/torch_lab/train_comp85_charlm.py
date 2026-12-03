@@ -549,6 +549,20 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                        "lam1_sum": 0.0, "lam1_n": 0,
                        "range_sum": 0.0, "range_n": 0,
                        "rank_sum": 0.0, "rank_n": 0}
+    # Candidate 146 hyper-connection diagnostics (None unless
+    # the model carries hyper-connections): mean pairwise
+    # stream cosine, read shares (a list of n means, summed
+    # elementwise over batches) and B off-diagonal mass over
+    # the eval batches, from the modules' stash (see
+    # Comp85Model.hyperconn_diag — the cosine stash refreshes
+    # on every backbone_hidden forward; the shares / mass
+    # come from the parameters). No flag needed: the model
+    # carries the modules.
+    hyperconn_split = None
+    if getattr(model, "hyperconn_n", 0):
+        hyperconn_split = {"cos_sum": 0.0, "cos_n": 0,
+                           "shares_sum": None, "shares_n": 0,
+                           "b_sum": 0.0, "b_n": 0}
     # Candidate 144 looped-transformer diagnostics (None unless
     # the model is the looped trunk): mean recursion-1 CE and
     # mean shared-cache attention mass over the eval batches,
@@ -800,6 +814,28 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         hgrn2_split["rank_sum"] += \
                             _hg["last_hgrn2_state_rank"]
                         hgrn2_split["rank_n"] += 1
+            if hyperconn_split is not None:
+                # Candidate 146: read the HyperConn modules'
+                # stashed stream cosine / read shares / B
+                # off-diagonal mass for this batch.
+                _hc = model.hyperconn_diag()
+                if _hc is not None:
+                    if _hc["last_hc_stream_cosine"] is not None:
+                        hyperconn_split["cos_sum"] += \
+                            _hc["last_hc_stream_cosine"]
+                        hyperconn_split["cos_n"] += 1
+                    if _hc["last_hc_read_shares"] is not None:
+                        _sh = _hc["last_hc_read_shares"]
+                        if hyperconn_split["shares_sum"] is None:
+                            hyperconn_split["shares_sum"] = \
+                                [0.0] * len(_sh)
+                        for _i, _v in enumerate(_sh):
+                            hyperconn_split["shares_sum"][_i] += _v
+                        hyperconn_split["shares_n"] += 1
+                    if _hc["last_hc_b_offdiag"] is not None:
+                        hyperconn_split["b_sum"] += \
+                            _hc["last_hc_b_offdiag"]
+                        hyperconn_split["b_n"] += 1
             if lpt_split is not None:
                 # Candidate 144: read the model's stashed
                 # recursion-1 logits and shared mass for this
@@ -1042,6 +1078,21 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             hgrn2_split["range_sum"], hgrn2_split["range_n"])
         diag["last_hgrn2_state_rank"] = _hg_mean(
             hgrn2_split["rank_sum"], hgrn2_split["rank_n"])
+    if hyperconn_split is not None:
+        def _hc_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_hc_stream_cosine"] = _hc_mean(
+            hyperconn_split["cos_sum"], hyperconn_split["cos_n"])
+        if hyperconn_split["shares_sum"] is not None:
+            diag["last_hc_read_shares"] = [
+                round(float(_v / max(
+                    hyperconn_split["shares_n"], 1)), 4)
+                for _v in hyperconn_split["shares_sum"]]
+        else:
+            diag["last_hc_read_shares"] = None
+        diag["last_hc_b_offdiag"] = _hc_mean(
+            hyperconn_split["b_sum"], hyperconn_split["b_n"])
     if lpt_split is not None:
         # Candidate 144: recursion-1 val (exp of the mean rec1
         # CE over the eval batches), the last-recursion val
@@ -1124,6 +1175,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  hgrn2_expansion=32, hgrn2_conv=4,
                  hgrn2_flat=False, hgrn2_vector=False,
                  hgrn2_leaky=False,
+                 hyperconn_n=0, hyperconn_leaky=False,
                  lattice_fixed_patch=False,
                  msmem=False, lattice_hier=False, seq_col=False,
                  lattice_lru=False, lattice_mingru=False,
@@ -1343,6 +1395,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # mixer_mlstm above).
     if hgrn2_flat or hgrn2_vector or hgrn2_leaky:
         mixer_hgrn2 = True
+    # Candidate 146: the leaky control implies n=4 when no
+    # --hyperconn-n is given (same pattern as the hgrn2 /
+    # mlstm leaky flags; the model does the same).
+    if hyperconn_leaky and not hyperconn_n:
+        hyperconn_n = 4
     # Candidate 134: --mtp-lambda implies mtp mode with the t+4
     # second head; --mtp alone keeps the batch-7 t+2/t+3 mode.
     mtp_horizon4 = mtp_lambda is not None
@@ -1497,6 +1554,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                             hgrn2_flat=hgrn2_flat,
                             hgrn2_vector=hgrn2_vector,
                             hgrn2_leaky=hgrn2_leaky,
+                            hyperconn_n=hyperconn_n,
+                            hyperconn_leaky=hyperconn_leaky,
                             lattice_fixed_patch=lattice_fixed_patch,
                             msmem=msmem, lattice_hier=lattice_hier,
                             seq_col=seq_col,
@@ -1899,6 +1958,17 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if hgrn2_vector:
             prefix += "-vector"
         if hgrn2_leaky:
+            prefix += "-leaky"
+    # Candidate 146: a hyper-connection run must never resume
+    # from control weights (or vice versa) — its own
+    # namespace, with the n=1 ablation and the leaky control
+    # namespaced separately too. The n=1 arm shares the
+    # control's forward (same build bar the identity params)
+    # but gets its own suffix so a resumed run can never
+    # silently swap the stream count.
+    if hyperconn_n:
+        prefix += f"-hyperconn{hyperconn_n}"
+        if hyperconn_leaky:
             prefix += "-leaky"
     # Candidate 144: a looped run must never resume from control
     # weights (or vice versa) — its own namespace, with the
@@ -3080,6 +3150,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "hgrn2_flat": bool(hgrn2_flat),
         "hgrn2_vector": bool(hgrn2_vector),
         "hgrn2_leaky": bool(hgrn2_leaky),
+        "hyperconn_n": int(hyperconn_n) if hyperconn_n else None,
+        "hyperconn_leaky": bool(hyperconn_leaky),
         "ttt_adaptlr": bool(ttt_adaptlr),
         "ttt_twotime": bool(ttt_twotime),
         "ttt_ntp": bool(ttt_ntp),
@@ -3342,6 +3414,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_hgrn2_gate_range"),
         "last_hgrn2_state_rank": diag.get(
             "last_hgrn2_state_rank"),
+        # Candidate 146 (hyper-connections): the config flags
+        # and the eval stream diagnostics (mean pairwise
+        # stream cosine, read shares per stream and B
+        # off-diagonal mass from the final val eval). None on
+        # non-hyperconn runs; the cosine is 1.0 by definition
+        # on the n=1 ablation (one stream).
+        "last_hc_stream_cosine": diag.get(
+            "last_hc_stream_cosine"),
+        "last_hc_read_shares": diag.get("last_hc_read_shares"),
+        "last_hc_b_offdiag": diag.get("last_hc_b_offdiag"),
         # Candidate 144 (looped transformer with shared memory):
         # the config flags and the eval per-recursion diagnostics
         # (recursion-1 val vs last-recursion val from the final
@@ -3459,7 +3541,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -4186,6 +4268,30 @@ if __name__ == "__main__":
                          " conv reads x_{t+1} — must FAIL the leak"
                          " gate (proves the gate sees a conv-path"
                          " leak). Needs --mixer-hgrn2")
+    ap.add_argument("--hyperconn-n", type=int, default=0,
+                    help="Candidate 146 (Dec 3 2026): static"
+                         " hyper-connections — n parallel residual"
+                         " streams wrapping the 2 recall blocks and"
+                         " the 2 stack blocks of comp101 (Zhu et"
+                         " al. 2024; Hyperloop arXiv:2604.21254);"
+                         " each block reads a learned mix of the"
+                         " streams, writes its residual delta back"
+                         " through a learned write vector, and a"
+                         " learned matrix B mixes the streams. The"
+                         " TTT layer, the lattice readout and the"
+                         " head are untouched, so the screen"
+                         " isolates the residual-stream wiring."
+                         " 0 = comp101 exactly (default); 1 = the"
+                         " n=1 ablation (one stream, bit-identical"
+                         " to the control); 4 = the primary")
+    ap.add_argument("--hyperconn-leaky", action="store_true",
+                    help="Candidate 146 Stage 1 control: the read"
+                         " is shifted one position into the future"
+                         " (position t reads the mixed stream at"
+                         " t+1) — must FAIL the leak gate (proves"
+                         " the gate sees a read-path leak). Implies"
+                         " --hyperconn-n 4 when no --hyperconn-n"
+                         " is given")
     ap.add_argument("--ttt-chunk", type=int, default=16,
                     help="CPU-screen batch 2 (Nov 25 2026): the base"
                          " TTT layer's chunk size (default 16); a"
@@ -5020,6 +5126,8 @@ if __name__ == "__main__":
                  hgrn2_flat=args.hgrn2_flat,
                  hgrn2_vector=args.hgrn2_vector,
                  hgrn2_leaky=args.hgrn2_leaky,
+                 hyperconn_n=args.hyperconn_n,
+                 hyperconn_leaky=args.hyperconn_leaky,
                  lattice_fixed_patch=args.lattice_fixed_patch,
                  msmem=args.msmem, lattice_hier=args.lattice_hier,
                  clw=args.clw,
