@@ -188,19 +188,57 @@ class Muon(torch.optim.Optimizer):
         return loss
 
 
-def _split_muon_params(model):
+def _split_muon_params(model, scope="all"):
     """Split 85's params for candidate 100 (Muon recipe, Matrix 31):
     trunk = Block MLP linears (the width-scaled hidden layers, lr
     muon_lr); mechanism = every other 2D matrix (mixer projections,
     stack controller, push/read, TTT projections, vocab head — widths
     fixed, lr base_lr); rest = embeddings (emb.weight, pos_emb),
     biases, norms, scalars (log_lr, alpha/beta_raw) — AdamW, lr
-    base_lr, wd 0.01. Returns (trunk, mechanism, rest) param lists."""
+    base_lr, wd 0.01. Returns (trunk, mechanism, rest) param lists.
+
+    Candidate 154 adds scope="hnet-global": the scoped group is
+    every 2D matrix under the H-Net global stage — the backbone
+    (Comp85Model, which runs only on super-chunks) — except the
+    embeddings; the mechanism slot is empty and everything else
+    (encoders, decoder, router scalars, head, norms) goes to
+    AdamW. Returns (scoped, [], rest). The router contributes
+    nothing to the scoped group: H-Net's router params
+    (router1/2_w/tau/b) are all 0-D scalars, so there are no 2-D
+    router matrices to scope — the pre-registered check in the
+    154 spec fires and the scope is global-stage only (see the
+    candidate file). Raises ValueError if scope="hnet-global" on
+    a model with no backbone.* 2-D matrices (e.g. plain comp101).
+
+    Embedding exclusion is suffix-based (n.endswith("emb.weight"))
+    so the H-Net backbone embedding ("backbone.emb.weight") is
+    excluded exactly like comp101's ("emb.weight"); the old
+    exact-name check would have Muon-updated the backbone
+    embedding on H-Net. Behaviour on comp101 is unchanged."""
+    if scope == "hnet-global":
+        scoped, rest = [], []
+        for n, p in model.named_parameters():
+            if not p.requires_grad:
+                continue
+            if (p.ndim == 2 and n.startswith("backbone.")
+                    and not n.endswith("emb.weight")
+                    and "pos_emb" not in n):
+                scoped.append(p)
+            else:
+                rest.append(p)
+        if not scoped:
+            raise ValueError(
+                "--muon-scope hnet-global needs an H-Net model "
+                "(no backbone.* 2-D matrices found)")
+        return scoped, [], rest
+    if scope != "all":
+        raise ValueError(f"unknown --muon-scope {scope!r}")
     trunk, mech, rest = [], [], []
     for n, p in model.named_parameters():
         if not p.requires_grad:
             continue
-        if p.ndim == 2 and n != "emb.weight" and "pos_emb" not in n:
+        if p.ndim == 2 and not n.endswith("emb.weight") \
+                and "pos_emb" not in n:
             (trunk if ".mlp." in n else mech).append(p)
         else:
             rest.append(p)
@@ -1341,6 +1379,7 @@ def _with_warmup(opt, sched, warmup_steps):
 def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  lm_data="wikitext2", device="cuda", amp=None,
                  scale_mechanisms=False, optim="adamw", muon_lr=0.02,
+                 muon_scope="all",
                  base_lr=None, eval_every=None, model_name=None,
                  result_name=None, resume=False, ckpt_interval=500,
                  stop_after=None, muon_momentum=0.95, muon_ns_steps=5,
@@ -1457,6 +1496,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # the 2D matrix params — trunk MLPs at muon_lr, other matrices at
     # muon_mech_lr (defaults to base_lr) — AdamW (lr base_lr, wd 0.01)
     # on embeddings, biases, norms, scalars. Default optim="adamw"
+    # is the old path exactly. Candidate 154 adds muon_scope:
+    # "all" is the 147 behaviour; "hnet-global" puts only the
+    # H-Net backbone's 2D matrices in the single Muon group (the
+    # mechanism group is empty) — see _split_muon_params.
     # is the old path exactly. muon_lr default corrected Nov 21
     # ~13:15 EST from the specced 5.8e-4 to the standard 0.02: the
     # d=128 optimiser check proved 5.8e-4 freezes the trunk (30-step
@@ -1914,13 +1957,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     muon_opt_trunk = muon_opt_mech = adamw_opt = None
     scheds = []
     if optim == "muon":
-        trunk, mech, rest = _split_muon_params(model)
+        trunk, mech, rest = _split_muon_params(model, scope=muon_scope)
         muon_opt_trunk = Muon(trunk, lr=muon_lr,
                               momentum=muon_momentum,
                               ns_steps=muon_ns_steps, adamw_lr=base_lr)
-        muon_opt_mech = Muon(mech, lr=muon_mech_lr,
-                             momentum=muon_momentum,
-                             ns_steps=muon_ns_steps, adamw_lr=base_lr)
+        # Candidate 154: scope hnet-global has no mechanism group
+        # (mech is empty) — one Muon optimiser, not two.
+        muon_opt_mech = (Muon(mech, lr=muon_mech_lr,
+                              momentum=muon_momentum,
+                              ns_steps=muon_ns_steps, adamw_lr=base_lr)
+                         if mech else None)
         adamw_opt = torch.optim.AdamW(rest, lr=base_lr, weight_decay=0.01,
                                       betas=(0.9, beta2))
         cos_steps = max(1, steps - warmup_steps)
@@ -1929,16 +1975,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                 torch.optim.lr_scheduler.CosineAnnealingLR(
                     muon_opt_trunk, T_max=cos_steps,
                     eta_min=muon_lr * 0.1), warmup_steps),
-            _with_warmup(muon_opt_mech,
+            *([_with_warmup(muon_opt_mech,
                 torch.optim.lr_scheduler.CosineAnnealingLR(
                     muon_opt_mech, T_max=cos_steps,
-                    eta_min=muon_mech_lr * 0.1), warmup_steps),
+                    eta_min=muon_mech_lr * 0.1), warmup_steps)]
+              if muon_opt_mech is not None else []),
             _with_warmup(adamw_opt,
                 torch.optim.lr_scheduler.CosineAnnealingLR(
                     adamw_opt, T_max=cos_steps, eta_min=base_lr * 0.1),
                 warmup_steps),
         ]
-        print(f"OPTIM: muon trunk {len(trunk)} params lr {muon_lr} + "
+        print(f"OPTIM: muon scope {muon_scope} trunk {len(trunk)} params "
+              f"lr {muon_lr} + "
               f"mechanism {len(mech)} params lr {muon_mech_lr} + adamw "
               f"{len(rest)} params lr {base_lr} wd 0.01", flush=True)
     else:
@@ -2378,11 +2426,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         if optim == "muon":
             assert scaler is None, "amp + muon not supported"
             for o in (muon_opt_trunk, muon_opt_mech, adamw_opt):
-                o.zero_grad()
+                if o is not None:
+                    o.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             for o in (muon_opt_trunk, muon_opt_mech, adamw_opt):
-                o.step()
+                if o is not None:
+                    o.step()
         elif scaler is not None:
             opt.zero_grad()
             scaler.scale(loss).backward()
@@ -3359,6 +3409,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "lr": lr,
         "optim": optim,
         "muon_lr": muon_lr if optim == "muon" else None,
+        "muon_scope": muon_scope if optim == "muon" else None,
         "muon_mech_lr": muon_mech_lr if optim == "muon" else None,
         "muon_momentum": muon_momentum if optim == "muon" else None,
         "muon_ns_steps": muon_ns_steps if optim == "muon" else None,
@@ -3864,7 +3915,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)" if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; mHC manifold constraints (cand 152: sigmoid pre, 2*sigmoid post, Sinkhorn doubly-stochastic res)" if hyperconn_mhc else "") + ("; mHC H^res=identity ablation (cand 152)" if hyperconn_mhc_identity else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)"
+               + (f" scope {muon_scope} (cand 154)"
+                  if muon_scope != "all" else "")
+               if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; mHC manifold constraints (cand 152: sigmoid pre, 2*sigmoid post, Sinkhorn doubly-stochastic res)" if hyperconn_mhc else "") + ("; mHC H^res=identity ablation (cand 152)" if hyperconn_mhc_identity else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -3927,7 +3981,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "torch_version": torch.__version__,
     }
     if optim == "muon":
-        trunk, mech, rest = _split_muon_params(model)
+        trunk, mech, rest = _split_muon_params(model, scope=muon_scope)
+        result["muon_scope"] = muon_scope
         result["muon_trunk_params"] = sum(p.numel() for p in trunk)
         result["muon_mech_params"] = sum(p.numel() for p in mech)
         result["adamw_params"] = sum(p.numel() for p in rest)
@@ -3941,15 +3996,18 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         # params (combined over both groups; should be in a sane
         # range, not 10x off — ~0.25-0.5 expected at muon_lr
         # 0.02 / adamw_lr 5e-3, see the Muon docstring).
-        _res = [o.last_ns_residual for o in
-                (muon_opt_trunk, muon_opt_mech)
+        # Candidate 154: scope hnet-global has no mechanism
+        # optimiser (muon_opt_mech is None) — skip it here.
+        _muon_opts = [o for o in (muon_opt_trunk, muon_opt_mech)
+                      if o is not None]
+        _res = [o.last_ns_residual for o in _muon_opts
                 if o.last_ns_residual is not None]
         result["last_muon_ns_residual"] = (
             sum(_res) / len(_res)) if _res else None
         _m_sq = sum((o.first_muon_update_norm_sq or 0.0) for o in
-                    (muon_opt_trunk, muon_opt_mech))
+                    _muon_opts)
         _a_sq = sum((o.first_adamw_update_norm_sq or 0.0) for o in
-                    (muon_opt_trunk, muon_opt_mech))
+                    _muon_opts)
         result["last_muon_update_norm_ratio"] = (
             (_m_sq / _a_sq) ** 0.5 if _a_sq else None)
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -5437,6 +5495,16 @@ if __name__ == "__main__":
                          " (default 0.02, corrected Nov 22 2026 — the"
                          " old default of --base-lr (2e-3) was far too"
                          " small for a Muon group)")
+    ap.add_argument("--muon-scope", choices=["all", "hnet-global"],
+                    default="all",
+                    help="candidate 154: which 2D matrices Muon "
+                         "updates — 'all' is the 147 behaviour "
+                         "(trunk MLPs at --muon-lr, other matrices "
+                         "at --muon-mech-lr); 'hnet-global' puts "
+                         "only the H-Net backbone's 2D matrices "
+                         "(except embeddings) in a single Muon "
+                         "group at --muon-lr and everything else "
+                         "under AdamW (needs an H-Net model)")
     ap.add_argument("--muon-momentum", type=float, default=0.95,
                     help="candidate 147: Muon momentum (Nesterov;"
                          " default 0.95 — same as the old hardcoded"
@@ -5481,6 +5549,7 @@ if __name__ == "__main__":
                  device=args.device, amp=args.amp,
                  scale_mechanisms=args.scale_mechanisms,
                  optim=args.optim, muon_lr=args.muon_lr,
+                 muon_scope=args.muon_scope,
                  base_lr=args.base_lr, eval_every=args.eval_every,
                  model_name=args.model_name,
                  result_name=args.result_name,

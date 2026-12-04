@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(1159 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(1171 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
-- cpu-screen-153-ns5-seq256-seed0-500step.json: charlm steps=500 acc=0.513
-- cpu-screen-153-evalonly-seq256-seed0.json: charlm steps=200 acc=0.443
-- cpu-screen-153-vector-seq256-seed1.json: charlm steps=200 acc=0.451
-- cpu-screen-153-vector-seq256-seed0.json: charlm steps=200 acc=0.447
-- cpu-screen-153-anneal-seq256-seed1.json: charlm steps=200 acc=0.450
-- cpu-screen-153-anneal-seq256-seed0.json: charlm steps=200 acc=0.448
-- cpu-screen-153-ns5-seq256-seed1.json: charlm steps=200 acc=0.451
-- cpu-screen-153-ns5-seq256-seed0.json: charlm steps=200 acc=0.448
+- cpu-screen-154-muonall-lr0.08-smoke30.json: charlm steps=30 acc=0.264
+- cpu-screen-154-muonall-lr0.04-smoke30.json: charlm steps=30 acc=0.283
+- cpu-screen-154-muonall-lr0.02-smoke30.json: charlm steps=30 acc=0.287
+- cpu-screen-154-hnet-ctrl-smoke30.json: charlm steps=30 acc=0.287
+- driver-154-scoped-smoke30.json: charlm steps=30 acc=0.280
+- driver-154-hnet-ctrl-smoke30.json: charlm steps=30 acc=0.287
+- verify-154-c-seq64-seed0-200step.json: charlm steps=200 acc=0.392
+- verify-154-scoped-lr0.04-smoke30.json: charlm steps=30 acc=0.280
