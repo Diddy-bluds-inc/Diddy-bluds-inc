@@ -391,6 +391,19 @@ def _set_tau(model, tau):
         blk.mixer.set_tau(tau)
 
 
+def _set_mlstm_step(model, step):
+    """Candidate 153: tell the mLSTM mixers the training step —
+    the NS5 scaffold anneals on the step count, so the cell
+    needs it told to it (same pattern as _set_tau, over the
+    recall mixers instead of the stack). Called in the training
+    loop only, never in eval: an eval's scaffold state is the
+    last training step's, which is what the anneal means."""
+    for blk in getattr(model, "recall_layers", []):
+        _mx = getattr(blk, "mixer", None)
+        if hasattr(_mx, "set_step"):
+            _mx.set_step(step)
+
+
 def _eval_lm(model, lm, batch, dev, split, filler=None,
              focal_diag=False, act_diag=False):
     """(acc, loss) over 10 fresh batches, plus stack diagnostics.
@@ -610,7 +623,12 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         mlstm_split = {"gate_sum": 0.0, "gate_n": 0,
                        "range_sum": 0.0, "range_n": 0,
                        "rank_sum": 0.0, "rank_n": 0,
-                       "denom_sum": 0.0, "denom_n": 0}
+                       "denom_sum": 0.0, "denom_n": 0,
+                       # Candidate 153: NS residual (sticky
+                       # while the scaffold is on) and the rank
+                       # at the anneal step (sticky snapshot).
+                       "nsres_sum": 0.0, "nsres_n": 0,
+                       "rank100_sum": 0.0, "rank100_n": 0}
     # Candidate 148 LaCT diagnostics (None unless the model
     # carries the LaCT layer): mean fast-weight update norm,
     # mean / range of the surprise (per-token associative loss)
@@ -888,6 +906,17 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         mlstm_split["denom_sum"] += \
                             _ml["last_mlstm_denom_mean"]
                         mlstm_split["denom_n"] += 1
+                    # Candidate 153: NS residual (sticky while
+                    # the scaffold is on) and rank at the
+                    # anneal step (sticky snapshot).
+                    if _ml["last_mlstm_ns_residual"] is not None:
+                        mlstm_split["nsres_sum"] += \
+                            _ml["last_mlstm_ns_residual"]
+                        mlstm_split["nsres_n"] += 1
+                    if _ml["last_mlstm_rank_step100"] is not None:
+                        mlstm_split["rank100_sum"] += \
+                            _ml["last_mlstm_rank_step100"]
+                        mlstm_split["rank100_n"] += 1
             if lact_split is not None:
                 # Candidate 148: read the LaCT layer's stashed
                 # update norm / surprise stats for this batch,
@@ -1206,6 +1235,10 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             mlstm_split["rank_sum"], mlstm_split["rank_n"])
         diag["last_mlstm_denom_mean"] = _ml_mean(
             mlstm_split["denom_sum"], mlstm_split["denom_n"])
+        diag["last_mlstm_ns_residual"] = _ml_mean(
+            mlstm_split["nsres_sum"], mlstm_split["nsres_n"])
+        diag["last_mlstm_rank_step100"] = _ml_mean(
+            mlstm_split["rank100_sum"], mlstm_split["rank100_n"])
     if lact_split is not None:
         def _lc_mean(_s, _n):
             return (round(float(_s / max(_n, 1)), 4)
@@ -1338,6 +1371,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  mixer_mlstm=False, mlstm_heads=4, mlstm_conv=4,
                  mlstm_vector=False, mlstm_sigmoid=False,
                  mlstm_muon=False, mlstm_leaky=False,
+                 mlstm_ns5=False, mlstm_ns5_anneal=None,
+                 mlstm_ns5_evalonly=False,
                  ttt_lact=False, lact_chunk=256,
                  lact_adam=False, lact_linear=False,
                  lact_leaky=False,
@@ -1557,7 +1592,13 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # changes the optimizer for the whole model, not just the
     # mLSTM params, and the run gets the -muon checkpoint /
     # result suffix from the existing optim="muon" path).
-    if mlstm_vector or mlstm_sigmoid or mlstm_leaky:
+    # Candidate 153: the NS5 scaffold arms imply the mixer too
+    # (the model does the same coercion — this copy keeps the
+    # flags, the checkpoint prefix and the result JSON in
+    # agreement). --mlstm-ns5-anneal N implies --mlstm-ns5
+    # with the anneal at N.
+    if (mlstm_vector or mlstm_sigmoid or mlstm_leaky or mlstm_ns5
+            or mlstm_ns5_anneal is not None or mlstm_ns5_evalonly):
         mixer_mlstm = True
     if mlstm_muon:
         optim = "muon"
@@ -1726,6 +1767,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                             mlstm_vector=mlstm_vector,
                             mlstm_sigmoid=mlstm_sigmoid,
                             mlstm_leaky=mlstm_leaky,
+                            mlstm_ns5=mlstm_ns5,
+                            mlstm_ns5_anneal=mlstm_ns5_anneal,
+                            mlstm_ns5_evalonly=mlstm_ns5_evalonly,
                             ttt_lact=ttt_lact,
                             lact_chunk=lact_chunk,
                             lact_adam=lact_adam,
@@ -2134,6 +2178,15 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             prefix += "-sigmoid"
         if mlstm_leaky:
             prefix += "-leaky"
+        # Candidate 153: the NS5 scaffold arms get their own
+        # suffixes so a resumed run can never silently swap
+        # the read (same rule as the vector / sigmoid arms).
+        if mlstm_ns5:
+            prefix += "-ns5"
+        if mlstm_ns5_anneal is not None:
+            prefix += f"-ns5anneal{mlstm_ns5_anneal}"
+        if mlstm_ns5_evalonly:
+            prefix += "-ns5evalonly"
     # Candidate 148: a LaCT run must never resume from base-TTT
     # weights (or vice versa) — its own namespace, with the
     # chunk size in the namespace when it is not the spec's 256
@@ -2262,6 +2315,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         # Joint-run tau anneal, cosine 1.0 -> 0.1 over the run.
         tau = 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * step / steps))
         _set_tau(model, tau)
+        _set_mlstm_step(model, step)  # candidate 153 NS5 anneal
         x, y, mask = lm.batch(batch, seed=1000 + step)
         if filler_cfg is not None:
             x, y, mask, _ = insert_filler_tokens(
@@ -3358,6 +3412,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mlstm_sigmoid": bool(mlstm_sigmoid),
         "mlstm_muon": bool(mlstm_muon),
         "mlstm_leaky": bool(mlstm_leaky),
+        "mlstm_ns5": bool(mlstm_ns5),
+        "mlstm_ns5_anneal": (
+            int(mlstm_ns5_anneal)
+            if mlstm_ns5_anneal is not None else None),
+        "mlstm_ns5_evalonly": bool(mlstm_ns5_evalonly),
         "ttt_lact": bool(ttt_lact),
         "lact_chunk": int(lact_chunk) if ttt_lact else None,
         "lact_adam": bool(lact_adam),
@@ -3625,6 +3684,16 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_mlstm_state_rank"),
         "last_mlstm_denom_mean": diag.get(
             "last_mlstm_denom_mean"),
+        # Candidate 153 (NS5 scaffold): the eval NS residual
+        # (mean |sigma - 1| of the orthogonalized state) and
+        # the raw-state rank at the anneal step. None on
+        # non-mlstm runs, and None for the residual when the
+        # scaffold was never on (arm (a)) / the rank snapshot
+        # when the run never reached the anneal step.
+        "last_mlstm_ns_residual": diag.get(
+            "last_mlstm_ns_residual"),
+        "last_mlstm_rank_step100": diag.get(
+            "last_mlstm_rank_step100"),
         # Candidate 148 (LaCT chunkwise TTT): the config flags
         # and the eval diagnostics (mean fast-weight update
         # norm, mean / range of the surprise, post-boundary /
@@ -4492,6 +4561,27 @@ if __name__ == "__main__":
                          " conv reads x_{t+1} — must FAIL the leak"
                          " gate (proves the gate sees a conv-path"
                          " leak). Needs --mixer-mlstm")
+    ap.add_argument("--mlstm-ns5", action="store_true",
+                    help="Candidate 153 (Dec 3 2026) NS5 scaffold:"
+                         " at read time the matrix state C_t is"
+                         " replaced by its Newton-Schulz"
+                         " orthogonalized version (5 iterations,"
+                         " trained through, no detach) before the"
+                         " read; the write still updates the raw"
+                         " C_t. Implies --mixer-mlstm; adds no"
+                         " parameters. On for the whole run unless"
+                         " --mlstm-ns5-anneal is given")
+    ap.add_argument("--mlstm-ns5-anneal", type=int, default=None,
+                    help="Candidate 153 annealed scaffold: the NS5"
+                         " read is on until this training step,"
+                         " then the raw read (default 100 in the"
+                         " spec — pass it explicitly; implies"
+                         " --mlstm-ns5)")
+    ap.add_argument("--mlstm-ns5-evalonly", action="store_true",
+                    help="Candidate 153 inference-only diagnostic:"
+                         " the NS5 read is on at eval only (the"
+                         " model is trained without the scaffold);"
+                         " implies --mixer-mlstm")
     ap.add_argument("--ttt-lact", action="store_true",
                     help="Candidate 148 (Dec 3 2026): replace the"
                          " TTT fast-weight layer with a LaCT"
@@ -5458,6 +5548,9 @@ if __name__ == "__main__":
                  mlstm_sigmoid=args.mlstm_sigmoid,
                  mlstm_muon=args.mlstm_muon,
                  mlstm_leaky=args.mlstm_leaky,
+                 mlstm_ns5=args.mlstm_ns5,
+                 mlstm_ns5_anneal=args.mlstm_ns5_anneal,
+                 mlstm_ns5_evalonly=args.mlstm_ns5_evalonly,
                  ttt_lact=args.ttt_lact,
                  lact_chunk=args.lact_chunk,
                  lact_adam=args.lact_adam,
