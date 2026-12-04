@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(1386 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(1398 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
-- cpu-screen-163-enconly-bounds-loop-unshared-decloop-smoke30.json: charlm steps=30 acc=0.317
-- cpu-screen-163-hnet-ctrl-smoke30.json: charlm steps=30 acc=0.287
-- cpu-screen-163-ctrl-smoke30.json: charlm steps=30 acc=0.294
-- verify-163-driver-d-smoke30.json: charlm steps=30 acc=0.326
-- verify-163-driver-c-smoke30.json: charlm steps=30 acc=0.314
-- verify-163-driver-b-smoke30.json: charlm steps=30 acc=0.313
-- verify-163-driver-ctrl-smoke30.json: charlm steps=30 acc=0.294
-- verify-163-driver-a-smoke30.json: charlm steps=30 acc=0.287
+- cpu-screen-163-b-seq256-seed0.json: charlm steps=200 acc=0.469
+- cpu-screen-163-a-seq256-seed1.json: charlm steps=200 acc=0.434
+- cpu-screen-163-a-seq256-seed0.json: charlm steps=200 acc=0.437
+- cpu-screen-163-d-seq64-seed1.json: charlm steps=200 acc=0.407
+- cpu-screen-163-d-seq64-seed0.json: charlm steps=200 acc=0.415
+- cpu-screen-163-c-seq64-seed1.json: charlm steps=200 acc=0.410
+- cpu-screen-163-c-seq64-seed0.json: charlm steps=200 acc=0.416
+- cpu-screen-163-b-seq64-seed1.json: charlm steps=200 acc=0.409
