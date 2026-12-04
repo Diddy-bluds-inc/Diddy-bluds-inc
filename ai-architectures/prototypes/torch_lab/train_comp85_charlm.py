@@ -3412,7 +3412,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "mlstm_sigmoid": bool(mlstm_sigmoid),
         "mlstm_muon": bool(mlstm_muon),
         "mlstm_leaky": bool(mlstm_leaky),
-        "mlstm_ns5": bool(mlstm_ns5),
+        "mlstm_ns5": (bool(mlstm_ns5)
+                      or mlstm_ns5_anneal is not None
+                      or bool(mlstm_ns5_evalonly)),
         "mlstm_ns5_anneal": (
             int(mlstm_ns5_anneal)
             if mlstm_ns5_anneal is not None else None),
