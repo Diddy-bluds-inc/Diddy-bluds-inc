@@ -714,7 +714,10 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                            "shares_sum": None, "shares_n": 0,
                            "b_sum": 0.0, "b_n": 0,
                            "gain_sum": 0.0, "gain_n": 0,
-                           "gain_raw_sum": 0.0, "gain_raw_n": 0}
+                           "gain_raw_sum": 0.0, "gain_raw_n": 0,
+                           "htilde_sum": 0.0, "htilde_n": 0,
+                           "htilde_range_sum": 0.0,
+                           "htilde_range_n": 0}
     # Candidate 144 looped-transformer diagnostics (None unless
     # the model is the looped trunk): mean recursion-1 CE and
     # mean shared-cache attention mass over the eval batches,
@@ -1043,6 +1046,14 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                         hyperconn_split["gain_raw_sum"] += \
                             _hc["last_hc_composite_gain_raw"]
                         hyperconn_split["gain_raw_n"] += 1
+                    if _hc["last_hc_htilde_std"] is not None:
+                        hyperconn_split["htilde_sum"] += \
+                            _hc["last_hc_htilde_std"]
+                        hyperconn_split["htilde_n"] += 1
+                    if _hc["last_hc_htilde_range"] is not None:
+                        hyperconn_split["htilde_range_sum"] += \
+                            _hc["last_hc_htilde_range"]
+                        hyperconn_split["htilde_range_n"] += 1
             if lpt_split is not None:
                 # Candidate 144: read the model's stashed
                 # recursion-1 logits and shared mass for this
@@ -1331,6 +1342,12 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
         diag["last_hc_composite_gain_raw"] = _hc_mean(
             hyperconn_split["gain_raw_sum"],
             hyperconn_split["gain_raw_n"])
+        diag["last_hc_htilde_std"] = _hc_mean(
+            hyperconn_split["htilde_sum"],
+            hyperconn_split["htilde_n"])
+        diag["last_hc_htilde_range"] = _hc_mean(
+            hyperconn_split["htilde_range_sum"],
+            hyperconn_split["htilde_range_n"])
     if lpt_split is not None:
         # Candidate 144: recursion-1 val (exp of the mean rec1
         # CE over the eval batches), the last-recursion val
@@ -1421,6 +1438,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  hgrn2_leaky=False,
                  hyperconn_n=0, hyperconn_leaky=False,
                  hyperconn_mhc=False, hyperconn_mhc_identity=False,
+                 hyperconn_dynamic=False,
+                 hyperconn_dynamic_frozen=False,
                  lattice_fixed_patch=False,
                  msmem=False, lattice_hier=False, seq_col=False,
                  lattice_lru=False, lattice_mingru=False,
@@ -1660,8 +1679,11 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     # mlstm leaky flags; the model does the same).
     # Candidate 152: --hyperconn-mhc and
     # --hyperconn-mhc-identity imply n=4 the same way.
+    # Candidate 157: --hyperconn-dynamic and
+    # --hyperconn-dynamic-frozen imply n=4 the same way.
     if (hyperconn_leaky or hyperconn_mhc
-            or hyperconn_mhc_identity) and not hyperconn_n:
+            or hyperconn_mhc_identity or hyperconn_dynamic
+            or hyperconn_dynamic_frozen) and not hyperconn_n:
         hyperconn_n = 4
     # Candidate 134: --mtp-lambda implies mtp mode with the t+4
     # second head; --mtp alone keeps the batch-7 t+2/t+3 mode.
@@ -1830,6 +1852,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                             hyperconn_mhc=hyperconn_mhc,
                             hyperconn_mhc_identity=(
                                 hyperconn_mhc_identity),
+                            hyperconn_dynamic=hyperconn_dynamic,
+                            hyperconn_dynamic_frozen=(
+                                hyperconn_dynamic_frozen),
                             lattice_fixed_patch=lattice_fixed_patch,
                             msmem=msmem, lattice_hier=lattice_hier,
                             seq_col=seq_col,
@@ -2280,6 +2305,10 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             prefix += "-mhc"
         if hyperconn_mhc_identity:
             prefix += "-mhc-identity"
+        if hyperconn_dynamic_frozen:
+            prefix += "-dyn-frozen"
+        elif hyperconn_dynamic:
+            prefix += "-dyn"
         if hyperconn_leaky:
             prefix += "-leaky"
     # Candidate 144: a looped run must never resume from control
@@ -3488,6 +3517,8 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "hyperconn_leaky": bool(hyperconn_leaky),
         "hyperconn_mhc": bool(hyperconn_mhc),
         "hyperconn_mhc_identity": bool(hyperconn_mhc_identity),
+        "hyperconn_dynamic": bool(hyperconn_dynamic),
+        "hyperconn_dynamic_frozen": bool(hyperconn_dynamic_frozen),
         "ttt_adaptlr": bool(ttt_adaptlr),
         "ttt_twotime": bool(ttt_twotime),
         "ttt_ntp": bool(ttt_ntp),
@@ -3798,6 +3829,14 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_hc_composite_gain"),
         "last_hc_composite_gain_raw": diag.get(
             "last_hc_composite_gain_raw"),
+        # Candidate 157 (dynamic H̃): the H̃ token-variation
+        # diagnostics (max-over-entries std / range of H̃
+        # across tokens, from the final val eval). None on
+        # non-dynamic runs; exactly 0.0 on the frozen
+        # ablation (H̃ = I for all t).
+        "last_hc_htilde_std": diag.get("last_hc_htilde_std"),
+        "last_hc_htilde_range": diag.get(
+            "last_hc_htilde_range"),
         # Candidate 144 (looped transformer with shared memory):
         # the config flags and the eval per-recursion diagnostics
         # (recursion-1 val vs last-recursion val from the final
@@ -3918,7 +3957,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)"
                + (f" scope {muon_scope} (cand 154)"
                   if muon_scope != "all" else "")
-               if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; mHC manifold constraints (cand 152: sigmoid pre, 2*sigmoid post, Sinkhorn doubly-stochastic res)" if hyperconn_mhc else "") + ("; mHC H^res=identity ablation (cand 152)" if hyperconn_mhc_identity else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
+               if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; mHC manifold constraints (cand 152: sigmoid pre, 2*sigmoid post, Sinkhorn doubly-stochastic res)" if hyperconn_mhc else "") + ("; mHC H^res=identity ablation (cand 152)" if hyperconn_mhc_identity else "") + ("; dynamic H-tilde hyper-connections, per-token mixing (cand 157)" if hyperconn_dynamic and not hyperconn_dynamic_frozen else "") + ("; dynamic H-tilde frozen at init, H-tilde = I (cand 157 kill-ablation)" if hyperconn_dynamic_frozen else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
         "params": total_params,
         "params_active": total_params - unused,
         "params_unused_rcopy_counter_parity": unused,
@@ -4771,6 +4810,30 @@ if __name__ == "__main__":
                          " not the ingredient. Implies the pre/post"
                          " constraint and --hyperconn-n 4 when no"
                          " --hyperconn-n is given")
+    ap.add_argument("--hyperconn-dynamic", action="store_true",
+                    help="Candidate 157 (Dec 4 2026): dynamic"
+                         " H-tilde hyper-connections (DeepSeek"
+                         " arXiv:2512.24880) — the static mixing"
+                         " matrix B is replaced by a per-token"
+                         " mixing matrix computed from the block"
+                         " input: H-tilde = I + softmax(W_dyn x +"
+                         " beta I) - softmax(beta I), W_dyn a"
+                         " learned projection (d -> n*n per"
+                         " block), zero-init so H-tilde = I at"
+                         " init exactly, beta = 1.0 fixed. Adds"
+                         " 4160 params at d=64, n=4 (the static B"
+                         " is registered but unused). Implies"
+                         " --hyperconn-n 4 when no --hyperconn-n"
+                         " is given")
+    ap.add_argument("--hyperconn-dynamic-frozen", action="store_true",
+                    help="Candidate 157 kill-ablation: the dynamic"
+                         " H-tilde path held at init (W_dyn"
+                         " frozen at zero, H-tilde = I for all t)"
+                         " with the 146 pre/post mappings still"
+                         " on. If this ties the dynamic arm the"
+                         " mixing is not the ingredient. Implies"
+                         " --hyperconn-dynamic and --hyperconn-n 4"
+                         " when no --hyperconn-n is given")
     ap.add_argument("--ttt-chunk", type=int, default=16,
                     help="CPU-screen batch 2 (Nov 25 2026): the base"
                          " TTT layer's chunk size (default 16); a"
@@ -5638,6 +5701,9 @@ if __name__ == "__main__":
                  hyperconn_leaky=args.hyperconn_leaky,
                  hyperconn_mhc=args.hyperconn_mhc,
                  hyperconn_mhc_identity=args.hyperconn_mhc_identity,
+                 hyperconn_dynamic=args.hyperconn_dynamic,
+                 hyperconn_dynamic_frozen=(
+                     args.hyperconn_dynamic_frozen),
                  lattice_fixed_patch=args.lattice_fixed_patch,
                  msmem=args.msmem, lattice_hier=args.lattice_hier,
                  clw=args.clw,
