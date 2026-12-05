@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
-- verify-170-postedit-168c-smoke30.json: charlm steps=30 acc=0.294
-- verify-170-d-smoke30.json: charlm steps=30 acc=0.292
-- verify-170-c-smoke30.json: charlm steps=30 acc=0.303
-- verify-170-b-smoke30.json: charlm steps=30 acc=0.292
+- verify-170-d-smoke30.json: charlm steps=30 acc=0.309
+- verify-170-c-smoke30.json: charlm steps=30 acc=0.313
+- verify-170-b-smoke30.json: charlm steps=30 acc=0.308
 - verify-170-a-smoke30.json: charlm steps=30 acc=0.287
 - verify-170-ctrl-smoke30.json: charlm steps=30 acc=0.294
+- verify-170-postedit-168c-smoke30.json: charlm steps=30 acc=0.294
 - verify-170-preimpl-169c-smoke30.json: charlm steps=30 acc=0.308
 - verify-170-preimpl-169b-smoke30.json: charlm steps=30 acc=0.308
