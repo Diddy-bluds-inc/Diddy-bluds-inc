@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(1548 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(1550 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- verify-168-d-smoke30.json: charlm steps=30 acc=0.308
+- verify-168-c-smoke30.json: charlm steps=30 acc=0.294
 - verify-168-preimpl-164c-smoke30.json: charlm steps=30 acc=0.319
 - verify-168-preimpl-a-smoke30.json: charlm steps=30 acc=0.287
 - verify-168-preimpl-ctrl-smoke30.json: charlm steps=30 acc=0.294
 - rescreen-163d-d-seq64-seed1.json: charlm steps=800 acc=0.489
 - rescreen-163d-d-seq64-seed0.json: charlm steps=800 acc=0.489
 - rescreen-163d-163d-smoke30.json: charlm steps=30 acc=0.303
-- rescreen-163d-hnet-ctrl-smoke30.json: charlm steps=30 acc=0.287
-- rescreen-163d-ctrl-smoke30.json: charlm steps=30 acc=0.294
