@@ -52,7 +52,7 @@ RSYNC_UPD="-a"  # section 5 (Cosmo-side scripts/trainers): updates overwrite
 
 # 1. Workspace results: JSONs, matrix sections/notes, final report.
 rsync $RSYNC_OPTS "$WORKSPACE/results/"*.json ai-architectures/results/ 2>/dev/null || true
-rsync $RSYNC_OPTS "$WORKSPACE/results/matrix"*-section.md "$WORKSPACE/results/matrix"*-notes.md ai-architectures/results/ 2>/dev/null || true
+rsync $RSYNC_UPD "$WORKSPACE/results/matrix"*-section.md "$WORKSPACE/results/matrix"*-notes.md ai-architectures/results/ 2>/dev/null || true  # sections/notes are append-only logs: updates must overwrite (was RSYNC_OPTS/--ignore-existing, which silently skipped every update after the file first landed — caught 2026-12-05 when the 167 + rescreen-161 entries were missing from the hub)
 rsync $RSYNC_OPTS "$WORKSPACE/results/"*.md ai-architectures/results/ 2>/dev/null || true
 rsync $RSYNC_OPTS "$WORKSPACE/results/final-report.md" ai-architectures/results/ 2>/dev/null || true
 # 2. Orphaned rev72 smoke JSONs (see header).

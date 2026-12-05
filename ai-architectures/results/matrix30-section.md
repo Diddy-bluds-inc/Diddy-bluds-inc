@@ -103,3 +103,18 @@ has no checkpoint/resume support; a mid-run kernel death loses
 the run and the watcher re-pushes. Result file when it lands:
 results/torch-comp85-charlm-d1536-s12000-wt2.json. See
 candidates/97-85-d1536-wt2-long.md.
+
+**Verdict: FAILED — landed Nov 21 ~00:42 EST (kernel
+arch-comp85-wt2-d1536-long COMPLETE, output pulled).** Val
+perplexity 3.51 vs the 1.810 bar — did not beat it. Test
+perplexity 3.66, final train loss 1.14, 12,000 steps in 29,743s
+(~8.3h) on a Tesla T4, 98.6M params. Better than 94's 3.93 at
+3,000 steps, so the undertraining hypothesis directionally
+held, but 4x the steps only bought 3.93 -> 3.51 — nowhere near
+1.81, so undertraining alone does not explain the gap. Stack
+ablation leg PASSED (ablation val ppl 25.44 vs 3.51, ~7x).
+Stack diag: layer 1 alive (mean depth 15.03), layer 0 flat
+(mean depth 0.0, push rate 0.023). Thomas messaged with the
+result per the one-time rule (spent). Next step is Thomas's
+call — per the standing rule, fire the next matrix without
+asking once he weighs in.

@@ -42,6 +42,18 @@ Smoke first: 200 steps seed 0, 318.3 s, smoke_pass TRUE (rcopy
 49.9%, MQAR 79.2%, parity 100%). Result:
 `results/torch-comp85-joint-seed1.json`.
 
+Seed-2 replication (recorded Nov 20, 2026 ~15:12 EST self-loop):
+2000 steps, seed 2, d=64, local CPU, 1535.1 s, resumed_from 1000
+(self-loop restarts 13:42/14:12/14:42 EST — log stalls on slow CPU
+steps, checkpoint resume each time; finished cleanly). rcopy 100%,
+MQAR 91.70%, parity 100% at 16/32/64, sweep 62.17% at 64 pairs
+(35.03% at 128). Family PASS, sweep PASS-HOLDS-40-AT-64, parity
+PASS-100-AT-16-32-64. Dissociations clean (read ablation MQAR
+91.70 → 1.33%; stack ablation rcopy 100 → 5.93%; register ablation
+parity 100 → 48.59%). vs seed 1: MQAR +1.9 pts. The joint guard now
+holds on TWO seeds — unlike 68-joint, 85 is not init-dependent.
+Result: `results/torch-comp85-joint-seed2.json`.
+
 ### WT2 probe (same eval as the 81 probe)
 
 1500 steps, seed 0, d=128, Kaggle T4, TF32 off, 1847.2 s. Val ppl
