@@ -19,8 +19,8 @@
 - verify-178-wt-c-smoke30.json: charlm steps=30 acc=0.309
 - verify-178-wt-b-smoke30.json: charlm steps=30 acc=0.310
 - verify-178-wt-a-smoke30.json: charlm steps=30 acc=0.287
-- verify-178-wt-ctrl-smoke30.json: charlm steps=30 acc=0.294
 - verify-178-d-smoke30.json: charlm steps=30 acc=0.357
 - verify-178-c-smoke30.json: charlm steps=30 acc=0.363
 - verify-178-b-smoke30.json: charlm steps=30 acc=0.358
 - verify-178-a-smoke30.json: charlm steps=30 acc=0.339
+- verify-178-wt-ctrl-smoke30.json: charlm steps=30 acc=0.294
