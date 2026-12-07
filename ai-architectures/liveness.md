@@ -1,17 +1,9 @@
-# Trainer liveness — 2026-12-07 11:44:54 UTC
+# Trainer liveness — 2026-12-07 22:13:47 UTC
 
-- PID 19561 (up 02:07): `./venv/bin/python prototypes/torch_lab/train_hnet_charlm.py --device cpu --d 64 --batch 8 --steps 30 --seq-len 64 --lr 5e-3 --warmup-steps 10 --seed 0 --ckpt-interval 0 --stages 2 --result-name verify`
+- PID 7100 (up 06:16): `./venv/bin/python prototypes/torch_lab/train_hnet_charlm.py --device cpu --d 64 --batch 8 --steps 800 --seq-len 64 --lr 5e-3 --warmup-steps 10 --seed 1 --ckpt-interval 0 --stages 2 --eval-every 100 --`
 
 Latest log lines:
-- autobot.log: 2026-12-07T11:44:54Z trainer running — results sync SKIPPED (partial JSON risk); liveness only
-- gates-smokes-183.log: ctrl smoke rc=0
-- leak-183-a.log: leak-check PASS (hnet=False hnet_leaky=False hnet_multiscale=None hnet2=True hnet2_leaky=False lattice=False causal_ttt=False deltanet=False gdn2=False march=False focus=False hyperloop=False longhorn
-- leak-183-b.log: leak-check PASS (hnet=False hnet_leaky=False hnet_multiscale=None hnet2=True hnet2_leaky=False lattice=False causal_ttt=False deltanet=False gdn2=False march=False focus=False hyperloop=False longhorn
-- leak-183-c.log: leak-check PASS (hnet=False hnet_leaky=False hnet_multiscale=None hnet2=True hnet2_leaky=False lattice=False causal_ttt=False deltanet=False gdn2=False march=False focus=False hyperloop=False longhorn
-- leak-183-d.log: leak-check PASS (hnet=False hnet_leaky=False hnet_multiscale=None hnet2=True hnet2_leaky=False lattice=False causal_ttt=False deltanet=False gdn2=False march=False focus=False hyperloop=False longhorn
-- leak-183-leaky-vec-c.log: leak-check FAIL (hnet=False hnet_leaky=False hnet_multiscale=None hnet2=True hnet2_leaky=False lattice=False causal_ttt=False deltanet=False gdn2=False march=False focus=False hyperloop=False longhorn
-- leak-183-leaky-vec-d.log: leak-check FAIL (hnet=False hnet_leaky=False hnet_multiscale=None hnet2=True hnet2_leaky=False lattice=False causal_ttt=False deltanet=False gdn2=False march=False focus=False hyperloop=False longhorn
-- leak-183-leaky-vq-c.log: leak-check FAIL (hnet=False hnet_leaky=False hnet_multiscale=None hnet2=True hnet2_leaky=False lattice=False causal_ttt=False deltanet=False gdn2=False march=False focus=False hyperloop=False longhorn
-- probe-183.log: PROBE PASS: VQ flag validation raises on every undefined combination (vq + continuous, vq-leaky without vq, vq-k 1, vq-beta -0.1) and the K=2 boundary builds, params 875,120 / 918,528 / 1,183,952 / 1,
-- verify-183-a-smoke30.log: step 0 loss 8.937 ce 7.791 ratio 1.1463 tau 1.00
-- verify-183-ctrl-smoke30.log: {"model": "comp101", "task": "charlm", "steps": 30, "batch": 8, "seed": 0, "d": 64, "seq_len": 64, "lr": 0.005, "optim": "adamw", "muon_lr": null, "muon_scope": null, "muon_mech_lr": null, "muon_momen
+- autobot.log: 2026-12-07T22:13:47Z trainer running — results sync SKIPPED (partial JSON risk); liveness only
+- cpu-screen-184-a-seq64-seed0.log: {"model": "hnet2", "stages": 2, "multiscale": null, "task": "charlm", "steps": 800, "batch": 8, "seed": 0, "init_seed_mode": "off", "d": 64, "seq_len": 64, "lr": 0.005, "optim": "adamw", "muon_lr": nu
+- cpu-screen-184-a-seq64-seed1.log: eval step 300 val_ppl 8.007 train_loss 2.072 mean_chunk_len 3.92 router_entropy 0.667
+- screens-184.log: START cpu-screen-184-a-seq64-seed1 22:07:30
