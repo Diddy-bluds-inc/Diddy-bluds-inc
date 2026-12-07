@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(1953 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(1960 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- probe-182-flags-off-smoke30.json: charlm steps=30 acc=0.294
+- probe-182-b-seq256-5step.json: charlm steps=5 acc=0.175
+- cpu-screen-182-d-smoke30.json: charlm steps=30 acc=0.279
+- cpu-screen-182-c-smoke30.json: charlm steps=30 acc=0.261
+- cpu-screen-182-b-smoke30.json: charlm steps=30 acc=0.265
+- cpu-screen-182-hnet-ctrl-smoke30.json: charlm steps=30 acc=0.287
+- cpu-screen-182-ctrl-smoke30.json: charlm steps=30 acc=0.294
 - cpu-screen-181-wt-c-seq256-seed1.json: charlm steps=200 acc=0.465
-- cpu-screen-181-wt-c-seq256-seed0.json: charlm steps=200 acc=0.459
-- cpu-screen-181-wt-b-seq256-seed1.json: charlm steps=200 acc=0.462
-- cpu-screen-181-wt-b-seq256-seed0.json: charlm steps=200 acc=0.462
-- cpu-screen-181-wt-c-seq64-seed1.json: charlm steps=800 acc=0.502
-- cpu-screen-181-wt-c-seq64-seed0.json: charlm steps=800 acc=0.498
-- cpu-screen-181-wt-b-seq64-seed1.json: charlm steps=800 acc=0.498
-- cpu-screen-181-wt-b-seq64-seed0.json: charlm steps=800 acc=0.496

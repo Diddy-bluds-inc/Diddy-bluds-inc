@@ -50,6 +50,7 @@ import torch.nn.functional as F
 
 import checkpoint
 from comp85 import Comp85Model
+from dilated_conv import DilatedConvTrunk
 from looped import LoopedTransformerModel
 from mamba3_hybrid import Mamba3HybridModel
 from train import (DEFAULT_STEPS, LM_CORPUS, LM_SUFFIX, LM_VOCAB, RESULTS,
@@ -649,6 +650,16 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
     if getattr(model, "mamba3_hybrid", False):
         mamba3_split = {"norm_sum": 0.0, "norm_n": 0,
                         "dt_sum": 0.0, "dt_n": 0}
+    # Candidate 182 dilated-conv-trunk diagnostics (None
+    # unless the model carries conv_trunk): mean gate value
+    # and mean skip-sum norm over the eval batches, from
+    # the model's stash (see DilatedConvTrunk.conv_diag —
+    # the stash refreshes on every charlm_hidden forward).
+    # No flag needed: the model carries conv_trunk.
+    conv_trunk_split = None
+    if getattr(model, "conv_trunk", False):
+        conv_trunk_split = {"gate_sum": 0.0, "gate_n": 0,
+                            "skip_sum": 0.0, "skip_n": 0}
     # Candidate 143 mLSTM diagnostics (None unless the model
     # carries the mLSTM mixer): mean forget-gate value / range
     # and effective rank of the matrix state over the eval
@@ -940,6 +951,17 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
                     mamba3_split["dt_sum"] += \
                         model.last_mamba3_delta_mean
                     mamba3_split["dt_n"] += 1
+            if conv_trunk_split is not None:
+                # Candidate 182: read the model's stashed
+                # gate mean / skip norm for this batch.
+                if model.last_conv_gate_mean is not None:
+                    conv_trunk_split["gate_sum"] += \
+                        model.last_conv_gate_mean
+                    conv_trunk_split["gate_n"] += 1
+                if model.last_conv_skip_norm is not None:
+                    conv_trunk_split["skip_sum"] += \
+                        model.last_conv_skip_norm
+                    conv_trunk_split["skip_n"] += 1
             if mlstm_split is not None:
                 # Candidate 143: read the mixers' stashed gate
                 # mean / range / state rank / denominator for
@@ -1299,6 +1321,16 @@ def _eval_lm(model, lm, batch, dev, split, filler=None,
             mamba3_split["norm_sum"], mamba3_split["norm_n"])
         diag["last_mamba3_delta_mean"] = _m3_mean(
             mamba3_split["dt_sum"], mamba3_split["dt_n"])
+    if conv_trunk_split is not None:
+        def _cv_mean(_s, _n):
+            return (round(float(_s / max(_n, 1)), 4)
+                    if _n else None)
+        diag["last_conv_gate_mean"] = _cv_mean(
+            conv_trunk_split["gate_sum"],
+            conv_trunk_split["gate_n"])
+        diag["last_conv_skip_norm"] = _cv_mean(
+            conv_trunk_split["skip_sum"],
+            conv_trunk_split["skip_n"])
     if mlstm_split is not None:
         def _ml_mean(_s, _n):
             return (round(float(_s / max(_n, 1)), 4)
@@ -1504,6 +1536,9 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
                  mamba3_hybrid=False, mamba3_state=64, mamba3_mimo=1,
                  swa_window=256, mamba3_ssm_only=False,
                  mamba3_swa_only=False, mamba3_leaky=False,
+                 conv_trunk=False, conv_width=56,
+                 conv_dilations=None, conv_layers=14,
+                 conv_leaky=False,
                  looped_R=0, looped_layers=4, looped_window=64,
                  looped_shared=False, looped_leaky=False,
                  diff_attention=False, coupled_qk=False,
@@ -1731,6 +1766,28 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
     mtp_horizon4 = mtp_lambda is not None
     if mtp_horizon4:
         mtp = True
+    # Candidate 182 (dilated causal-conv trunk, Dec 7 2026):
+    # a pure replacement trunk — when --conv-trunk is on,
+    # build the conv trunk INSTEAD of Comp85Model (no lattice
+    # / TTT / stack / recall column at all). The dilation
+    # list and the leaky control imply the trunk (same
+    # pattern as mixer_mlstm above). The dilation list
+    # length defines the layer count; --conv-layers must
+    # agree with it when both are given (fail fast on a
+    # misconfigured arm — the (c)/(d) ablations differ from
+    # (b) ONLY in the dilation schedule).
+    if conv_dilations is not None or conv_leaky:
+        conv_trunk = True
+    if conv_trunk:
+        if conv_dilations is None:
+            conv_dilations = (1, 2, 4, 8, 16, 32, 64) * 2
+        conv_dilations = tuple(int(v) for v in conv_dilations)
+        if len(conv_dilations) != conv_layers:
+            raise ValueError(
+                "--conv-dilations has %d entries but "
+                "--conv-layers is %d (the dilation list "
+                "defines the layer count)"
+                % (len(conv_dilations), conv_layers))
     # Candidate 141 (hybrid Mamba-3 SSM + SWA trunk, Dec 2
     # 2026): a pure replacement trunk — when --mamba3-hybrid
     # is on, build the hybrid model INSTEAD of Comp85Model
@@ -1779,6 +1836,30 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         raise ValueError(
             "--mamba3-ssm-only / --mamba3-swa-only / "
             "--mamba3-leaky need --mamba3-hybrid")
+    elif conv_trunk:
+        # Candidate 182 (dilated causal-conv trunk, Dec 7
+        # 2026): a pure replacement trunk — same guards as
+        # the mamba3 hybrid (no lattice / causal-ttt /
+        # diffqk: the two trunks share nothing and a
+        # combined build would be an uninterpretable mix).
+        if lattice or causal_ttt:
+            raise ValueError(
+                "--conv-trunk is a pure replacement trunk "
+                "— do not combine it with --lattice / "
+                "--causal-ttt")
+        if diff_attention or coupled_qk or diffqk_off \
+                or diffqk_leaky:
+            raise ValueError(
+                "--conv-trunk is a pure replacement trunk — do "
+                "not combine it with --diff-attention / "
+                "--coupled-qk")
+        model = DilatedConvTrunk(
+            d=d, vocab=vocab, width=conv_width,
+            dilations=conv_dilations, leaky=conv_leaky)
+    elif conv_leaky:
+        raise ValueError(
+            "--conv-leaky needs --conv-trunk (the trunk it "
+            "unmasks)")
     elif looped_R > 0:
         # Candidate 144 (looped transformer with shared memory,
         # Dec 3 2026): a pure replacement trunk — when
@@ -3847,6 +3928,21 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
             "last_mamba3_state_norm"),
         "last_mamba3_delta_mean": diag.get(
             "last_mamba3_delta_mean"),
+        # Candidate 182 (dilated causal-conv trunk): the
+        # config flags, the receptive field, and the eval
+        # gate / skip diagnostics (mean gate / mean skip
+        # norm from the final val eval). None on non-conv
+        # runs.
+        "conv_trunk": bool(conv_trunk),
+        "conv_width": int(conv_width) if conv_trunk else None,
+        "conv_dilations": (list(conv_dilations)
+                           if conv_trunk else None),
+        "conv_layers": int(conv_layers) if conv_trunk else None,
+        "conv_leaky": bool(conv_leaky),
+        "conv_receptive_field": (
+            1 + 2 * sum(conv_dilations)) if conv_trunk else None,
+        "last_conv_gate_mean": diag.get("last_conv_gate_mean"),
+        "last_conv_skip_norm": diag.get("last_conv_skip_norm"),
         # Candidate 142 (differential attention + coupled QK):
         # the config flags and the eval attention diagnostics
         # (mean lambda / sink masses from the final val eval).
@@ -4057,7 +4153,7 @@ def run_charlm85(steps=None, batch=64, seed=0, d=128, lr=2e-3,
         "pkm_topk_entropy": pkm_diag.get("topk_entropy"),
         "pkm_value_norm": pkm_diag.get("value_norm"),
         "lattice_iter2": bool(lattice_iter2),
-        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; gated residual, alpha per trunk block init 0 (cand 160)" if gated_residual and not gated_residual_frozen1 and not gated_residual_leaky else "") + ("; gated residual frozen at alpha=1 (cand 160 ablation)" if gated_residual_frozen1 else "") + ("; gated residual LEAKY control (cand 160)" if gated_residual_leaky else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)"
+        "adaptation": f"Comp85Model(vocab={vocab}); logits=mqar_head(ln_recall(recall_col incl. TTT block) + ln_stack(stack_col)); counter/parity + rcopy_head unused; plain LM CE only, no teacher forcing / aux CE / entropy floor; tau cosine 1.0->0.1, eval tau 0.1" + ("; MTP aux (t+2/t+4 CE, lambdas %.2f/%.2f)" % (mtp_lambda[0], mtp_lambda[1]) if mtp_horizon4 else ("; MTP aux (t+2/t+3 CE, coef %.2f)" % mtp_coef if mtp else "")) + ("; copy-token reweight x%.1f (cand 116b)" % copy_reweight if copy_reweight != 1.0 else "") + ("; focal hard-token loss gamma %.1f (cand 136)" % focal_gamma if focal_gamma else "") + ("; ACT per-token compute max-steps %d ponder %.3f (cand 137)" % (act_max_steps, act_ponder) if act_max_steps else "") + ("; lattice iters=2/token" if lattice_iter2 else "") + ("; product-key memory branch" if pkm else "") + ("; lattice readout supervision aux CE (coef %.2f)" % lattice_headread_sup_coef if lattice_headread_sup else "") + ("; dynamic copy channel W=%d (cand 133)" % copy_channel if copy_channel else "") + ("; bigram-conditioned input embeddings (cand 140)" if bigram_embed else "") + ("; gated residual, alpha per trunk block init 0 (cand 160)" if gated_residual and not gated_residual_frozen1 and not gated_residual_leaky else "") + ("; gated residual frozen at alpha=1 (cand 160 ablation)" if gated_residual_frozen1 else "") + ("; gated residual LEAKY control (cand 160)" if gated_residual_leaky else "") + ("; hybrid Mamba-3 SSM + SWA trunk, state N=%d, MIMO R=%d, SWA window %d (cand 141)" % (mamba3_state, mamba3_mimo, swa_window) if mamba3_hybrid else "") + ("; SSM-only ablation" if mamba3_ssm_only else "") + ("; SWA-only ablation" if mamba3_swa_only else "") + ("; LEAKY control" if mamba3_leaky else "") + ("; dilated causal-conv trunk, %d layers, width %d, dilations %s, RF %d (cand 182)" % (conv_layers, conv_width, list(conv_dilations) if conv_dilations is not None else None, 1 + 2 * sum(conv_dilations) if conv_dilations is not None else 0) if conv_trunk else "") + ("; LEAKY control (filter conv peeks one position ahead)" if conv_leaky else "") + ("; mLSTM mixer, heads %d, conv %d (cand 143)" % (mlstm_heads, mlstm_conv) if mixer_mlstm else "") + ("; vector-state ablation" if mlstm_vector else "") + ("; sigmoid-gate diagnostic" if mlstm_sigmoid else "") + ("; Muon arm" if mlstm_muon else "") + ("; Muon optimiser on the comp101 baseline (cand 147)"
                + (f" scope {muon_scope} (cand 154)"
                   if muon_scope != "all" else "")
                if optim == "muon" else "") + ("; LEAKY control" if mlstm_leaky else "") + ("; LaCT chunkwise TTT, chunk %d (cand 148)" % lact_chunk if ttt_lact else "") + ("; chunkwise-Adam ablation" if lact_adam else "") + ("; linear-reduction diagnostic" if lact_linear else "") + ("; LEAKY control" if lact_leaky else "") + ("; HGRN2 mixer, heads %d, expansion %d, conv %d, lower bounds 0.0/0.9 (cand 145)" % (hgrn2_heads, hgrn2_expansion, hgrn2_conv) if mixer_hgrn2 else "") + ("; flat-hierarchy ablation (lb 0.5/0.5)" if hgrn2_flat else "") + ("; vector-expansion diagnostic (expansion 1)" if hgrn2_vector else "") + ("; LEAKY control" if hgrn2_leaky else "") + ("; hyper-connections, n=%d parallel residual streams (cand 146)" % hyperconn_n if hyperconn_n else "") + ("; mHC manifold constraints (cand 152: sigmoid pre, 2*sigmoid post, Sinkhorn doubly-stochastic res)" if hyperconn_mhc else "") + ("; mHC H^res=identity ablation (cand 152)" if hyperconn_mhc_identity else "") + ("; dynamic H-tilde hyper-connections, per-token mixing (cand 157)" if hyperconn_dynamic and not hyperconn_dynamic_frozen else "") + ("; dynamic H-tilde frozen at init, H-tilde = I (cand 157 kill-ablation)" if hyperconn_dynamic_frozen else "") + ("; LEAKY control (read shifted one position into the future)" if hyperconn_leaky else "") + ("; looped transformer, L=%d R=%d window %d shared=%s (cand 144)" % (looped_layers, looped_R, looped_window, looped_shared) if looped_R > 0 else "") + ("; unshared-loop ablation" if looped_R > 0 and not looped_shared else "") + ("; LEAKY control" if looped_leaky else ""),
@@ -5580,6 +5676,38 @@ if __name__ == "__main__":
                          " window looks FORWARD (j in (t, t+W]) —"
                          " must FAIL the gate (needs"
                          " --mamba3-hybrid)")
+    ap.add_argument("--conv-trunk", action="store_true",
+                    help="Candidate 182 (pure dilated causal-"
+                         "convolution trunk, WaveNet/ByteNet-"
+                         "style): a pure replacement trunk — 14"
+                         " gated dilated causal conv layers with"
+                         " residual + skip, 1x1 head, no"
+                         " attention / recurrence / TTT / H-Net."
+                         " Must NOT be combined with --lattice /"
+                         " --causal-ttt")
+    ap.add_argument("--conv-width", type=int, default=56,
+                    help="Candidate 182: internal width of the"
+                         " conv trunk (default 56 — lands arm (b)"
+                         " at 500,713 params, +2.5% vs the"
+                         " perblock control 488,426, inside the"
+                         " +/-20% band)")
+    ap.add_argument("--conv-dilations", type=str, default=None,
+                    help="Candidate 182: comma-separated dilation"
+                         " list, one per layer (default the (b)"
+                         " schedule 1,2,4,8,16,32,64,1,2,4,8,16,"
+                         "32,64 — RF 509; (c) cycles 1,2,4 — RF"
+                         " 63; (d) all 1 — RF 29). Giving a list"
+                         " implies --conv-trunk; its length must"
+                         " equal --conv-layers")
+    ap.add_argument("--conv-layers", type=int, default=14,
+                    help="Candidate 182: number of conv layers"
+                         " (default 14 — must equal the length of"
+                         " --conv-dilations when one is given)")
+    ap.add_argument("--conv-leaky", action="store_true",
+                    help="Candidate 182 leak-gate control: the"
+                         " filter conv of every layer peeks one"
+                         " position ahead (reads x[t+1]) — must"
+                         " FAIL the gate (implies --conv-trunk)")
     ap.add_argument("--looped-R", type=int, default=0,
                     help="Candidate 144 (looped transformer with"
                          " shared memory): the shared L-layer"
@@ -5900,6 +6028,14 @@ if __name__ == "__main__":
                  mamba3_ssm_only=args.mamba3_ssm_only,
                  mamba3_swa_only=args.mamba3_swa_only,
                  mamba3_leaky=args.mamba3_leaky,
+                 conv_trunk=args.conv_trunk,
+                 conv_width=args.conv_width,
+                 conv_dilations=(
+                     [int(v) for v in
+                      args.conv_dilations.split(",")]
+                     if args.conv_dilations else None),
+                 conv_layers=args.conv_layers,
+                 conv_leaky=args.conv_leaky,
                  looped_R=args.looped_R,
                  looped_layers=args.looped_layers,
                  looped_window=args.looped_window,
