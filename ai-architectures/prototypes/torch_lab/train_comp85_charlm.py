@@ -5688,9 +5688,9 @@ if __name__ == "__main__":
     ap.add_argument("--conv-width", type=int, default=56,
                     help="Candidate 182: internal width of the"
                          " conv trunk (default 56 — lands arm (b)"
-                         " at 500,713 params, +2.5% vs the"
+                         " at 500,713 params, +2.5%% vs the"
                          " perblock control 488,426, inside the"
-                         " +/-20% band)")
+                         " +/-20%% band)")
     ap.add_argument("--conv-dilations", type=str, default=None,
                     help="Candidate 182: comma-separated dilation"
                          " list, one per layer (default the (b)"
