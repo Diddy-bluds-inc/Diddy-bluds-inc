@@ -275,7 +275,7 @@ def _encode_text(text, stoi):
 
 class CharLM:
     def __init__(self, path, seq_len=128, val_path=None,
-                 extra_vocab_paths=None, test_path=None):
+                 extra_vocab_paths=None, test_path=None, stoi=None):
         """Character LM. Stock behaviour (one file, 90/10 split)
         when val_path is None. With val_path set (WikiText-2
         probe): train on `path`, evaluate on `val_path` (the
@@ -283,7 +283,64 @@ class CharLM:
         built from the UNION of train + val (+ extra vocab files
         and test if given). Stock single-file vocab KeyErrors on
         the 105 valid chars not in train — the union is mandatory.
+
+        Candidate 188: `stoi` overrides the vocab mapping —
+        the caller supplies the char->id dict (e.g. the union
+        of two corpora) and every split is encoded with it
+        instead of the corpus-built union. A char in a split
+        but missing from the supplied stoi raises ValueError
+        naming it (never silently dropped, never mapped to a
+        stand-in id). With stoi given, `vocab` is len(stoi)
+        and the id order is the caller's, not sorted().
         """
+        if stoi is not None:
+            self.stoi = dict(stoi)
+            self.itos = [c for c, _ in sorted(
+                stoi.items(), key=lambda kv: kv[1])]
+            self.vocab = len(stoi)
+            train_text = Path(path).read_text()
+            if val_path is None:
+                _missing = sorted(set(train_text) - set(self.stoi))
+                if _missing:
+                    raise ValueError(
+                        "supplied stoi is missing "
+                        f"{len(_missing)} chars from {path} "
+                        f"(first: {_missing[:8]!r}) — a supplied "
+                        "stoi must cover the corpus (candidate "
+                        "188: code chars outside the WikiText "
+                        "vocab are handled by the union vocab, "
+                        "never silently dropped)")
+                data = _encode_text(train_text, self.stoi)
+                n = int(0.9 * len(data))
+                self.train = data[:n]
+                self.val = data[n:]
+                self.test = None
+                self.train_chars = len(train_text)
+                self.val_chars = len(self.val)
+            else:
+                val_text = Path(val_path).read_text()
+                test_text = None
+                if test_path is not None:
+                    test_text = Path(test_path).read_text()
+                _missing = sorted(
+                    (set(train_text) | set(val_text)
+                     | (set(test_text) if test_text is not None
+                        else set())) - set(self.stoi))
+                if _missing:
+                    raise ValueError(
+                        "supplied stoi is missing "
+                        f"{len(_missing)} chars from {path} / "
+                        f"{val_path} (first: {_missing[:8]!r}) — "
+                        "a supplied stoi must cover the corpus "
+                        "(candidate 188)")
+                self.train = _encode_text(train_text, self.stoi)
+                self.val = _encode_text(val_text, self.stoi)
+                self.test = (_encode_text(test_text, self.stoi)
+                             if test_text is not None else None)
+                self.train_chars = len(train_text)
+                self.val_chars = len(val_text)
+            self.seq_len = seq_len
+            return
         train_text = Path(path).read_text()
         if val_path is None:
             chars = sorted(set(train_text))

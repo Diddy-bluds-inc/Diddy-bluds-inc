@@ -33,24 +33,167 @@ CODE_DIR = ROOT / "data" / "code-py"
 # (WT2's 1153 are a strict subset of WT-103's 5008).
 # Code corpus (Dec 1 2026): Python 3.12 stdlib .py files, file-level
 # 90/5/5 train/valid/test split, union train+valid+test = 224 chars.
-LM_VOCAB = {"wikitext2": 1153, "wikitext103": 5008, "code": 224}
+LM_VOCAB = {"wikitext2": 1153, "wikitext103": 5008, "code": 224,
+            "mixed": 1207}
 LM_CORPUS = {"wikitext2": "wikitext2-raw-v1",
              "wikitext103": "wikitext103-raw-v1",
-             "code": "code-py"}
-LM_SUFFIX = {"wikitext2": "-wt2", "wikitext103": "-wt103", "code": "-code"}
+             "code": "code-py",
+             "mixed": "wikitext2-raw-v1+code-py"}
+LM_SUFFIX = {"wikitext2": "-wt2", "wikitext103": "-wt103",
+             "code": "-code", "mixed": "-mixed"}
+# Candidate 188 (Dec 8 2026): mixed WikiText-2 + code vocab
+# accounting, measured from the corpora (not estimated):
+#   WikiText-2 union (train+val+test) = 1153 chars
+#   code union (train+val+test) = 224 chars
+#   overlap = 170 chars; code-only = 54 chars; union = 1207.
+# The 54 code-only chars include '\t' and '{' — structurally
+# load-bearing in code, absent from WikiText-2 entirely — and
+# code chars outside the WikiText vocab are 0.038% of code
+# train chars by count (275 / 721,808 on valid). The mixed
+# trainer uses the UNION vocab, so they are never silently
+# dropped (the spec's explicit requirement); a WikiText-only
+# model cross-evaluated on code (the (d) arm) drops the ~2.4%
+# of seq-64 windows (~9.3% at seq-256) that contain one, and
+# records the dropped fraction (see _code_cross_eval in
+# train_hnet_charlm.py).
+MIXED_VOCAB = 1207
+MIXED_OVERLAP = 170
+MIXED_CODE_ONLY = 54
+
+
+class MixedCharLM:
+    """Candidate 188: WikiText-2 + Python code mixed corpus.
+
+    Training batches draw `mix_code_frac` of their rows from
+    code (`data/code-py/train.txt`) and the rest from WikiText-2
+    (`data/wikitext2-raw-v1/train.txt`), at the same total
+    tokens per leg as a plain leg — the mixture is a data-path
+    change only; no model computation moves. Eval and test
+    batches are WikiText whenever WikiText is in the mix (the
+    run's bar is WikiText val throughout — the mixed arm (c)
+    evals on WikiText); at frac 1 the build is a code-only
+    build and evals on code, so frac=1 reproduces a code-only
+    build's smoke exactly (train and eval both on code).
+
+    Vocab: the union of the corpora actually drawn from — frac
+    0 -> the WikiText vocab only (1153), frac 1 -> the code
+    vocab only (224), anything between -> the full union
+    (1207). The vocab is fraction-dependent BY DESIGN: it is
+    what makes frac=0 reproduce (b) bit-identically (same
+    stoi, same ids, same batches, same loss) and frac=1
+    reproduce a code-only build's smoke.
+
+    Step-seeded batching (PROTOCOL-174 §2): each sub-draw uses
+    a fresh generator seeded by `seed` only — the same step
+    draws the same mixed batch across leg seeds, and the
+    mixture fraction is fixed per leg (0.5 for arm (c)), never
+    annealed or scheduled. WikiText rows come first in the
+    batch, code rows after — row order is fixed, so the batch
+    is deterministic given the step.
+    """
+
+    def __init__(self, seq_len=128, mix_code_frac=0.5):
+        if not 0.0 <= mix_code_frac <= 1.0:
+            raise ValueError(
+                "--mix-code-frac must be in [0, 1] "
+                f"(got {mix_code_frac})")
+        self.mix_code_frac = float(mix_code_frac)
+        _wt_chars = set()
+        for _f in ("train.txt", "valid.txt", "test.txt"):
+            _wt_chars |= set((WT2_DIR / _f).read_text())
+        _code_chars = set()
+        for _f in ("train.txt", "valid.txt", "test.txt"):
+            _code_chars |= set((CODE_DIR / _f).read_text())
+        # Vocab = the union of the corpora actually drawn from
+        # — frac 0 -> the WikiText vocab only (1153), frac 1 ->
+        # the code vocab only (224), anything between -> the
+        # full union (1207). Only the drawn-from corpora are
+        # built: at frac 0 the code CharLM is never constructed
+        # (its 54 chars outside the WikiText vocab would fail
+        # the coverage check — correctly, since a WikiText-only
+        # build must not carry them), and at frac 1 the
+        # WikiText CharLM is never constructed.
+        if self.mix_code_frac == 0.0:
+            _active = _wt_chars
+        elif self.mix_code_frac == 1.0:
+            _active = _code_chars
+        else:
+            _active = _wt_chars | _code_chars
+        self.stoi = {c: i for i, c in enumerate(sorted(_active))}
+        self.itos = sorted(_active)
+        self.vocab = len(_active)
+        self.union_vocab = MIXED_VOCAB
+        self.overlap = len(_wt_chars & _code_chars)
+        self.code_only_chars = len(_code_chars - _wt_chars)
+        self.wt = (CharLM(WT2_DIR / "train.txt",
+                          val_path=WT2_DIR / "valid.txt",
+                          test_path=WT2_DIR / "test.txt",
+                          seq_len=seq_len, stoi=self.stoi)
+                   if self.mix_code_frac < 1.0 else None)
+        self.code = (CharLM(CODE_DIR / "train.txt",
+                            val_path=CODE_DIR / "valid.txt",
+                            test_path=CODE_DIR / "test.txt",
+                            seq_len=seq_len, stoi=self.stoi)
+                     if self.mix_code_frac > 0.0 else None)
+        # Eval corpus: WikiText whenever WikiText is in the mix
+        # (the run's bar is WikiText val throughout — the mixed
+        # arm (c) evals on WikiText); at frac 1 the build IS a
+        # code-only build, so it evals on code (that is what
+        # "frac=1 reproduces a code-only build's smoke" means —
+        # train and eval both on code, as --lm-data code does).
+        self.eval_lm = self.wt if self.wt is not None else self.code
+        # lm.train / val / test point at the eval corpus's
+        # splits (encoded with the active stoi), so _eval_lm,
+        # the router bigram table and _SeqStreams all see the
+        # eval corpus, exactly as on a plain run of that corpus.
+        self.train = self.eval_lm.train
+        self.val = self.eval_lm.val
+        self.test = self.eval_lm.test
+        self.seq_len = seq_len
+        self.train_chars = (
+            (self.wt.train_chars if self.wt is not None else 0)
+            + (self.code.train_chars
+               if self.code is not None else 0))
+        self.val_chars = self.eval_lm.val_chars
+        self.wt_train_chars = (self.wt.train_chars
+                               if self.wt is not None else 0)
+        self.code_train_chars = (self.code.train_chars
+                                 if self.code is not None else 0)
+        self.code_val_chars = (self.code.val_chars
+                               if self.code is not None else 0)
+
+    def batch(self, batch, seed=0, split="train"):
+        if split != "train":
+            return self.eval_lm.batch(batch, seed=seed,
+                                      split=split)
+        if self.mix_code_frac == 0.0:
+            return self.wt.batch(batch, seed=seed)
+        if self.mix_code_frac == 1.0:
+            return self.code.batch(batch, seed=seed)
+        n_code = int(round(batch * self.mix_code_frac))
+        n_wt = batch - n_code
+        x_wt, y_wt, m_wt = self.wt.batch(n_wt, seed=seed)
+        x_code, y_code, m_code = self.code.batch(n_code,
+                                                 seed=seed)
+        return (torch.cat([x_wt, x_code], dim=0),
+                torch.cat([y_wt, y_code], dim=0),
+                torch.cat([m_wt, m_code], dim=0))
 
 DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "switch": 2000,
                  "mqar16": 2000, "mqar64d": 2000, "multihop": 2000, "modadd": 2000}
 
 
-def _make_lm(task, lm_data, seq_len=128):
+def _make_lm(task, lm_data, seq_len=128, mix_code_frac=0.5):
     """CharLM for the task. lm_data 'tiny' = stock Tiny
     Shakespeare (single file, 90/10 split). 'wikitext2' =
     WikiText-2 probe (survey/wikitext2-probe.md): official
     train/valid split, union vocab train+valid+test (1,153
     chars), test held out for confirmation only. seq_len=128 is
     the stock default (bit-identical to the old path); rung 1
-    (Nov 23 2026) passes 512."""
+    (Nov 23 2026) passes 512. 'mixed' (candidate 188) = the
+    WikiText-2 + code mixed corpus (MixedCharLM): half the
+    training rows from code at mix_code_frac=0.5, WikiText-only
+    eval, union vocab 1207 (1153 at frac 0, 224 at frac 1)."""
     if task != "charlm":
         return None
     if lm_data == "wikitext2":
@@ -65,6 +208,9 @@ def _make_lm(task, lm_data, seq_len=128):
         return CharLM(CODE_DIR / "train.txt",
                       val_path=CODE_DIR / "valid.txt",
                       test_path=CODE_DIR / "test.txt", seq_len=seq_len)
+    if lm_data == "mixed":
+        return MixedCharLM(seq_len=seq_len,
+                           mix_code_frac=mix_code_frac)
     return CharLM(DATA)
 
 
@@ -81,10 +227,11 @@ def masked_acc(logits, y, mask):
 
 
 def run(model_name, task, steps=None, batch=64, seed=0, d=64, lr=2e-3, chunk=16, eval_r=None,
-        ponder_tau=0.0, lm_data="tiny", resume=False, ckpt_interval=500):
+        ponder_tau=0.0, lm_data="tiny", resume=False, ckpt_interval=500,
+        mix_code_frac=0.5):
     torch.manual_seed(seed)
     steps = steps or DEFAULT_STEPS[task]
-    lm = _make_lm(task, lm_data)
+    lm = _make_lm(task, lm_data, mix_code_frac=mix_code_frac)
     vocab = lm.vocab if lm else VOCAB[task]
     model = build_model(model_name, vocab, d=d, chunk=chunk)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
@@ -349,7 +496,13 @@ if __name__ == "__main__":
     ap.add_argument("--eval_r", type=int, default=None)
     ap.add_argument("--ponder-tau", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103"], default="tiny")
+    ap.add_argument("--lm-data", choices=["tiny", "wikitext2", "wikitext103", "code", "mixed"], default="tiny")
+    ap.add_argument("--mix-code-frac", type=float, default=0.5,
+                    help="candidate 188: fraction of training rows "
+                         "drawn from code when --lm-data mixed "
+                         "(0.5 = half WikiText, half code; 0 "
+                         "reproduces the WikiText build, 1 the "
+                         "code build)")
     ap.add_argument("--resume", action="store_true",
                     help="resume from the latest periodic checkpoint if one exists")
     ap.add_argument("--ckpt-interval", type=int, default=500)
@@ -366,5 +519,5 @@ if __name__ == "__main__":
             run(m, "charlm", steps=args.steps, batch=args.batch, lr=args.lr,
                 resume=args.resume, ckpt_interval=args.ckpt_interval)
     else:
-        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed, ponder_tau=args.ponder_tau, lm_data=args.lm_data, resume=args.resume, ckpt_interval=args.ckpt_interval)
+        run(args.model, args.task, steps=args.steps, batch=args.batch, lr=args.lr, d=args.d, chunk=args.chunk, eval_r=args.eval_r, seed=args.seed, ponder_tau=args.ponder_tau, lm_data=args.lm_data, resume=args.resume, ckpt_interval=args.ckpt_interval, mix_code_frac=args.mix_code_frac)
 
