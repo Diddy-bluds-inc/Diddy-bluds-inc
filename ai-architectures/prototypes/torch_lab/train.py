@@ -183,7 +183,27 @@ DEFAULT_STEPS = {"mqar": 2000, "copy": 1500, "parity": 1000, "charlm": 1500, "sw
                  "mqar16": 2000, "mqar64d": 2000, "multihop": 2000, "modadd": 2000}
 
 
-def _make_lm(task, lm_data, seq_len=128, mix_code_frac=0.5):
+def union_stoi():
+    """Candidate 190: the union stoi (WikiText-2 ∪ code, sorted)
+    — 1207 chars. Identical to MixedCharLM(0.5).stoi by
+    construction (the same sorted union of the same two corpora),
+    so char ids match across the 188/189 mixed builds and the
+    190 curriculum phases. A single-corpus leg run at this stoi
+    trains on one corpus only but carries the full union vocab —
+    which is what lets phase 2 (--init-from) load phase 1's
+    weights: the embedding/head rows are the same size and the
+    same chars sit at the same ids in both phases."""
+    _wt_chars = set()
+    for _f in ("train.txt", "valid.txt", "test.txt"):
+        _wt_chars |= set((WT2_DIR / _f).read_text())
+    _code_chars = set()
+    for _f in ("train.txt", "valid.txt", "test.txt"):
+        _code_chars |= set((CODE_DIR / _f).read_text())
+    return {c: i for i, c in enumerate(sorted(_wt_chars | _code_chars))}
+
+
+def _make_lm(task, lm_data, seq_len=128, mix_code_frac=0.5,
+             vocab_override=None):
     """CharLM for the task. lm_data 'tiny' = stock Tiny
     Shakespeare (single file, 90/10 split). 'wikitext2' =
     WikiText-2 probe (survey/wikitext2-probe.md): official
@@ -193,9 +213,32 @@ def _make_lm(task, lm_data, seq_len=128, mix_code_frac=0.5):
     (Nov 23 2026) passes 512. 'mixed' (candidate 188) = the
     WikiText-2 + code mixed corpus (MixedCharLM): half the
     training rows from code at mix_code_frac=0.5, WikiText-only
-    eval, union vocab 1207 (1153 at frac 0, 224 at frac 1)."""
+    eval, union vocab 1207 (1153 at frac 0, 224 at frac 1).
+    vocab_override='union' (candidate 190) forces the union
+    stoi (1207 chars) on a single-corpus leg — 'wikitext2' or
+    'code' only; 'mixed' already manages its own vocab and
+    refuses the override. The leg still trains/evals on its own
+    corpus only; only the vocab (and therefore the model's
+    embedding/head size) changes. The 54 code-only chars'
+    embeddings train in a code leg and sit at init through a
+    WikiText leg, and vice versa — recorded, not hidden."""
     if task != "charlm":
         return None
+    if vocab_override == "union":
+        if lm_data not in ("wikitext2", "code"):
+            raise ValueError(
+                "--lm-vocab-override union is only for --lm-data "
+                f"wikitext2/code (got {lm_data!r} — 'mixed' "
+                "already manages its own vocab)")
+        _dir = WT2_DIR if lm_data == "wikitext2" else CODE_DIR
+        return CharLM(_dir / "train.txt",
+                      val_path=_dir / "valid.txt",
+                      test_path=_dir / "test.txt", seq_len=seq_len,
+                      stoi=union_stoi())
+    if vocab_override is not None:
+        raise ValueError(
+            f"unknown vocab_override {vocab_override!r} "
+            "(none | union)")
     if lm_data == "wikitext2":
         return CharLM(WT2_DIR / "train.txt",
                       val_path=WT2_DIR / "valid.txt",
