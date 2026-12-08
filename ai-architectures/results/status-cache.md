@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(2127 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(2133 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- cpu-screen-172-paired-b-seq256-seed1.json: charlm steps=200 acc=0.464
+- cpu-screen-172-paired-b-seq256-seed0.json: charlm steps=200 acc=0.466
+- cpu-screen-172-paired-a-seq256-seed1.json: charlm steps=200 acc=0.436
+- cpu-screen-172-paired-a-seq256-seed0.json: charlm steps=200 acc=0.436
+- cpu-screen-172-paired-d-seq64-seed1.json: charlm steps=800 acc=0.507
+- cpu-screen-172-paired-d-seq64-seed0.json: charlm steps=800 acc=0.489
 - cpu-screen-172-paired-c-seq64-seed1.json: charlm steps=800 acc=0.488
 - cpu-screen-172-paired-c-seq64-seed0.json: charlm steps=800 acc=0.494
-- cpu-screen-172-paired-b-seq64-seed1.json: charlm steps=800 acc=0.505
-- cpu-screen-172-paired-b-seq64-seed0.json: charlm steps=800 acc=0.492
-- cpu-screen-172-paired-a-seq64-seed1.json: charlm steps=800 acc=0.478
-- cpu-screen-172-paired-a-seq64-seed0.json: charlm steps=800 acc=0.479
-- cpu-screen-172-paired-mixed-pass2-smoke30.json: charlm steps=30 acc=0.310
-- cpu-screen-172-paired-mixed-pass1-smoke30.json: charlm steps=30 acc=0.301
