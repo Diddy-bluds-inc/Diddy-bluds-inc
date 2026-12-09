@@ -203,7 +203,7 @@ def union_stoi():
 
 
 def _make_lm(task, lm_data, seq_len=128, mix_code_frac=0.5,
-             vocab_override=None):
+             vocab_override=None, lm_data_file=None):
     """CharLM for the task. lm_data 'tiny' = stock Tiny
     Shakespeare (single file, 90/10 split). 'wikitext2' =
     WikiText-2 probe (survey/wikitext2-probe.md): official
@@ -221,9 +221,41 @@ def _make_lm(task, lm_data, seq_len=128, mix_code_frac=0.5,
     corpus only; only the vocab (and therefore the model's
     embedding/head size) changes. The 54 code-only chars'
     embeddings train in a code leg and sit at init through a
-    WikiText leg, and vice versa — recorded, not hidden."""
+    WikiText leg, and vice versa — recorded, not hidden.
+    lm_data_file (candidate 192) trains on a single generated
+    corpus file instead of a stock corpus: lm_data must be
+    'code' (the file is code — train on it, eval on real code
+    valid, the phase-1.5 diagnostic) and vocab_override must
+    be 'union' (the generated chars are sampled over the union
+    vocab, and the leg must stay the identical 1,190,918-param
+    build so --init-from loads phase-1 weights into it). The
+    file's chars must all be in the union stoi (the generator
+    samples over the union vocab by construction, so this
+    holds); CharLM raises if one is not. No other caller is
+    affected (default None)."""
     if task != "charlm":
         return None
+    if lm_data_file is not None:
+        # Candidate 192: phase 1.5 trains on the kept
+        # self-generated corpus for one leg. The file is code,
+        # so the leg is a code leg (eval on real code valid)
+        # at the union vocab — the identical build to phases 1
+        # and 2, so both --init-from links load by position.
+        if lm_data != "code":
+            raise ValueError(
+                "--lm-data-file is only for --lm-data code "
+                f"(got {lm_data!r} — the generated corpus is "
+                "code, and phase 1.5 evals on real code valid)")
+        if vocab_override != "union":
+            raise ValueError(
+                "--lm-data-file requires --lm-vocab-override "
+                "union (the generated corpus is sampled over "
+                "the union vocab, and the leg must stay the "
+                "identical 1,190,918-param build)")
+        return CharLM(Path(lm_data_file),
+                      val_path=CODE_DIR / "valid.txt",
+                      test_path=CODE_DIR / "test.txt",
+                      seq_len=seq_len, stoi=union_stoi())
     if vocab_override == "union":
         if lm_data not in ("wikitext2", "code"):
             raise ValueError(
