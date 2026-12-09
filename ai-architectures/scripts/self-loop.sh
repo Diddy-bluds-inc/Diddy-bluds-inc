@@ -108,6 +108,15 @@ if [ -f "$LAB/logs/kaggle-active.txt" ]; then
     # queue thought no kernel was running). Strip at the first space.
     SLUG="${SLUG%% *}"
     [ -n "${SLUG:-}" ] || continue
+    # Andrew-owned kernels are private to andyrew09: default creds get
+    # permission-denied and the tick reports "unknown" forever (Dec 8:
+    # gen-192-probe-kernel was RUNNING all along). Use his token for
+    # status + output pull on andyrew09/* slugs.
+    if [ "${SLUG%%/*}" = "andyrew09" ] && [ -f "$HOME/.kaggle-andrew/access_token" ]; then
+      export KAGGLE_API_TOKEN="$HOME/.kaggle-andrew/access_token"
+    else
+      unset KAGGLE_API_TOKEN
+    fi
     KSTATUS="$("$LAB/venv/bin/kaggle" kernels status "$SLUG" 2>/dev/null | grep -o 'RUNNING\|COMPLETE\|ERROR\|QUEUED' | head -1)"
     KERNEL="$SLUG ${KSTATUS:-unknown}"
     if [ "$KSTATUS" = "COMPLETE" ]; then
@@ -144,6 +153,7 @@ if [ -f "$LAB/logs/kaggle-active.txt" ]; then
       fi
     fi
   done < "$LAB/logs/kaggle-active.txt"
+  unset KAGGLE_API_TOKEN
 fi
 
 # 3b. Gated kernel pushes (logs/pending-pushes.txt, see queue-push.sh).
