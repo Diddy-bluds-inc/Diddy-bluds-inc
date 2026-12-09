@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- cpu-screen-197-d-phase1-smoke30.json: charlm steps=30 acc=0.401
+- cpu-screen-197-c-phase1-smoke30.json: charlm steps=30 acc=0.357
+- cpu-screen-197-b-smoke30.json: charlm steps=30 acc=0.309
+- cpu-screen-197-hnet-ctrl-smoke30.json: charlm steps=30 acc=0.287
+- cpu-screen-197-ctrl-smoke30.json: charlm steps=30 acc=0.294
 - verify-197-d-evalonly-cli.json: charlm steps=0 acc=0.201
 - verify-197-d-phase2-cli.json: charlm steps=5 acc=0.194
 - verify-197-d-phase1-cli.json: charlm steps=5 acc=0.246
-- verify-197-c-evalonly-cli.json: charlm steps=0 acc=0.171
-- verify-197-c-phase2-cli.json: charlm steps=5 acc=0.180
-- verify-197-c-phase1-cli.json: charlm steps=5 acc=0.182
-- cpu-screen-197-d-phase1-smoke30-rerun.json: charlm steps=30 acc=0.399
-- cpu-screen-197-hnet-ctrl-smoke30-rerun.json: charlm steps=30 acc=0.287
