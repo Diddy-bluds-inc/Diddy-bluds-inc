@@ -68,7 +68,7 @@ These axes are closed at screen scale. Each was tested against a pre-registered 
 
 - **172** — Whether the 168 reversal is position or length: inconclusive, grey zone. A paired re-screen tightened the instrument 2.4× and still could not call it.
 - **189 / 189-paired** — The 25% code dose: inconclusive, tie unresolved (§3.2).
-- **192 / 193** — Verified self-rewrite, the transferable idea from Tencent's Terminal-RSI paper: deferred, generation-infeasible, not killed. The model's own generations pass the verifier at 2.2% (192) and 4.97% of lines (193), while real code passes at 27–29%; throughput is 37.63 and 82.14 chars/s against an 800 chars/s need, projecting ~276 minutes and 166 minutes against a 60-minute budget. The idea is untested, not disproven — a different generator, not a different verifier, would be needed.
+- **192 / 193** — Verified self-rewrite, the transferable idea from Tencent's Terminal-RSI paper: deferred, generation-infeasible, not killed. The model's own generations pass the verifier at 2.2% (192) and 4.97% of lines (193), while real code passes at 27–29%; throughput is 37.63 and 82.14 chars/s against an 800 chars/s need, projecting about 276 hours for 192 and 166 minutes for 193 against a 60-minute budget. The idea is untested, not disproven — a different generator, not a different verifier, would be needed.
 - **101** — The 1.201 validation perplexity at the LM gate was a leak, not a result: the TTT fast weight was updated on the full 16-token chunk before the chunk's queries read it, so queries saw future tokens. The gate was held, not passed, and the causal fix (read before the within-chunk update) was built and smoke-validated. Do not quote 1.201 anywhere as a result.
 
 ## 6. How we test
