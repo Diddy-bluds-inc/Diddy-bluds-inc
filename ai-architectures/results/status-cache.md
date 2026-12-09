@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(2459 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(2462 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
-- cli-199-c-off-evalonly.json: charlm steps=0 acc=0.161
-- cli-199-c-train5.json: charlm steps=5 acc=0.161
-- cpu-screen-199-c-off-check-smoke30.json: charlm steps=30 acc=0.310
-- cpu-screen-199-d-smoke30.json: charlm steps=30 acc=0.308
-- cpu-screen-199-c-smoke30.json: charlm steps=30 acc=0.310
-- cpu-screen-199-b-smoke30.json: charlm steps=30 acc=0.310
+- cpu-screen-199-b-seq64-seed1.json: charlm steps=800 acc=0.490
+- cpu-screen-199-b-seq64-seed0.json: charlm steps=800 acc=0.494
+- cpu-screen-199-a-seq64-seed1.json: charlm steps=800 acc=0.478
+- cpu-screen-199-a-seq64-seed0.json: charlm steps=800 acc=0.477
+- cpu-screen-199-d-smoke30.json: charlm steps=30 acc=0.310
+- cpu-screen-199-c-smoke30.json: charlm steps=30 acc=0.309
+- cpu-screen-199-b-smoke30.json: charlm steps=30 acc=0.309
 - cpu-screen-199-hnet-ctrl-smoke30.json: charlm steps=30 acc=0.287
-- cpu-screen-199-ctrl-smoke30.json: charlm steps=30 acc=0.294
