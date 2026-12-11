@@ -1,5 +1,5 @@
 # Status cache — regenerated from results/*.json
-(2567 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
+(2571 result files. Do not hand-edit: run `python3 scripts/build-status-cache.py`.)
 
 ## Recall leaders (MQAR headline, 2000/6000 steps)
 - mqar-xlstm.json: MQAR 0.951 (steps 2000, d=64, train_pairs=None)
@@ -16,11 +16,11 @@
 ## Gates: 3 PASS / 29 FAIL of 32 gate files
 
 ## Most recent results
+- verify-203-169c-d256-build.json: charlm steps=0 acc=0.000
+- verify-203-163c-d256-build.json: charlm steps=0 acc=0.001
+- proof-202-163c-seq64-evalonly-d128-s1500-lr5e-3-seed1.json: charlm steps=0 acc=0.606
+- proof-202-163c-d128-s1500-lr5e-3-seed1.json: charlm steps=1500 acc=0.624
 - verify-202-163c-seed1-smoke30.json: charlm steps=30 acc=0.324
 - proof-202-163c-seq64-evalonly-d128-s1500-lr5e-3-seed0.json: charlm steps=0 acc=0.606
 - proof-202-163c-d128-s1500-lr5e-3-seed0.json: charlm steps=1500 acc=0.623
 - verify-202-163c-smoke30.json: charlm steps=30 acc=0.321
-- proof-201-d-phase1-seq256-d128-s750-lr5e-3-seed1.json: charlm steps=750 acc=0.606
-- proof-201-d-long-short-seq256-evalonly-d128-s1500-lr5e-3-seed1.json: charlm steps=0 acc=0.606
-- proof-201-d-long-short-d128-s1500-lr5e-3-seed1.json: charlm steps=3000 acc=0.592
-- proof-201-c-short-long-seq64-evalonly-d128-s1500-lr5e-3-seed1.json: charlm steps=0 acc=0.596
