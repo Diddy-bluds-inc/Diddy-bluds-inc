@@ -1280,3 +1280,10 @@ refresh Nov 28 00:00 UTC. 102, 101, 84, 98 queued. 96 BLOCKED.
 - Arm A (163(c), deep decoder), seed 0, lr 5e-3, d=256, seq-256, 1500 steps, charlm WikiText: val ppl **3.5853** / test **3.6814**, acc 0.622; seq-64 eval-only val **3.8468** / test **3.9083**. Params 12,357,328.
 - For scale: essentially matches 202's d=128 two-seed mean val 3.5817 and 201's flat 169(c) arm mean 3.5742 — going to d=256 bought nothing on this seed so far. H-Net best 3.3109 remains well ahead.
 - Verdict: NO VERDICT YET — 203 is a matched head-to-head; arm B (169(c) d=256) seed 0 and both seed-1 arms are queued behind the Kaggle quota refresh Dec 12 00:00 UTC (per STATE.md). No PASS, no breakthrough, no message to Thomas — routine interim result, quiet per the rule. Next dispatch is the continuous-engine driver's call, not this tick's. (Entry added by the 09:12 EST hub-watch tick; 203 arm A JSONs pushed by this tick's autobot sync 771092d.)
+
+## Dec 11 ~12:12 EST — Candidate 203 ARM B SEED 0 LANDED — seed-0 head-to-head is a dead tie, no verdict yet
+
+- Kernel (`charlesblob/arch-hnet203-169c-wt2-d256-s1500-seed0`) COMPLETED; kaggle-active.txt cleared, legs landed in `results/proof-203-b-169c-*-d256-s1500-lr5e-3-seed0.json` (11:54 EST). Numbers read from the landed JSONs.
+- Arm B (169(c)), seed 0, lr 5e-3, d=256, seq-256, 1500 steps, charlm WikiText: val ppl **3.5887** / test **3.6905**, acc 0.623; seq-64 eval-only val **3.8330** / test **3.9055**. Params 11,063,504.
+- Seed-0 head-to-head: arm A (163(c) deep decoder) val 3.5853 vs arm B 3.5887 — A ahead by 0.003, a dead tie; B slightly better at seq-64 eval (3.8330 vs 3.8468). Both essentially match 202's d=128 mean 3.5817 — d=256 bought nothing. H-Net best 3.3109 remains well ahead; training length still looks like the bottleneck.
+- Verdict: NO VERDICT YET — seed-1 arms / the Thomas-approved long-training decider are the continuous-engine driver's next dispatch, not this tick's. No PASS, no breakthrough, no message to Thomas — routine interim result, quiet per the rule. (Entry added by the 12:12 EST hub-watch tick; 203 arm B JSONs pushed by this tick's autobot sync 5d16fcb.)
